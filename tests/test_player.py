@@ -1,0 +1,863 @@
+"""
+What the player gets: its own files and ``programme.json``.
+
+The script of the player itself runs in a browser (``tests/web/selftest.html``);
+here is what can be said about it without one.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import textwrap
+from datetime import timedelta
+
+import pytest
+from conftest import EPISODES, NOW, RUNNING, SHOWS
+from helpers import at
+
+from rastarewind import player, publish
+from rastarewind.config import LANGUAGES, LAYOUTS, SCHEMES
+
+ROOT = player.WEB_DIR.parent.parent
+
+#: without the day of the station an episode stays this long after it began
+LONGEST = timedelta(days=8, hours=1)
+PLAYER_FILES = [
+    "embed.js",
+    "index.html",
+    "player.css",
+    "player.js",
+    "programme.json",
+    "theme.css",
+]
+
+
+def document(world) -> dict:
+    path = world.cfg().public_dir / player.PROGRAMME_NAME
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def version_of(world) -> str:
+    page = (world.cfg().public_dir / "index.html").read_text(encoding="utf-8")
+    (version,) = set(re.findall(r"\?v=(\w+)", page))
+    return version
+
+
+# ---------------------------------------------------------------------------
+# programme.json
+# ---------------------------------------------------------------------------
+
+
+def test_programme_names_what_is_online(world):
+    world.run()
+    found = document(world)
+    assert (found["format"], found["language"]) == (player.FORMAT, "en")
+    assert found["updated"] == "2026-06-05T12:10:00.000Z"
+    # 12 was not recorded: nothing to wait for
+    assert [episode["id"] for episode in found["episodes"]] == [10, 11]
+    assert sorted(found["shows"]) == ["1", "2"]
+    assert found["shows"]["1"]["name"] == "Morning Show"
+    assert sorted(e["sources"][0]["file"] for e in found["episodes"]) == world.online()
+
+    first = found["episodes"][0]
+    row = world.row(10)
+    (source,) = first.pop("sources")
+    assert first == {
+        "id": 10,
+        "show": "1",
+        "day": "2026-06-05",
+        "starts": "2026-06-05T11:59:00.000Z",
+        "ends": "2026-06-05T12:01:00.000Z",
+        "offset": None,
+        "description": None,
+        "until": row["expires_utc"],
+    }
+    assert source["file"] == f"{row['token']}.mp3"
+    assert (world.cfg().public_dir / source["file"]).stat().st_size == source["bytes"]
+    assert source["type"] == "audio/mpeg"
+    assert source["duration"] == pytest.approx(120.0, abs=0.2)
+    assert source["covered"] == first["ends"]
+    assert source["timeline"] == json.loads(row["timeline"])
+
+
+def test_holes_are_in_the_timeline(world):
+    world.run()
+    (source,) = document(world)["episodes"][1]["sources"]
+    pieces = source["timeline"]
+    # 12:02 - 12:04:30 with the hole from 12:02:30 to 12:03:30
+    assert [round(piece["t"]) for piece in pieces] == [0, 90]
+    assert [round(piece["len"]) for piece in pieces] == [30, 60]
+    assert pieces[1]["pos"] == pytest.approx(30.0, abs=0.2)
+
+
+def test_day_and_clock_of_the_station(world):
+    store = world.store()
+    store.apply_programme(
+        SHOWS,
+        [
+            # the day the studio reported wins, whatever the times say
+            {
+                "id": 30,
+                "show_id": 1,
+                "starts_utc": at(11, 59).isoformat(),
+                "ends_utc": at(12, 1).isoformat(),
+                "local_day": "2026-06-06",
+                "utc_offset": 120,
+            },
+            {
+                "id": 31,
+                "show_id": 2,
+                "starts_utc": at(12, 2).isoformat(),
+                "ends_utc": at(12, 4, 30).isoformat(),
+                "utc_offset": -780,
+            },
+        ],
+        at(11),
+        at(13),
+    )
+    store.close()
+    world.run()
+    first, second = document(world)["episodes"]
+    assert (first["day"], first["offset"]) == ("2026-06-06", 120)
+    # no day reported: the day by the offset, 13 hours behind
+    assert (second["day"], second["offset"]) == ("2026-06-04", -780)
+
+
+def test_running_episode_tells_how_far_its_file_reaches(world, short_step):
+    world.programme(RUNNING)
+    world.complete_until(at(12))
+    world.run(now=at(12, 1))
+    (episode,) = document(world)["episodes"]
+    (source,) = episode["sources"]
+    assert (episode["ends"], source["covered"]) == (
+        "2026-06-05T12:05:00.000Z",
+        "2026-06-05T12:00:00.000Z",
+    )
+    first = source["file"]
+
+    world.complete_until(at(12, 2, 30))
+    world.run(now=at(12, 3))
+    (source,) = document(world)["episodes"][0]["sources"]
+    assert source["file"] != first
+    assert source["covered"] == "2026-06-05T12:02:30.000Z"
+    # the list names the longer file; the shorter one is still there for who plays it
+    assert first in world.online()
+
+
+def test_episode_that_is_not_cut_yet_is_listed_without_a_file(world):
+    # the recordings of the last minutes have not arrived
+    world.complete_until(at(11, 58))
+    result = world.run()
+    assert (result.published, result.ok) == (0, True)
+    found = document(world)
+    assert [episode["id"] for episode in found["episodes"]] == [10, 11, 12]
+    assert all(episode["sources"] == [] for episode in found["episodes"])
+
+    # three hours later nobody waits any more
+    world.run(now=at(15, 5))
+    assert [episode["id"] for episode in document(world)["episodes"]] == [12]
+    world.run(now=at(15, 9))
+    assert document(world)["episodes"] == []
+
+
+def test_failed_episode_is_listed_while_it_is_tried(world, monkeypatch):
+    def broken(*args, **kwargs):
+        raise publish.cutter.CutError("no")
+
+    monkeypatch.setattr(publish.cutter, "cut", broken)
+    world.run()
+    assert [episode["id"] for episode in document(world)["episodes"]] == [10, 11]
+    assert all(episode["sources"] == [] for episode in document(world)["episodes"])
+    store = world.store()
+    for episode_id in (10, 11):
+        store.update_publication(episode_id, attempts=publish.MAX_ATTEMPTS)
+    store.close()
+    world.run(now=NOW + timedelta(minutes=1))
+    assert document(world)["episodes"] == []
+
+
+def test_excluded_show_is_not_in_the_programme(world):
+    world.run()
+    world.run(exclude_show_ids=frozenset({2}))
+    found = document(world)
+    assert [episode["id"] for episode in found["episodes"]] == [10]
+    assert sorted(found["shows"]) == ["1"]
+    assert "Example Magazine" not in json.dumps(found)
+
+
+def test_switched_off_the_programme_is_empty(world):
+    world.run()
+    world.run(enabled=False)
+    found = document(world)
+    assert (found["episodes"], found["shows"]) == ([], {})
+    assert world.online() == []
+
+
+def test_expired_episode_leaves_the_programme(world):
+    world.run()
+    world.run(now=NOW + LONGEST)
+    assert document(world)["episodes"] == []
+
+
+def test_episode_that_came_back_is_in_the_programme_again(world):
+    world.run()
+    world.run(now=NOW + LONGEST)
+    world.run(now=NOW + LONGEST, publish_days=28)
+    assert [episode["id"] for episode in document(world)["episodes"]] == [10, 11]
+
+
+def test_episode_removed_at_the_studio_leaves_the_programme(world):
+    world.run()
+    world.programme({10: EPISODES[10]})
+    world.run(now=NOW + timedelta(minutes=1))
+    assert [episode["id"] for episode in document(world)["episodes"]] == [10]
+
+
+def test_programme_is_written_only_when_it_says_something_new(world):
+    world.run()
+    before = document(world)["updated"]
+    world.run(now=NOW + timedelta(minutes=1))
+    assert document(world)["updated"] == before
+    world.run(now=NOW + timedelta(minutes=2), exclude_show_ids=frozenset({2}))
+    assert document(world)["updated"] == "2026-06-05T12:12:00.000Z"
+
+
+def test_texts_are_cleaned_and_addresses_checked(world):
+    shows = [
+        {
+            "id": 1,
+            "name": "Morning Show",
+            "description": "<p>News &amp; music</p><p>Every   day</p>",
+            "genre": " Talk ",
+            "url": "https://example.org/morning",
+            "colour": "3366CC",
+        },
+        {
+            "id": 2,
+            "name": "Example Magazine",
+            "description": " ",
+            "url": "javascript:alert(1)",
+            "colour": "red; background: url(https://example.org/x)",
+        },
+    ]
+    world.programme(EPISODES, shows)
+    world.run()
+    found = document(world)["shows"]
+    assert found["1"] == {
+        "name": "Morning Show",
+        "description": "News & music\nEvery day",
+        "genre": "Talk",
+        "url": "https://example.org/morning",
+        "colour": "3366cc",
+        "picture": None,
+    }
+    assert found["2"] == {
+        "name": "Example Magazine",
+        "description": None,
+        "genre": None,
+        "url": None,
+        "colour": None,
+        "picture": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("plain", "plain"),
+        ("one<br>two<br/>three", "one\ntwo\nthree"),
+        ("<b>bold</b> and <a href='https://example.org'>a link</a>", "bold and a link"),
+        ("<script>alert(1)</script>", "alert(1)"),
+        ("a &lt;b&gt; c &amp; d", "a <b> c & d"),
+        ("  lines \r\n\r\n  kept  ", "lines\nkept"),
+        ("", None),
+        (" \n ", None),
+        (None, None),
+        (5, None),
+    ],
+)
+def test_clean_text(value, expected):
+    assert player.clean_text(value) == expected
+
+
+def test_clean_text_has_a_limit():
+    text = player.clean_text("word " * 1000)
+    assert len(text) <= player.MAX_TEXT
+    assert text.endswith("…")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("https://example.org/show?id=3", "https://example.org/show?id=3"),
+        (" HTTP://example.org/ ", "HTTP://example.org/"),
+        ("javascript:alert(1)", None),
+        ("data:text/html,x", None),
+        ("//example.org/x", None),
+        ("example.org", None),
+        ("https://example.org/a b", None),
+        ('https://example.org/"x', None),
+        ("https://example.org/" + "x" * 500, None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_clean_url(value, expected):
+    assert player.clean_url(value) == expected
+
+
+# ---------------------------------------------------------------------------
+# the player's own files
+# ---------------------------------------------------------------------------
+
+
+def test_player_is_installed_even_while_switched_off(world):
+    world.run(enabled=False)
+    public = world.cfg().public_dir
+    assert sorted(entry.name for entry in public.iterdir()) == PLAYER_FILES
+    for name in ("player.css", "player.js"):
+        assert (public / name).read_bytes() == (player.WEB_DIR / name).read_bytes()
+    assert (public / "theme.css").read_bytes() == player.EMPTY_THEME
+    page = (public / "index.html").read_text(encoding="utf-8")
+    assert player.VERSION_MARK not in page
+    assert re.fullmatch(r"[0-9a-f]{12}", version_of(world))
+    assert len(re.findall(r"\?v=", page)) == 3
+    # the script for a page of another website is told the same
+    embed = (public / "embed.js").read_text(encoding="utf-8")
+    assert f'var VERSION = "{version_of(world)}";' in embed
+    assert 'var LAYOUT = "schedule";' in embed and 'var SCHEME = "light";' in embed
+    for mark in (player.VERSION_MARK, player.LAYOUT_MARK, player.SCHEME_MARK):
+        assert mark not in embed
+
+
+def test_player_files_are_left_alone_when_they_are_right(world):
+    world.run()
+    public = world.cfg().public_dir
+    before = {name: (public / name).stat().st_mtime_ns for name in PLAYER_FILES}
+    result = world.run(now=NOW + timedelta(minutes=1))
+    assert result.swept == 0
+    assert {name: (public / name).stat().st_mtime_ns for name in PLAYER_FILES} == before
+
+
+def test_changed_player_file_is_put_right(world):
+    world.run()
+    script = world.cfg().public_dir / "player.js"
+    script.write_text("// something else", encoding="utf-8")
+    world.run(now=NOW + timedelta(minutes=1))
+    assert script.read_bytes() == (player.WEB_DIR / "player.js").read_bytes()
+
+
+def test_colours_of_the_station(world, tmp_path):
+    theme = tmp_path / "station.css"
+    theme.write_text(".rr { --rr-accent: #b3261e; }\n", encoding="utf-8")
+    public = world.cfg().public_dir
+
+    world.run(theme_css=theme)
+    assert (public / "theme.css").read_bytes() == theme.read_bytes()
+    first = version_of(world)
+
+    # other colours: another version, so that a browser fetches them
+    theme.write_text(".rr { --rr-accent: #00695c; }\n", encoding="utf-8")
+    world.run(theme_css=theme)
+    assert (public / "theme.css").read_bytes() == theme.read_bytes()
+    second = version_of(world)
+    assert second != first
+
+    # the file cannot be read: said, and the colours that are there stay
+    kept = theme.read_bytes()
+    theme.unlink()
+    result = world.run(theme_css=theme)
+    assert not result.ok
+    assert any("theme_css" in error for error in result.errors)
+    assert (public / "theme.css").read_bytes() == kept
+    assert version_of(world) == second
+
+    world.run()
+    assert (public / "theme.css").read_bytes() == player.EMPTY_THEME
+
+
+def test_language_of_the_station(world):
+    world.run(language="de")
+    assert document(world)["language"] == "de"
+
+
+def test_layout_and_colours_of_the_station_are_in_the_page(world):
+    public = world.cfg().public_dir
+    world.run()
+    page = (public / "index.html").read_text(encoding="utf-8")
+    assert 'data-layout="schedule" data-scheme="light"' in page
+    first = version_of(world)
+
+    world.run(layout="list", scheme="auto")
+    page = (public / "index.html").read_text(encoding="utf-8")
+    assert 'data-layout="list" data-scheme="auto"' in page
+    assert player.LAYOUT_MARK not in page and player.SCHEME_MARK not in page
+    embed = (public / "embed.js").read_text(encoding="utf-8")
+    assert 'var LAYOUT = "list";' in embed and 'var SCHEME = "auto";' in embed
+    # the script and the style sheets are the same ones
+    assert version_of(world) == first
+
+
+def test_font_files_next_to_the_style_sheet_are_served(world, tmp_path):
+    folder = tmp_path / "theme"
+    folder.mkdir()
+    theme = folder / "station.css"
+    theme.write_text('.rr { --rr-font: "Station Sans"; }\n', encoding="utf-8")
+    (folder / "StationSans-Regular.woff2").write_bytes(b"wOF2 regular")
+    (folder / "StationSans-Bold.woff").write_bytes(b"wOFF bold")
+    # not fonts, and so not for the public folder
+    (folder / "notes.txt").write_text("do not serve", encoding="utf-8")
+    (folder / "old.css").write_text(".rr {}", encoding="utf-8")
+    public = world.cfg().public_dir
+
+    result = world.run(theme_css=theme)
+    assert result.ok
+    assert sorted(entry.name for entry in public.iterdir() if entry.suffix != ".mp3") == sorted(
+        PLAYER_FILES + ["StationSans-Bold.woff", "StationSans-Regular.woff2"]
+    )
+    assert (public / "StationSans-Regular.woff2").read_bytes() == b"wOF2 regular"
+
+    # a file that is already right is left alone, a changed one is replaced
+    before = (public / "StationSans-Bold.woff").stat().st_mtime_ns
+    (folder / "StationSans-Regular.woff2").write_bytes(b"wOF2 other")
+    world.run(theme_css=theme)
+    assert (public / "StationSans-Bold.woff").stat().st_mtime_ns == before
+    assert (public / "StationSans-Regular.woff2").read_bytes() == b"wOF2 other"
+
+    # taken away next to the style sheet: gone from the public folder
+    (folder / "StationSans-Bold.woff").unlink()
+    world.run(theme_css=theme)
+    assert not (public / "StationSans-Bold.woff").exists()
+    assert (public / "StationSans-Regular.woff2").exists()
+
+    # no style sheet of the station any more: no fonts either
+    world.run()
+    assert sorted(entry.name for entry in public.iterdir() if entry.suffix != ".mp3") == PLAYER_FILES
+
+
+def test_font_file_that_must_not_be_served_is_reported(world, tmp_path, monkeypatch):
+    folder = tmp_path / "theme"
+    folder.mkdir()
+    theme = folder / "station.css"
+    theme.write_text(".rr {}\n", encoding="utf-8")
+    (folder / "Good.woff2").write_bytes(b"wOF2")
+    (folder / "two words.woff2").write_bytes(b"wOF2")
+    (folder / "Huge.woff2").write_bytes(b"x" * 64)
+    monkeypatch.setattr(player, "MAX_FONT_BYTES", 32)
+    public = world.cfg().public_dir
+
+    result = world.run(theme_css=theme)
+    assert not result.ok
+    assert any("two words.woff2" in error for error in result.errors)
+    assert any("Huge.woff2" in error and "larger" in error for error in result.errors)
+    assert [entry.name for entry in public.iterdir() if entry.suffix == ".woff2"] == ["Good.woff2"]
+
+
+def test_fonts_stay_while_their_folder_cannot_be_read(world, tmp_path):
+    folder = tmp_path / "theme"
+    folder.mkdir()
+    theme = folder / "station.css"
+    theme.write_text(".rr {}\n", encoding="utf-8")
+    (folder / "Good.woff2").write_bytes(b"wOF2")
+    public = world.cfg().public_dir
+    world.run(theme_css=theme)
+
+    (folder / "Good.woff2").unlink()
+    theme.unlink()
+    folder.rmdir()
+    result = world.run(theme_css=theme)
+    assert not result.ok
+    assert (public / "Good.woff2").exists()
+
+
+# ---------------------------------------------------------------------------
+# the page and its script, as far as they can be read without a browser
+# ---------------------------------------------------------------------------
+
+
+def web(name: str) -> str:
+    return (player.WEB_DIR / name).read_text(encoding="utf-8")
+
+
+def texts() -> dict[str, dict[str, str]]:
+    """The texts of the player by language, read out of its script."""
+    script = web("player.js")
+    begin = script.index("var TEXT = {")
+    block = script[begin : script.index("\n  };", begin)]
+    found = {}
+    for language in re.findall(r"^    (\w+): \{$", block, re.M):
+        part = re.search(rf"^    {language}: \{{\n(.*?)^    \}}", block, re.S | re.M).group(1)
+        found[language] = dict(re.findall(r'^      (\w+): "(.*)",?$', part, re.M))
+    return found
+
+
+def test_player_speaks_the_languages_of_the_configuration():
+    assert sorted(texts()) == sorted(LANGUAGES)
+
+
+def test_every_text_is_there_in_every_language():
+    found = texts()
+    english = found["en"]
+    assert len(english) > 25
+    for language, entries in found.items():
+        assert list(entries) == list(english), language
+        for key, text in entries.items():
+            assert text.strip(), (language, key)
+            assert set(re.findall(r"\{(\w+)\}", text)) == set(
+                re.findall(r"\{(\w+)\}", english[key])
+            ), (language, key)
+
+
+def test_every_text_the_script_asks_for_is_there():
+    script = web("player.js")
+    asked = set(re.findall(r"\btext\.(\w+)", script))
+    assert asked
+    assert asked <= set(texts()["en"])
+
+
+def test_page_loads_nothing_from_elsewhere_and_runs_no_inline_code():
+    page = web("index.html")
+    assert "Content-Security-Policy" in page
+    assert "default-src 'none'" in page
+    # the policy forbids it, and so nothing of the kind may be in the page
+    assert not re.search(r"<script(?![^>]*\bsrc=)", page)
+    assert "<style" not in page
+    assert not re.search(r"\sstyle=", page)
+    assert not re.search(r"\son\w+=", page)
+    assert not re.search(r"""(?:src|href)=["'](?:\w+:)?//""", page)
+    for name in ("player.js", "player.css", "embed.js"):
+        assert not re.search(r"https?://(?!www\.w3\.org/2000/svg)", web(name)), name
+
+
+@pytest.mark.parametrize("name", ["player.js", "embed.js"])
+def test_script_sets_text_never_markup_and_keeps_nothing_in_the_browser(name):
+    script = web(name)
+    for word in (
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "eval(",
+        "new Function",
+        "localStorage",
+        "sessionStorage",
+        "document.cookie",
+        "indexedDB",
+    ):
+        assert word not in script, word
+
+
+def test_in_a_page_of_another_website_the_player_leaves_that_page_alone():
+    """Its title, its language and its address belong to the website."""
+    script = web("player.js")
+    assert 'var inPage = root.hasAttribute("data-in-page");' in script
+    # each of the three is written in one place only, and not when in a page
+    assert script.count("document.title =") == 1
+    assert script.count("document.documentElement.lang =") == 1
+    texts = script[script.index("function renderTexts()") :]
+    guarded = texts[texts.index("if (inPage) {") : texts.index("root.setAttribute(")]
+    assert "document.title = title;" in guarded.split("} else {")[1]
+    assert "document.documentElement.lang" in guarded.split("} else {")[1]
+    assert "document." not in guarded.split("} else {")[0]
+    for name in ("rememberInAddress", "drop"):
+        body = script[script.index(f"function {name}(") :]
+        body = body[: body.index("replaceState")]
+        assert "inPage" in body, name
+    assert script.count("replaceState") == 2
+    # what the address of the website's page asks for is not for the player
+    assert 'new URLSearchParams(inPage ? "" : window.location.search)' in script
+    # and the page of the player itself is the only one that starts by itself
+    assert 'root.hasAttribute("data-programme")' in script[script.index("function begin()") :]
+
+
+def test_a_link_that_is_followed_starts_what_it_names():
+    """Not a page that was only loaded again, and one player of a page only."""
+    script = web("player.js")
+    assert 'return kind !== "reload" && kind !== "back_forward";' in script
+    # the link that opened the page, and a link followed in the open page
+    assert "select(asked.episode, asked.t || 0, leads && byLink(openedHow()))" in script
+    followed = script[script.index('addEventListener("hashchange"') :]
+    followed = followed[: followed.index('addEventListener("visibilitychange"')]
+    assert "select(asked.episode, asked.t || 0, leads);" in followed
+    assert "if (leads && state.source && !state.wantPlay) {" in followed
+    assert "asked.t || 0, false" not in script
+    assert "var leads = players === 1;" in script
+    # a browser that wants a click first leaves the episode waiting
+    refused = script[script.index("function startPlaying()") :]
+    refused = refused[: refused.index("function stopPlaying()")]
+    assert '"NotAllowedError"' in refused and "state.wantPlay = false;" in refused
+
+
+def test_script_for_another_website_takes_everything_from_its_own_folder():
+    embed = web("embed.js")
+    assert 'new URL(".", own.src)' in embed
+    for name in ("player.js", "player.css", "theme.css", "programme.json"):
+        assert f'"{name}"' in embed, name
+    # the player is shielded from the page, and nothing shows before it has its looks
+    assert 'attachShadow({ mode: "open" })' in embed
+    assert "root.hidden = true;" in embed
+    assert 'root.setAttribute("data-in-page", "")' in embed
+    # of the page it touches the elements it was asked to fill, and the head for the script
+    touched = set(re.findall(r"document\.(\w+)", embed))
+    assert touched == {
+        "currentScript",
+        "createElement",
+        "head",
+        "querySelectorAll",
+        "readyState",
+        "addEventListener",
+    }
+    # a page that switches between light and dark is followed
+    assert 'attributeFilter: ["data-scheme"]' in embed
+    sheet = web("player.css")
+    assert ":host {" in sheet and ".rr[data-in-page] {" in sheet
+
+
+def test_page_is_not_for_search_engines_and_sends_no_referrer():
+    page = web("index.html")
+    assert '<meta name="robots" content="noindex">' in page
+    assert '<meta name="referrer" content="no-referrer">' in page
+
+
+def test_page_takes_fonts_from_its_own_folder_only():
+    assert "font-src 'self'" in web("index.html")
+
+
+# ---------------------------------------------------------------------------
+# layouts, colours and the variables a station may set
+# ---------------------------------------------------------------------------
+
+
+def listed(name: str) -> list[str]:
+    """A list of words the script declares: ``var NAME = ["a", "b"];``."""
+    found = re.search(rf"var {name} = \[(.*?)\];", web("player.js"))
+    return re.findall(r'"(\w+)"', found.group(1))
+
+
+def block(sheet: str, selector: str) -> str:
+    """The first rule of a style sheet for exactly this selector, comments taken out."""
+    plain = re.sub(r"/\*.*?\*/", "", sheet, flags=re.S)
+    found = re.search(rf"(?m)^{re.escape(selector)} \{{\n(.*?)^\}}", plain, re.S)
+    assert found, selector
+    return found.group(1)
+
+
+def variables(rule: str) -> dict[str, str]:
+    return dict(re.findall(r"(--rr-[\w-]+):\s*([^;]+);", rule))
+
+
+def template() -> str:
+    return (ROOT / "config" / "theme.example.css").read_text(encoding="utf-8")
+
+
+def test_script_knows_the_layouts_and_colours_of_the_configuration():
+    assert tuple(listed("LAYOUTS")) == LAYOUTS
+    assert tuple(listed("SCHEMES")) == SCHEMES
+
+
+def test_style_sheet_has_rules_for_every_layout():
+    sheet = web("player.css")
+    for layout in LAYOUTS:
+        assert f'.rr[data-layout="{layout}"]' in sheet, layout
+    assert '.rr[data-scheme="dark"]' in sheet
+
+
+def test_template_names_every_variable_with_the_value_of_the_player():
+    sheet = web("player.css")
+    for selector in (".rr", '.rr[data-scheme="dark"]'):
+        own = variables(block(sheet, selector))
+        assert own, selector
+        assert variables(block(template(), selector)) == own, selector
+    # about 25 knobs, and the dark set changes colours only
+    light = variables(block(sheet, ".rr"))
+    dark = variables(block(sheet, '.rr[data-scheme="dark"]'))
+    assert 20 <= len(light) <= 30
+    assert set(dark) < set(light)
+    assert not [name for name in dark if not re.match(r"#|rgba\(", dark[name])]
+
+
+def test_every_variable_is_used_and_every_used_one_is_declared():
+    sheet = web("player.css")
+    declared = set(variables(block(sheet, ".rr")))
+    used = set(re.findall(r"var\((--rr-[\w-]+)", sheet))
+    assert used == declared
+
+
+def test_narrow_rules_are_the_same_for_both_ways_of_asking():
+    """By the width of the player, and for an older browser by that of the window."""
+    sheet = web("player.css")
+    parts = re.findall(r"/\* narrow: begin \*/\n(.*?)/\* narrow: end \*/", sheet, re.S)
+    assert len(parts) == 2
+    first, second = (
+        [line.strip() for line in part.splitlines() if line.strip()] for part in parts
+    )
+    assert first == second
+    assert "@container rr (max-width: 480px)" in sheet
+    assert "@supports not (container-type: inline-size)" in sheet
+
+
+def narrow_rules(sheet: str) -> str:
+    """The rules for a narrow player, as they would stand at the left edge."""
+    part = re.findall(r"/\* narrow: begin \*/\n(.*?)/\* narrow: end \*/", sheet, re.S)[0]
+    return textwrap.dedent(part)
+
+
+def test_the_stage_has_a_place_for_the_picture_of_the_show():
+    """Beside what plays and no higher than that; smaller where the player is narrow."""
+    sheet, script = web("player.css"), web("player.js")
+    rule = block(sheet, ".rr-art")
+    # a column of its own only when it is there; as high as the name and its lines
+    assert "grid-column: 3" in rule and "height: 4.9em" in rule and "object-fit: cover" in rule
+    assert 'element("img", "rr-art")' in script
+    # only what this program writes for a picture becomes an address in the page
+    assert "episode ? pictureOf(showOf(episode).picture)" in script
+    # narrow: as large as the play button there, and not taken away
+    small = narrow_rules(sheet)
+    stage = '.rr[data-layout="stage"] '
+    assert block(small, stage + ".rr-art") == block(small, stage + ".rr-play")
+    assert not re.search(r"rr-art[^{}]*\{\s*display: none", small)
+
+
+def test_the_name_on_the_stage_has_room_for_two_lines():
+    """Whatever plays, the stage is as high: the box of the name follows its size."""
+    sheet = web("player.css")
+    stage = '.rr[data-layout="stage"] '
+    for rules, box in ((sheet, ".rr-what"), (narrow_rules(sheet), stage + ".rr-what")):
+        size = re.search(r"font-size: ([\d.]+em);", block(rules, stage + ".rr-title")).group(1)
+        assert f"height: calc({size} * 2.36);" in block(rules, box)
+
+
+def test_times_of_the_clock_are_written_as_they_are_said():
+    """The hour without a nought before it; a span with room around its dash."""
+    sheet, script = web("player.css"), web("player.js")
+    assert 'return parts.hour + ":" + pad(parts.minute);' in script
+    assert "pad(parts.hour)" not in script
+    # no-break space, dash, space: a line never begins with the dash
+    assert 'var UNTIL = "\\u00a0\\u2013 ";' in script
+    assert "return hhmm(from) + UNTIL + hhmm(to);" in script
+    assert "return fromTo(clockAt(episode, 0), clockAt(episode, spanOf(episode)));" in script
+    assert 'element("span", "rr-to", UNTIL + hhmm(' in script
+    # nothing else puts two times together
+    assert script.count("UNTIL") == 3
+    assert "white-space: nowrap" in block(sheet, ".rr-time")
+
+
+def test_the_list_has_room_for_a_span_of_time():
+    """One width for the column of the times; the beginnings end below one another."""
+    sheet = web("player.css")
+    rows = '.rr[data-layout="list"]'
+    assert "--_times: 7em;" in block(sheet, rows)
+    columns = "grid-template-columns: var(--_times) 1fr auto auto;"
+    assert columns in block(sheet, rows + " .rr-episode")
+    assert "calc(var(--_times) + var(--rr-pad)" in block(sheet, rows + " .rr-about")
+    start = block(sheet, rows + " .rr-from")
+    assert "min-width: 4.45ch" in start and "text-align: right" in start
+    # narrow, the times stand above the name: nothing to line up
+    assert "min-width: 0" in block(narrow_rules(sheet), rows + " .rr-from")
+
+
+def test_a_card_of_the_stage_says_when_and_what():
+    """How long an episode is and what it is about open with the chosen one."""
+    sheet, script = web("player.css"), web("player.js")
+    stage = '.rr[data-layout="stage"] '
+    assert f"{stage}.rr-dur,\n{stage}.rr-desc {{\n  display: none;\n}}" in sheet
+    # every layout gets the line; the stage shows it, above what is said about the episode
+    assert 'about.appendChild(element("p", "rr-length", spanLabel(episode)));' in script
+    assert script.index('"rr-length"') < script.index("if (episode.description) {")
+    assert "display: none" in block(sheet, ".rr-about .rr-length")
+    assert "display: block" in block(sheet, stage + ".rr-about .rr-length")
+    # what opens is made for the chosen episode only
+    assert re.search(r"if \(chosen\) \{\s*renderAbout\(item, episode\);", script)
+
+
+def test_on_the_stage_the_clock_rides_below_the_line():
+    """On the row of the times to go by; a time it stands on makes way."""
+    sheet, script = web("player.css"), web("player.js")
+    bubble = block(sheet, ".rr .rr-bubble")
+    assert "top: 100%;" in bubble and "z-index: 1;" in bubble and "bottom:" not in bubble
+    assert "visibility: hidden" in block(sheet, '.rr-tick[data-under="true"]')
+    assert 'label.setAttribute("data-under", under ? "true" : "false");' in script
+    # no room is kept above the line any more
+    seek = block(sheet, '.rr[data-layout="stage"] .rr-seek')
+    assert "margin-top: calc(var(--rr-space) * 1.5);" in seek
+
+
+def test_the_word_to_the_listener_stands_among_the_buttons():
+    """List and stage keep no line free for it; narrow, it takes one while there is a word."""
+    sheet, script = web("player.css"), web("player.js")
+    assert "var row = [back, play, forward, status, spacer, volume, copy, own];" in script
+    assert "row = [back, forward, status, spacer, volume, copy, own];" in script
+    # the schedule keeps it below its buttons, and no room for it while there is none
+    assert "parts = [seek, controls, status];" in script
+    assert "display: none" in block(sheet, '.rr[data-layout="schedule"] .rr-status:empty')
+    assert not re.search(r"rr-status \{[^}]*min-height", sheet)
+    stage = '.rr[data-layout="stage"] '
+    wide = block(sheet, stage + ".rr-status")
+    assert "flex: 1 1 0;" in wide and "min-width: 0;" in wide
+    assert f'.rr[data-layout="list"] .rr-status,\n{stage}.rr-status {{' in sheet
+    small = narrow_rules(sheet)
+    assert "flex-wrap: wrap" in block(small, stage + ".rr-controls")
+    assert "flex: 1 0 100%;" in block(small, stage + ".rr-status")
+    assert "display: none" in block(small, stage + ".rr-status:empty")
+
+
+# ---------------------------------------------------------------------------
+# more days than a row holds
+# ---------------------------------------------------------------------------
+
+
+def test_with_more_days_than_a_row_holds_the_player_steps_by_weeks():
+    """Eight days stand in a row, as ever; with more, arrows go a week and a row shows seven."""
+    sheet, script = web("player.css"), web("player.js")
+    assert "var ROW_DAYS = 8;" in script and "var WEEK_DAYS = 7;" in script
+    assert "return state.days.length > ROW_DAYS;" in script
+    # a week back and a week on, the same in every layout
+    assert "stepWeek(-1);" in script and "stepWeek(1);" in script
+    assert "var to = weekFrom(state.days, state.day, by);" in script
+    # at an end an arrow is only said to be off, like those of the days
+    assert "setOff(weekOlder, weekFrom(state.days, state.day, -1) === null);" in script
+    assert "weekOlder.hidden = !many;" in script and "weekNewer.hidden = !many;" in script
+    # the schedule: two arrows on either side of the day
+    columns = block(sheet, '.rr-step[data-far="true"]')
+    assert columns.count("var(--rr-button-size)") == 4 and " 1fr " in columns
+    # list and stage: a row of seven days between the two arrows
+    assert "var from = many ? rowStart(state.days.length, at, WEEK_DAYS) : 0;" in script
+    assert "repeat(var(--_days, 8), minmax(0, 1fr))" in block(sheet, ".rr-week .rr-strip")
+    assert "overflow-x: auto" in block(sheet, ".rr-days .rr-strip")
+    # the list begins with the newest day: there the way back leads to the right
+    assert 'icon(schedule ? "leftmost" : stage ? "left" : "right")' in script
+    assert "days.appendChild(stage ? weekOlder : weekNewer);" in script
+
+
+def test_the_schedule_has_a_sheet_of_the_days():
+    """Every day there is, as in a calendar, behind the name of the day."""
+    sheet, script = web("player.css"), web("player.js")
+    assert "repeat(7, minmax(0, 1fr))" in block(sheet, ".rr-cal-grid")
+    assert "grid-column: 1 / -1" in block(sheet, ".rr-cal")
+    # the day is a button only while there is a sheet to open
+    assert "if (many && named.parentNode !== pick) {" in script
+    assert "} else if (!many && named.parentNode === pick) {" in script
+    assert 'pick.setAttribute("aria-expanded", open ? "true" : "false");' in script
+    # a day there is nothing of is no button
+    assert 'element(there ? "button" : "span", there ? "rr-cal-day" : "rr-cal-off")' in script
+    # the keyboard walks the sheet, and one day of it is in the way of the tabulator
+    for key in ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Escape"):
+        assert f'event.key === "{key}"' in script, key
+    assert "cell.tabIndex = pressed ? 0 : -1;" in script
+    # it goes when the listener turns to something else in the player
+    assert "if (state.sheetOpen && !days.contains(event.target)) {" in script
+    # narrow: the day in short, so that four arrows have room beside it
+    small = narrow_rules(sheet)
+    assert "display: none" in block(small, '.rr-step[data-far="true"] .rr-dayname')
+    assert "display: block" in block(small, '.rr-step[data-far="true"] .rr-dayshort')
+
+
+def test_the_marks_of_the_days_stand_in_sevens():
+    """One mark a day below the day of the schedule; many of them in groups of a week."""
+    sheet, script = web("player.css"), web("player.js")
+    assert "if (many && i > 0 && i % WEEK_DAYS === 0) {" in script
+    assert "margin-right" in block(sheet, '.rr-dots i[data-last="true"]')
+    # they give way to one another instead of running out of the player
+    marks = block(sheet, ".rr-dots i")
+    assert "flex: 0 1 1.4em;" in marks and "min-width: 3px;" in marks

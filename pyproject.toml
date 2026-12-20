@@ -1,0 +1,21 @@
+[project]
+name = "rastarewind"
+version = "0.1.0"
+description = "Listen again to the last days of a radio station's programme"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-m 'not slow'"
+markers = [
+    "slow: full-hour recordings, takes minutes (run with -m slow)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

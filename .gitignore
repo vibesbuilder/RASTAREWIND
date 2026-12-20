@@ -1,0 +1,39 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# local configuration and runtime data (never committed)
+/config/rastarewind.toml
+/data/
+*.sqlite
+*.sqlite-journal
+*.log
+
+# audio and everything a station delivers: never in the repository,
+# whatever folder it lies in (tests generate their own audio)
+*.mp3
+*.aac
+*.ogg
+*.opus
+*.flac
+*.wav
+*.m4a
+*.part
+*.cues.json
+*.meta.json
+rastatime-export.json
+
+# keys and other secrets
+*.pem
+*.key
+*.ppk
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+authorized_keys
+known_hosts
+.env
+.env.*

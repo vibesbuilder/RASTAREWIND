@@ -1,0 +1,1841 @@
+/*
+ * RASTAREWIND player.
+ *
+ * Everything about its looks is a variable.  A station sets its own in its
+ * style sheet (setting theme_css; template: config/theme.example.css),
+ * which is loaded after this file:
+ *
+ *   .rr { --rr-accent: #b3261e; --rr-font: Georgia, serif; }
+ *
+ * The variables sit on the element of the player, not on the page, so that
+ * they also hold where the player is one part of a page.
+ *
+ * One file for all layouts ("schedule", "list" and "stage": data-layout on
+ * the element) and both sets of colours (data-scheme: "light" or "dark").
+ * The narrow form follows the width of the player, not that of the window.
+ */
+
+.rr {
+  /* colours, light */
+  --rr-bg: #ffffff;
+  --rr-surface: #f3f4f6;
+  --rr-fg: #1c1c1e;
+  --rr-muted: #5f6368;
+  --rr-line: #dadce0;
+  --rr-accent: #1a5fb4;
+  --rr-on-accent: #ffffff;
+  --rr-mark: #1a5fb4;
+  --rr-link: #1a5fb4;
+  --rr-warn: #8a4b00;
+  --rr-rail: #d5d8dc;
+  --rr-have: #9ab8de;
+  --rr-shadow: rgba(0, 0, 0, 0.18);
+
+  /* type */
+  --rr-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --rr-font-heading: var(--rr-font);
+  --rr-font-size: 16px;
+  --rr-line-height: 1.4;
+  --rr-weight: 400;
+  --rr-weight-strong: 600;
+
+  /* space and shape */
+  --rr-space: 8px;
+  --rr-pad: 16px;
+  --rr-max-width: 720px;
+  --rr-radius: 8px;
+  --rr-line-width: 1px;
+  --rr-button-size: 44px;
+  --rr-rail-height: 6px;
+}
+
+.rr[data-scheme="dark"] {
+  --rr-bg: #16181d;
+  --rr-surface: #22262e;
+  --rr-fg: #f1f3f5;
+  --rr-muted: #a3acb9;
+  --rr-line: #353b46;
+  --rr-accent: #8ab4f8;
+  --rr-on-accent: #10131a;
+  --rr-mark: #8ab4f8;
+  --rr-link: #a8c7fa;
+  --rr-warn: #ffb866;
+  --rr-rail: #3a414d;
+  --rr-have: #4f6a94;
+  --rr-shadow: rgba(0, 0, 0, 0.5);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+.rr {
+  box-sizing: border-box;
+  container-type: inline-size;
+  container-name: rr;
+  /* scroll bars and the volume control of the browser, in the same colours */
+  color-scheme: light;
+  background: var(--rr-bg);
+  color: var(--rr-fg);
+  font: var(--rr-weight) var(--rr-font-size) / var(--rr-line-height) var(--rr-font);
+  -webkit-text-size-adjust: 100%;
+}
+
+/*
+ * As a part of a page of another website (embed.js) the player lives in a
+ * shadow root: the rules of that page do not reach in here, and these do
+ * not reach out.  What a page hands down to everything in it all the same -
+ * how its text is aligned, spaced and written - ends at the player.  The
+ * font of the page is taken over on purpose: embed.js sets it as --rr-font.
+ */
+:host {
+  display: block;
+}
+
+.rr[data-in-page] {
+  text-align: start;
+  text-indent: 0;
+  text-transform: none;
+  text-shadow: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: manual;
+  direction: ltr;
+  cursor: auto;
+}
+
+.rr-inner {
+  display: flex;
+  flex-direction: column;
+  max-width: var(--rr-max-width);
+  margin: 0 auto;
+}
+
+.rr[data-scheme="dark"] {
+  color-scheme: dark;
+}
+
+/* the page of the player itself: it fills the window, or the frame */
+body > .rr,
+body > .rr > .rr-inner {
+  min-height: 100vh;
+}
+
+/* and the scroll bar of that page (a browser that cannot ask this keeps a light one) */
+:root:has(> body > .rr[data-scheme="dark"]) {
+  color-scheme: dark;
+}
+
+.rr *,
+.rr *::before,
+.rr *::after {
+  box-sizing: inherit;
+}
+
+.rr button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.rr button:focus-visible,
+.rr a:focus-visible,
+.rr input:focus-visible {
+  outline: 3px solid var(--rr-mark);
+  outline-offset: 2px;
+}
+
+.rr [hidden] {
+  display: none !important;
+}
+
+.rr svg {
+  display: block;
+  width: 1.4em;
+  height: 1.4em;
+  fill: currentColor;
+}
+
+/* -- days: a row of buttons (list) ---------------------------------------- */
+
+.rr-days {
+  display: flex;
+  align-items: center;
+  border-bottom: var(--rr-line-width) solid var(--rr-line);
+}
+
+.rr-days .rr-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: calc(var(--rr-space) * 0.75);
+  overflow-x: auto;
+  padding: calc(var(--rr-space) * 1.25) var(--rr-pad);
+  scrollbar-width: thin;
+}
+
+/* more days than a row holds: an arrow at either end goes a week on */
+.rr-days .rr-far {
+  flex: 0 0 auto;
+  margin: 0 calc(var(--rr-space) * 0.5);
+}
+
+.rr-days[data-far="true"] .rr-strip {
+  padding-left: calc(var(--rr-space) * 0.5);
+  padding-right: calc(var(--rr-space) * 0.5);
+}
+
+.rr .rr-day {
+  flex: 0 0 auto;
+  min-height: var(--rr-button-size);
+  padding: 0 calc(var(--rr-space) * 1.75);
+  border: var(--rr-line-width) solid var(--rr-line);
+  border-radius: calc(var(--rr-radius) * 3);
+  white-space: nowrap;
+}
+
+.rr .rr-day[aria-pressed="true"] {
+  background: var(--rr-accent);
+  border-color: var(--rr-accent);
+  color: var(--rr-on-accent);
+  font-weight: var(--rr-weight-strong);
+}
+
+/* -- days: one at a time, with arrows (schedule) --------------------------- */
+
+.rr-step {
+  display: grid;
+  grid-template-columns: var(--rr-button-size) 1fr var(--rr-button-size);
+  align-items: center;
+  gap: 0 var(--rr-space);
+  padding: calc(var(--rr-space) * 1.25) calc(var(--rr-pad) - var(--rr-space) * 0.5);
+  border-bottom: var(--rr-line-width) solid var(--rr-line);
+}
+
+/* more days than a row holds: the outer arrows go a week, the inner ones a day */
+.rr-step[data-far="true"] {
+  grid-template-columns:
+    var(--rr-button-size) var(--rr-button-size) 1fr var(--rr-button-size)
+    var(--rr-button-size);
+  gap: 0 calc(var(--rr-space) * 0.5);
+}
+
+.rr .rr-arrow {
+  display: grid;
+  place-items: center;
+  width: var(--rr-button-size);
+  height: var(--rr-button-size);
+  border-radius: calc(var(--rr-radius) * 4);
+}
+
+.rr .rr-arrow:hover {
+  background: var(--rr-surface);
+}
+
+.rr .rr-arrow[aria-disabled="true"] {
+  cursor: default;
+  background: none;
+}
+
+.rr .rr-arrow[aria-disabled="true"] svg {
+  opacity: 0.3;
+}
+
+.rr .rr-arrow svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rr-date {
+  min-width: 0;
+  text-align: center;
+}
+
+/* schedule, many days: the day is a button that opens the sheet of the days */
+.rr .rr-pick {
+  max-width: 100%;
+  padding: calc(var(--rr-space) * 0.25) var(--rr-space);
+  border-radius: var(--rr-radius);
+}
+
+.rr .rr-pick:hover,
+.rr .rr-pick[aria-expanded="true"] {
+  background: var(--rr-surface);
+}
+
+.rr-named {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--rr-space) * 0.5);
+}
+
+.rr-dayshort,
+.rr-caret {
+  display: none;
+}
+
+.rr-pick .rr-caret {
+  display: block;
+}
+
+.rr .rr-caret svg {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--rr-muted);
+}
+
+.rr-pick[aria-expanded="true"] .rr-caret svg {
+  transform: rotate(180deg);
+}
+
+.rr-rel {
+  display: block;
+  min-height: 1.4em;
+  font-size: 0.78em;
+  font-weight: var(--rr-weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rr-muted);
+}
+
+.rr-dayname {
+  display: block;
+  font-family: var(--rr-font-heading);
+  font-size: 1.125em;
+  font-weight: var(--rr-weight-strong);
+}
+
+.rr-dots {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--rr-space) * 0.75);
+  padding-top: var(--rr-space);
+}
+
+.rr-dots i {
+  flex: 0 1 1.4em;
+  min-width: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rr-rail);
+}
+
+.rr-dots i[data-on="true"] {
+  background: var(--rr-mark);
+}
+
+/* many days: closer together, and in sevens counted from the newest */
+.rr-step[data-far="true"] .rr-dots {
+  gap: calc(var(--rr-space) * 0.375);
+}
+
+.rr-dots i[data-last="true"] {
+  margin-right: var(--rr-space);
+}
+
+/* -- schedule: the sheet of the days, as in a calendar ------------------------- */
+
+.rr-cal {
+  grid-column: 1 / -1;
+  margin-top: calc(var(--rr-space) * 1.25);
+  padding: calc(var(--rr-space) * 1.25) calc(var(--rr-space) * 0.5) calc(var(--rr-space) * 0.25);
+  border-top: var(--rr-line-width) solid var(--rr-line);
+}
+
+.rr-cal-months {
+  margin: 0 0 var(--rr-space);
+  text-align: center;
+  font-size: 0.875em;
+  font-weight: var(--rr-weight-strong);
+  color: var(--rr-muted);
+}
+
+.rr-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: calc(var(--rr-space) * 0.5);
+  max-width: 28em;
+  margin: 0 auto;
+}
+
+.rr-cal-wd {
+  padding-bottom: calc(var(--rr-space) * 0.25);
+  overflow: hidden;
+  text-align: center;
+  font-size: 0.72em;
+  font-weight: var(--rr-weight-strong);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rr-muted);
+}
+
+.rr .rr-cal-day,
+.rr-cal-off {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--rr-button-size);
+  border-radius: calc(var(--rr-radius) * 1.5);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.rr .rr-cal-day {
+  background: var(--rr-surface);
+  font-weight: var(--rr-weight-strong);
+}
+
+.rr .rr-cal-day:hover,
+.rr .rr-cal-day[data-today="true"] {
+  box-shadow: inset 0 0 0 2px var(--rr-mark);
+}
+
+.rr .rr-cal-day[aria-pressed="true"] {
+  background: var(--rr-accent);
+  color: var(--rr-on-accent);
+  box-shadow: none;
+}
+
+/* a day there is nothing of: before the oldest, after today, or without a programme */
+.rr-cal-off {
+  color: var(--rr-muted);
+  opacity: 0.55;
+}
+
+.rr-cal-mo {
+  font-size: 0.62em;
+  font-weight: var(--rr-weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* -- days: the tiles of a week (stage) --------------------------------------- */
+
+.rr-week {
+  display: flex;
+  gap: calc(var(--rr-space) * 0.75);
+  padding: calc(var(--rr-space) * 2) var(--rr-pad) calc(var(--rr-space) * 0.75);
+}
+
+.rr-week .rr-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  /* the script says how many days there are; a row holds eight */
+  grid-template-columns: repeat(var(--_days, 8), minmax(0, 1fr));
+  gap: calc(var(--rr-space) * 0.75);
+}
+
+/* more days than a row holds: an arrow at either end goes a week on */
+.rr .rr-week .rr-far {
+  flex: 0 0 auto;
+  width: calc(var(--rr-button-size) * 0.75);
+  height: auto;
+  border-radius: calc(var(--rr-radius) * 1.5);
+}
+
+.rr[data-layout="stage"] .rr-day {
+  min-height: 0;
+  padding: var(--rr-space) 0 calc(var(--rr-space) * 1.125);
+  border-radius: calc(var(--rr-radius) * 1.5);
+  background: var(--rr-surface);
+  text-align: center;
+}
+
+.rr[data-layout="stage"] .rr-day[aria-pressed="true"] {
+  background: var(--rr-accent);
+}
+
+.rr-wd,
+.rr-dn {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rr-wd {
+  font-size: 0.72em;
+  font-weight: var(--rr-weight-strong);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rr-muted);
+}
+
+.rr-day[aria-pressed="true"] .rr-wd {
+  color: inherit;
+}
+
+.rr-dn {
+  font-family: var(--rr-font-heading);
+  font-size: 1.3em;
+  font-weight: var(--rr-weight-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.rr[data-layout="stage"] .rr-date {
+  padding: calc(var(--rr-space) * 0.75) calc(var(--rr-pad) + var(--rr-space) * 0.75) 0;
+  text-align: left;
+}
+
+/* -- episodes of the day: what the layouts share ----------------------------- */
+
+.rr-list {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rr .rr-episode {
+  display: grid;
+  width: 100%;
+  text-align: left;
+}
+
+.rr .rr-episode:hover {
+  background: var(--rr-surface);
+}
+
+.rr .rr-episode:disabled {
+  cursor: default;
+  color: var(--rr-muted);
+  background: none;
+}
+
+.rr-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--rr-muted);
+  white-space: nowrap;
+}
+
+.rr-main {
+  min-width: 0;
+}
+
+.rr-name,
+.rr-desc,
+.rr-note {
+  display: block;
+}
+
+.rr-name {
+  font-family: var(--rr-font-heading);
+  font-weight: var(--rr-weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.rr-desc {
+  font-size: 0.9em;
+  color: var(--rr-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rr-note {
+  font-size: 0.875em;
+  color: var(--rr-muted);
+}
+
+.rr-note[data-kind="warn"] {
+  color: var(--rr-warn);
+}
+
+.rr-dur {
+  font-size: 0.875em;
+  color: var(--rr-muted);
+  white-space: nowrap;
+}
+
+.rr-about p {
+  margin: 0 0 var(--rr-space);
+  font-size: 0.9375em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.rr-about a {
+  color: var(--rr-link);
+}
+
+/* how long the episode is: for a layout whose row does not say so */
+.rr-about .rr-length {
+  display: none;
+  margin-bottom: calc(var(--rr-space) * 0.5);
+  color: var(--rr-muted);
+  white-space: nowrap;
+}
+
+/* the picture of the show, where the station has given it one: beside what
+   is said about the episode, cut to a square */
+.rr-pic {
+  float: right;
+  width: min(8.5em, 34%);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 0 var(--rr-space) calc(var(--rr-space) * 1.5);
+  border-radius: var(--rr-radius);
+  object-fit: cover;
+}
+
+.rr-about::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+
+.rr-message {
+  padding: calc(var(--rr-space) * 3) var(--rr-pad);
+  color: var(--rr-muted);
+}
+
+.rr .rr-retry {
+  margin-top: calc(var(--rr-space) * 1.25);
+  min-height: var(--rr-button-size);
+  padding: 0 calc(var(--rr-space) * 1.5);
+  border: var(--rr-line-width) solid var(--rr-line);
+  border-radius: var(--rr-radius);
+  color: var(--rr-fg);
+}
+
+/* -- episodes: list ---------------------------------------------------------- */
+
+.rr[data-layout="list"] {
+  /* the column of the times: room for "20:00 – 21:00", in a wide font too */
+  --_times: 7em;
+}
+
+.rr[data-layout="list"] .rr-item {
+  border-bottom: var(--rr-line-width) solid var(--rr-line);
+}
+
+.rr[data-layout="list"] .rr-episode {
+  grid-template-columns: var(--_times) 1fr auto auto;
+  gap: 0 calc(var(--rr-space) * 1.5);
+  align-items: start;
+  padding: var(--rr-space) var(--rr-pad);
+  /* the stripe at the edge of a row: the colour of its show, where the
+     script has found one (--_show) */
+  box-shadow: inset 4px 0 0 var(--_show, transparent);
+}
+
+/* the beginnings end below one another, with one digit for the hour or two
+   (as wide as "00:00": four digits and a colon) */
+.rr[data-layout="list"] .rr-from {
+  display: inline-block;
+  min-width: 4.45ch;
+  text-align: right;
+}
+
+/* the first line of a row stands level with the middle of its mark */
+.rr[data-layout="list"] .rr-time,
+.rr[data-layout="list"] .rr-main {
+  padding: 0.5em 0;
+}
+
+.rr[data-layout="list"] .rr-dur {
+  padding-top: 0.68em;
+}
+
+/* the chosen row: a wider stripe - of the show, or the mark where it has none */
+.rr[data-layout="list"] .rr-item[data-current="true"] .rr-episode {
+  background: var(--rr-surface);
+  box-shadow: inset 8px 0 0 var(--_show, var(--rr-mark));
+}
+
+.rr[data-layout="list"] .rr-item[data-current="true"] .rr-desc {
+  display: none;
+}
+
+.rr-go {
+  display: grid;
+  place-items: center;
+  width: 2.4em;
+  height: 2.4em;
+  border: var(--rr-line-width) solid var(--rr-line);
+  border-radius: calc(var(--rr-radius) * 4);
+  color: var(--rr-fg);
+}
+
+.rr .rr-go svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.rr-episode:disabled .rr-go {
+  visibility: hidden;
+}
+
+.rr-item[data-current="true"] .rr-go {
+  background: var(--rr-accent);
+  border-color: var(--rr-accent);
+  color: var(--rr-on-accent);
+}
+
+/* two signs lie in the mark of a row: the one that fits is shown */
+.rr-go svg + svg,
+.rr[data-playing="true"] .rr-item[data-current="true"] .rr-go svg {
+  display: none;
+}
+
+.rr[data-playing="true"] .rr-item[data-current="true"] .rr-go svg + svg {
+  display: block;
+}
+
+.rr[data-layout="list"] .rr-about {
+  /* below the name of the show: the column of the times, and the gap */
+  padding: 0 var(--rr-pad) calc(var(--rr-space) * 1.5)
+    calc(var(--_times) + var(--rr-pad) + var(--rr-space) * 1.5);
+  background: var(--rr-surface);
+  box-shadow: inset 8px 0 0 var(--_show, var(--rr-mark));
+}
+
+/* -- episodes: schedule ------------------------------------------------------- */
+
+.rr[data-layout="schedule"] .rr-list {
+  padding: calc(var(--rr-space) * 0.5) var(--rr-pad) calc(var(--rr-space) * 2);
+}
+
+.rr-part {
+  /* the column of the times and that of the rail */
+  padding: calc(var(--rr-space) * 1.75) 0 calc(var(--rr-space) * 0.5) calc(3.4em + 1.75em);
+}
+
+.rr-part span {
+  font-size: 0.75em;
+  font-weight: var(--rr-weight-strong);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rr-muted);
+}
+
+.rr[data-layout="schedule"] .rr-item {
+  position: relative;
+}
+
+/* the rail of the day and the mark of an episode on it */
+.rr[data-layout="schedule"] .rr-item::before,
+.rr[data-layout="schedule"] .rr-item::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.rr[data-layout="schedule"] .rr-item::before {
+  left: calc(3.4em + 0.875em - 1px);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--rr-rail);
+}
+
+.rr[data-layout="schedule"] .rr-item::after {
+  left: calc(3.4em + 0.875em - 0.4em);
+  top: calc(var(--rr-space) * 0.875 + 0.3em);
+  width: 0.8em;
+  height: 0.8em;
+  /* filled with the colour of the show, where the script has found one */
+  border: 2px solid var(--_show, var(--rr-muted));
+  border-radius: 50%;
+  background: var(--_show, var(--rr-bg));
+}
+
+/* the chosen episode: a ring around its mark; the fill stays that of the show */
+.rr[data-layout="schedule"] .rr-item[data-current="true"]::after {
+  border-color: var(--rr-mark);
+  background: var(--_show, var(--rr-accent));
+  box-shadow: 0 0 0 0.25em var(--rr-have);
+}
+
+.rr[data-layout="schedule"] .rr-episode {
+  grid-template-columns: 3.4em 1.75em 1fr auto;
+  align-items: start;
+  padding: calc(var(--rr-space) * 0.875) 0;
+  border-radius: var(--rr-radius);
+}
+
+.rr[data-layout="schedule"] .rr-time {
+  padding-top: 0.1em;
+  font-size: 0.9em;
+  text-align: right;
+}
+
+.rr[data-layout="schedule"] .rr-main {
+  grid-column: 3;
+}
+
+.rr[data-layout="schedule"] .rr-dur {
+  padding: 0.15em 0 0 var(--rr-space);
+}
+
+.rr[data-layout="schedule"] .rr-to,
+.rr[data-layout="schedule"] .rr-desc,
+.rr[data-layout="schedule"] .rr-go {
+  display: none;
+}
+
+.rr[data-layout="schedule"] .rr-item[data-current="true"] .rr-name {
+  font-weight: bolder;
+}
+
+.rr[data-layout="schedule"] .rr-about {
+  padding: 0 0 var(--rr-space) calc(3.4em + 1.75em);
+}
+
+/* -- episodes: stage - a card each -------------------------------------------- */
+
+.rr[data-layout="stage"] .rr-list {
+  padding: calc(var(--rr-space) * 0.5) var(--rr-pad) calc(var(--rr-space) * 2.75);
+}
+
+.rr[data-layout="stage"] .rr-item {
+  margin: calc(var(--rr-space) * 1.125) 0;
+  /* this edge wears the colour of the show, where the script has found one */
+  border-left: calc(var(--rr-space) * 0.75) solid var(--_show, var(--rr-line));
+  border-radius: calc(var(--rr-radius) * 1.75);
+  background: var(--rr-surface);
+}
+
+.rr[data-layout="stage"] .rr-item[data-playable="true"]:hover {
+  box-shadow: 0 4px 14px var(--rr-shadow);
+}
+
+.rr[data-layout="stage"] .rr-item[data-current="true"] {
+  outline: 2px solid var(--rr-mark);
+  outline-offset: -2px;
+}
+
+.rr[data-layout="stage"] .rr-episode {
+  grid-template-columns: 1fr auto;
+  gap: 0 calc(var(--rr-space) * 0.75);
+  align-items: center;
+  padding: calc(var(--rr-space) * 1.75) calc(var(--rr-space) * 2) calc(var(--rr-space) * 1.75)
+    calc(var(--rr-space) * 2.25);
+  border-radius: inherit;
+}
+
+.rr[data-layout="stage"] .rr-episode:hover {
+  background: none;
+}
+
+.rr[data-layout="stage"] .rr-time {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: 0.85em;
+}
+
+.rr[data-layout="stage"] .rr-main {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.rr[data-layout="stage"] .rr-go {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: 2.9em;
+  height: 2.9em;
+  border-width: 2px;
+}
+
+.rr[data-layout="stage"] .rr-name {
+  margin: 0.05em 0 0.1em;
+  font-size: 1.19em;
+  line-height: 1.25;
+}
+
+/* a card says when and what; how long it is and what it is about open
+   with the chosen episode */
+.rr[data-layout="stage"] .rr-dur,
+.rr[data-layout="stage"] .rr-desc {
+  display: none;
+}
+
+.rr[data-layout="stage"] .rr-about {
+  padding: 0 calc(var(--rr-space) * 2) calc(var(--rr-space) * 1.25) calc(var(--rr-space) * 2.25);
+}
+
+.rr[data-layout="stage"] .rr-about .rr-length {
+  display: block;
+}
+
+/* -- the player: what the layouts share --------------------------------------- */
+
+.rr-player {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--rr-surface);
+}
+
+.rr-now {
+  margin: 0;
+  font-family: var(--rr-font-heading);
+  font-weight: var(--rr-weight-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rr-now span {
+  font-family: var(--rr-font);
+  font-weight: var(--rr-weight);
+  color: var(--rr-muted);
+}
+
+.rr-seek {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: calc(var(--rr-space) * 1.25);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875em;
+  color: var(--rr-muted);
+}
+
+.rr-clock {
+  color: var(--rr-fg);
+}
+
+.rr-track {
+  --_height: calc(var(--rr-rail-height) + 22px);
+  --_thumb: calc(var(--rr-rail-height) + 10px);
+  position: relative;
+  height: var(--_height);
+}
+
+.rr-rail,
+.rr-have,
+.rr-played {
+  position: absolute;
+  top: calc((var(--_height) - var(--rr-rail-height)) / 2);
+  height: var(--rr-rail-height);
+  border-radius: calc(var(--rr-rail-height) / 2);
+}
+
+.rr-rail {
+  left: 0;
+  right: 0;
+  background: var(--rr-rail);
+}
+
+.rr-have {
+  background: var(--rr-have);
+  border-radius: 0;
+}
+
+.rr-played {
+  left: 0;
+  background: var(--rr-mark);
+}
+
+.rr .rr-range {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: var(--_height);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.rr .rr-range::-webkit-slider-runnable-track {
+  height: var(--_height);
+  background: transparent;
+}
+
+.rr .rr-range::-moz-range-track {
+  height: var(--_height);
+  background: transparent;
+}
+
+.rr .rr-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--_thumb);
+  height: var(--_thumb);
+  margin-top: calc((var(--_height) - var(--_thumb)) / 2);
+  border: 2px solid var(--rr-surface);
+  border-radius: 50%;
+  background: var(--rr-accent);
+  box-shadow: 0 0 0 1px var(--rr-mark);
+}
+
+.rr .rr-range::-moz-range-thumb {
+  width: calc(var(--_thumb) - 4px);
+  height: calc(var(--_thumb) - 4px);
+  border: 2px solid var(--rr-surface);
+  border-radius: 50%;
+  background: var(--rr-accent);
+  box-shadow: 0 0 0 1px var(--rr-mark);
+}
+
+.rr-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--rr-space);
+}
+
+.rr .rr-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--rr-button-size);
+  height: var(--rr-button-size);
+  padding: 0 calc(var(--rr-space) * 1.25);
+  border: var(--rr-line-width) solid var(--rr-line);
+  border-radius: var(--rr-radius);
+  font-size: 0.875em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rr .rr-button:hover {
+  background: var(--rr-bg);
+}
+
+.rr .rr-play {
+  background: var(--rr-accent);
+  border-color: var(--rr-accent);
+  color: var(--rr-on-accent);
+}
+
+.rr .rr-play:hover {
+  background: var(--rr-accent);
+  filter: brightness(1.1);
+}
+
+.rr-busy .rr-play svg {
+  animation: rr-pulse 1s ease-in-out infinite;
+}
+
+@keyframes rr-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-busy .rr-play svg {
+    animation: none;
+  }
+}
+
+.rr-spacer {
+  flex: 1 1 auto;
+}
+
+.rr .rr-volume {
+  flex: 0 0 auto;
+  width: 5.6em;
+  accent-color: var(--rr-mark);
+}
+
+/* a phone has its own volume keys */
+@media (hover: none) and (pointer: coarse) {
+  .rr .rr-volume {
+    display: none;
+  }
+}
+
+.rr-status {
+  margin: calc(var(--rr-space) * 0.75) 0 0;
+  font-size: 0.875em;
+  color: var(--rr-muted);
+  overflow-wrap: anywhere;
+}
+
+/* list and stage: the word to the listener stands in the free room among
+   the buttons - no line of the player waits for it, and only a long one
+   makes the row higher */
+.rr[data-layout="list"] .rr-status,
+.rr[data-layout="stage"] .rr-status {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 calc(var(--rr-space) * 0.75);
+  line-height: 1.3;
+}
+
+.rr[data-layout="list"] .rr-spacer,
+.rr[data-layout="stage"] .rr-spacer {
+  display: none;
+}
+
+/* -- the player: list --------------------------------------------------------- */
+
+.rr[data-layout="list"] .rr-player {
+  padding: calc(var(--rr-space) * 1.25) var(--rr-pad) calc(var(--rr-space) * 1.5);
+  border-top: var(--rr-line-width) solid var(--rr-line);
+  box-shadow: 0 -4px 12px var(--rr-shadow);
+}
+
+.rr[data-layout="list"] .rr-now {
+  margin-bottom: calc(var(--rr-space) * 0.5);
+}
+
+.rr[data-layout="list"] .rr-clock {
+  min-width: 4.6em;
+}
+
+.rr[data-layout="list"] .rr-controls {
+  margin-top: calc(var(--rr-space) * 0.5);
+}
+
+.rr[data-layout="list"] .rr-play {
+  width: calc(var(--rr-button-size) * 1.2);
+}
+
+/* -- the player: schedule - it floats above the list --------------------------- */
+
+.rr[data-layout="schedule"] .rr-player {
+  bottom: calc(var(--rr-space) * 1.5);
+  margin: 0 var(--rr-pad) calc(var(--rr-space) * 1.5);
+  padding: calc(var(--rr-space) * 0.5) calc(var(--rr-space) * 1.75) calc(var(--rr-space) * 1.5);
+  border-radius: calc(var(--rr-radius) * 2.25);
+  box-shadow: 0 10px 30px var(--rr-shadow);
+}
+
+.rr[data-layout="schedule"] .rr-seek {
+  display: block;
+}
+
+.rr[data-layout="schedule"] .rr-controls {
+  gap: calc(var(--rr-space) * 0.5);
+}
+
+.rr[data-layout="schedule"] .rr-now {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 calc(var(--rr-space) * 0.75);
+}
+
+.rr-title,
+.rr-times {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rr .rr-title {
+  font-family: var(--rr-font-heading);
+  font-weight: var(--rr-weight-strong);
+  color: var(--rr-fg);
+}
+
+.rr-times {
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rr-times span {
+  color: inherit;
+}
+
+.rr[data-layout="schedule"] .rr-button {
+  padding: 0 calc(var(--rr-space) * 0.75);
+  border-color: transparent;
+  border-radius: calc(var(--rr-radius) * 1.5);
+  font-weight: var(--rr-weight-strong);
+}
+
+.rr[data-layout="schedule"] .rr-play {
+  width: calc(var(--rr-button-size) * 1.15);
+  height: calc(var(--rr-button-size) * 1.15);
+  border-radius: calc(var(--rr-radius) * 4);
+}
+
+.rr[data-layout="schedule"] .rr-spacer {
+  display: none;
+}
+
+.rr[data-layout="schedule"] .rr-status:empty {
+  display: none;
+}
+
+/* -- the player: stage - it stands on top and stays there ------------------------ */
+
+.rr[data-layout="stage"] .rr-player {
+  top: 0;
+  bottom: auto;
+  z-index: 2;
+  padding: calc(var(--rr-space) * 2.25) calc(var(--rr-pad) * 1.5) calc(var(--rr-space) * 1.25);
+  border-bottom: var(--rr-line-width) solid var(--rr-line);
+  border-radius: 0 0 calc(var(--rr-radius) * 2) calc(var(--rr-radius) * 2);
+  box-shadow: 0 8px 22px var(--rr-shadow);
+}
+
+/* a window as low as a phone on its side has no room for a stage that stays */
+@media (max-height: 520px) {
+  .rr[data-layout="stage"] .rr-player {
+    position: static;
+  }
+}
+
+.rr-top {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: calc(var(--rr-space) * 2.5);
+}
+
+/*
+ * The picture of the show, where it has one: at the end of the row, cut to
+ * a square, and no higher than what stands beside it - the stage is as high
+ * with a picture as without.  It makes a column of its own only when it is
+ * there, so a show without one loses no room.
+ */
+.rr-art {
+  grid-column: 3;
+  grid-row: 1;
+  width: 4.9em;
+  height: 4.9em;
+  border-radius: var(--rr-radius);
+  object-fit: cover;
+}
+
+.rr[data-layout="stage"] .rr-now {
+  min-width: 0;
+  white-space: normal;
+}
+
+.rr-kicker,
+.rr-sub {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rr .rr-kicker {
+  font-size: 0.78em;
+  font-weight: var(--rr-weight-strong);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/*
+ * Room for a name of two lines, or for one line and a line about the
+ * episode: a long name pushes that line out of sight, and the stage is as
+ * high for one episode as for the next.
+ */
+.rr-what {
+  display: block;
+  height: calc(1.625em * 2.36);
+  overflow: hidden;
+}
+
+.rr[data-layout="stage"] .rr-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  margin: 0.06em 0;
+  font-size: 1.625em;
+  line-height: 1.12;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rr-sub {
+  margin-top: 0.15em;
+  font-size: 0.94em;
+}
+
+.rr-sub:empty {
+  display: none;
+}
+
+/* the play button, large and round (its colours: with the other buttons, below) */
+.rr[data-layout="stage"] .rr-play {
+  width: calc(var(--rr-button-size) * 1.7);
+  height: calc(var(--rr-button-size) * 1.7);
+}
+
+.rr[data-layout="stage"] .rr-play svg {
+  width: 2.4em;
+  height: 2.4em;
+}
+
+/* the line; the clock rides below it, on the row of the times to go by */
+.rr[data-layout="stage"] .rr-seek {
+  display: block;
+  margin-top: calc(var(--rr-space) * 1.5);
+}
+
+.rr[data-layout="stage"] .rr-track {
+  --_thumb: calc(var(--rr-rail-height) + 14px);
+}
+
+.rr .rr-bubble {
+  position: absolute;
+  /* on the row of the times to go by, and in front of them */
+  top: 100%;
+  z-index: 1;
+  /* below the middle of the slider, and never past an end of the line: at
+     an end it covers the time that stands there */
+  left: clamp(
+    2.7em,
+    calc(var(--_at, 0) * (100% - var(--_thumb)) + var(--_thumb) / 2),
+    calc(100% - 2.7em)
+  );
+  transform: translateX(-50%);
+  min-width: 5.4em;
+  padding: 0.05em 0.4em;
+  text-align: center;
+  border-radius: calc(var(--rr-radius) * 0.75);
+  background: var(--rr-fg);
+  color: var(--rr-bg);
+  font-weight: var(--rr-weight-strong);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.rr-ticks {
+  position: relative;
+  height: 1.5em;
+}
+
+.rr-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* the clock stands on it: half a time is none */
+.rr-tick[data-under="true"] {
+  visibility: hidden;
+}
+
+.rr-tick[data-at="start"] {
+  left: 0;
+  transform: none;
+}
+
+.rr-tick[data-at="end"] {
+  right: 0;
+  transform: none;
+}
+
+.rr[data-layout="stage"] .rr-controls {
+  gap: calc(var(--rr-space) * 0.75);
+  margin-top: calc(var(--rr-space) * 1.25);
+}
+
+.rr[data-layout="stage"] .rr-button {
+  padding: 0 calc(var(--rr-space) * 1.5);
+  border-color: transparent;
+  border-radius: calc(var(--rr-button-size) / 2);
+  background: var(--rr-bg);
+  font-weight: var(--rr-weight-strong);
+}
+
+.rr[data-layout="stage"] .rr-button:hover {
+  border-color: var(--rr-muted);
+}
+
+.rr[data-layout="stage"] .rr-play,
+.rr[data-layout="stage"] .rr-play:hover {
+  padding: 0;
+  border-color: var(--rr-accent);
+  border-radius: 50%;
+  background: var(--rr-accent);
+}
+
+/* nothing chosen yet: the stage is there, its buttons wait */
+.rr .rr-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+  filter: none;
+}
+
+.rr[data-layout="stage"] .rr-button:disabled:hover {
+  border-color: transparent;
+}
+
+.rr[data-layout="stage"] .rr-play:disabled:hover {
+  border-color: var(--rr-accent);
+}
+
+.rr-player[data-empty="true"] .rr-bubble,
+.rr-player[data-empty="true"] .rr-range {
+  visibility: hidden;
+}
+
+/*
+ * -- narrow -------------------------------------------------------------------
+ * By the width of the player.  The same rules follow once more below for a
+ * browser that cannot ask for it and takes the width of the window instead.
+ */
+
+@container rr (max-width: 560px) {
+  .rr[data-layout="schedule"] .rr-volume {
+    display: none;
+  }
+}
+
+@container rr (max-width: 480px) {
+  /* narrow: begin */
+  .rr[data-layout="list"] .rr-episode {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: calc(var(--rr-space) * 1.5) var(--rr-pad);
+  }
+
+  .rr[data-layout="list"] .rr-time {
+    grid-column: 1 / -1;
+    padding: 0;
+    font-size: 0.875em;
+  }
+
+  .rr[data-layout="list"] .rr-from {
+    min-width: 0;
+  }
+
+  .rr[data-layout="list"] .rr-main {
+    padding: 0;
+  }
+
+  .rr[data-layout="list"] .rr-dur {
+    display: none;
+  }
+
+  .rr[data-layout="list"] .rr-about {
+    padding-left: var(--rr-pad);
+  }
+
+  .rr[data-layout="list"] .rr-button {
+    padding: 0 calc(var(--rr-space) * 0.75);
+  }
+
+  /* no room for it next to the buttons; the device has a volume of its own */
+  .rr[data-layout="list"] .rr-volume {
+    display: none;
+  }
+
+  /* nor for the word to the listener: it takes a line below the buttons,
+     while there is one */
+  .rr[data-layout="list"] .rr-controls,
+  .rr[data-layout="stage"] .rr-controls {
+    flex-wrap: wrap;
+  }
+
+  .rr[data-layout="list"] .rr-spacer,
+  .rr[data-layout="stage"] .rr-spacer {
+    display: block;
+  }
+
+  .rr[data-layout="list"] .rr-status,
+  .rr[data-layout="stage"] .rr-status {
+    order: 1;
+    flex: 1 0 100%;
+    margin: 0;
+  }
+
+  .rr[data-layout="list"] .rr-status:empty,
+  .rr[data-layout="stage"] .rr-status:empty {
+    display: none;
+  }
+
+  .rr[data-layout="schedule"] .rr-episode {
+    grid-template-columns: 3em 1.5em 1fr auto;
+  }
+
+  .rr[data-layout="schedule"] .rr-item::before {
+    left: calc(3em + 0.75em - 1px);
+  }
+
+  .rr[data-layout="schedule"] .rr-item::after {
+    left: calc(3em + 0.75em - 0.4em);
+  }
+
+  .rr[data-layout="schedule"] .rr-part,
+  .rr[data-layout="schedule"] .rr-about {
+    padding-left: calc(3em + 1.5em);
+  }
+
+  /* two rows: the title next to the play button, the other buttons below */
+  .rr[data-layout="schedule"] .rr-controls {
+    flex-wrap: wrap;
+  }
+
+  .rr[data-layout="schedule"] .rr-now {
+    flex-basis: calc(100% - var(--rr-button-size) * 1.15 - var(--rr-space) * 2.5);
+    margin-right: 0;
+  }
+
+  .rr[data-layout="schedule"] .rr-spacer {
+    display: block;
+  }
+
+  /* the stage keeps its place on top, so it takes less of it */
+  .rr[data-layout="stage"] .rr-player {
+    padding: calc(var(--rr-space) * 1.5) var(--rr-pad) calc(var(--rr-space) * 1.25);
+  }
+
+  .rr[data-layout="stage"] .rr-top {
+    gap: calc(var(--rr-space) * 1.75);
+  }
+
+  .rr[data-layout="stage"] .rr-play {
+    width: calc(var(--rr-button-size) * 1.3);
+    height: calc(var(--rr-button-size) * 1.3);
+  }
+
+  .rr[data-layout="stage"] .rr-play svg {
+    width: 1.9em;
+    height: 1.9em;
+  }
+
+  .rr[data-layout="stage"] .rr-title {
+    font-size: 1.3em;
+  }
+
+  .rr[data-layout="stage"] .rr-what {
+    height: calc(1.3em * 2.36);
+  }
+
+  /* the picture of the show: as large as the play button */
+  .rr[data-layout="stage"] .rr-art {
+    width: calc(var(--rr-button-size) * 1.3);
+    height: calc(var(--rr-button-size) * 1.3);
+  }
+
+  /* no line about the episode, and no volume: the device has one of its own */
+  .rr[data-layout="stage"] .rr-sub,
+  .rr[data-layout="stage"] .rr-volume {
+    display: none;
+  }
+
+  .rr[data-layout="stage"] .rr-seek {
+    margin-top: calc(var(--rr-space) * 1.25);
+  }
+
+  .rr[data-layout="stage"] .rr-controls {
+    margin-top: var(--rr-space);
+  }
+
+  .rr-week {
+    gap: calc(var(--rr-space) * 0.5);
+    padding: calc(var(--rr-space) * 1.75) calc(var(--rr-pad) * 0.75) calc(var(--rr-space) * 0.5);
+  }
+
+  .rr-week .rr-strip {
+    gap: calc(var(--rr-space) * 0.5);
+  }
+
+  .rr .rr-week .rr-far {
+    width: calc(var(--rr-button-size) * 0.6);
+  }
+
+  .rr .rr-days .rr-far {
+    width: calc(var(--rr-button-size) * 0.75);
+    margin: 0 calc(var(--rr-space) * 0.25);
+  }
+
+  .rr-step[data-far="true"] {
+    gap: 0;
+    padding-left: calc(var(--rr-space) * 0.5);
+    padding-right: calc(var(--rr-space) * 0.5);
+  }
+
+  .rr-step[data-far="true"] .rr-dayname {
+    display: none;
+  }
+
+  .rr-step[data-far="true"] .rr-dayshort {
+    display: block;
+    font-family: var(--rr-font-heading);
+    font-size: 1.125em;
+    font-weight: var(--rr-weight-strong);
+  }
+
+  .rr-step[data-far="true"] .rr-dots {
+    gap: 2px;
+  }
+
+  .rr-step[data-far="true"] .rr-dots i[data-last="true"] {
+    margin-right: calc(var(--rr-space) * 0.5);
+  }
+
+  .rr-cal-grid {
+    gap: calc(var(--rr-space) * 0.375);
+  }
+
+  .rr-wd {
+    font-size: 0.62em;
+    letter-spacing: 0.03em;
+  }
+
+  .rr-dn {
+    font-size: 1.06em;
+  }
+
+  .rr[data-layout="stage"] .rr-date {
+    padding-left: var(--rr-pad);
+    padding-right: var(--rr-pad);
+  }
+
+  .rr[data-layout="stage"] .rr-list {
+    padding: calc(var(--rr-space) * 0.25) calc(var(--rr-pad) * 0.625) calc(var(--rr-space) * 2.25);
+  }
+
+  .rr[data-layout="stage"] .rr-episode {
+    padding: calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.5)
+      calc(var(--rr-space) * 1.75);
+  }
+
+  .rr[data-layout="stage"] .rr-about {
+    padding: 0 calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.25) calc(var(--rr-space) * 1.75);
+  }
+  /* narrow: end */
+}
+
+@supports not (container-type: inline-size) {
+  @media (max-width: 560px) {
+    .rr[data-layout="schedule"] .rr-volume {
+      display: none;
+    }
+  }
+
+  @media (max-width: 480px) {
+    /* narrow: begin */
+    .rr[data-layout="list"] .rr-episode {
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      padding: calc(var(--rr-space) * 1.5) var(--rr-pad);
+    }
+
+    .rr[data-layout="list"] .rr-time {
+      grid-column: 1 / -1;
+      padding: 0;
+      font-size: 0.875em;
+    }
+
+    .rr[data-layout="list"] .rr-from {
+      min-width: 0;
+    }
+
+    .rr[data-layout="list"] .rr-main {
+      padding: 0;
+    }
+
+    .rr[data-layout="list"] .rr-dur {
+      display: none;
+    }
+
+    .rr[data-layout="list"] .rr-about {
+      padding-left: var(--rr-pad);
+    }
+
+    .rr[data-layout="list"] .rr-button {
+      padding: 0 calc(var(--rr-space) * 0.75);
+    }
+
+    /* no room for it next to the buttons; the device has a volume of its own */
+    .rr[data-layout="list"] .rr-volume {
+      display: none;
+    }
+
+    /* nor for the word to the listener: it takes a line below the buttons,
+       while there is one */
+    .rr[data-layout="list"] .rr-controls,
+    .rr[data-layout="stage"] .rr-controls {
+      flex-wrap: wrap;
+    }
+
+    .rr[data-layout="list"] .rr-spacer,
+    .rr[data-layout="stage"] .rr-spacer {
+      display: block;
+    }
+
+    .rr[data-layout="list"] .rr-status,
+    .rr[data-layout="stage"] .rr-status {
+      order: 1;
+      flex: 1 0 100%;
+      margin: 0;
+    }
+
+    .rr[data-layout="list"] .rr-status:empty,
+    .rr[data-layout="stage"] .rr-status:empty {
+      display: none;
+    }
+
+    .rr[data-layout="schedule"] .rr-episode {
+      grid-template-columns: 3em 1.5em 1fr auto;
+    }
+
+    .rr[data-layout="schedule"] .rr-item::before {
+      left: calc(3em + 0.75em - 1px);
+    }
+
+    .rr[data-layout="schedule"] .rr-item::after {
+      left: calc(3em + 0.75em - 0.4em);
+    }
+
+    .rr[data-layout="schedule"] .rr-part,
+    .rr[data-layout="schedule"] .rr-about {
+      padding-left: calc(3em + 1.5em);
+    }
+
+    /* two rows: the title next to the play button, the other buttons below */
+    .rr[data-layout="schedule"] .rr-controls {
+      flex-wrap: wrap;
+    }
+
+    .rr[data-layout="schedule"] .rr-now {
+      flex-basis: calc(100% - var(--rr-button-size) * 1.15 - var(--rr-space) * 2.5);
+      margin-right: 0;
+    }
+
+    .rr[data-layout="schedule"] .rr-spacer {
+      display: block;
+    }
+
+    /* the stage keeps its place on top, so it takes less of it */
+    .rr[data-layout="stage"] .rr-player {
+      padding: calc(var(--rr-space) * 1.5) var(--rr-pad) calc(var(--rr-space) * 1.25);
+    }
+
+    .rr[data-layout="stage"] .rr-top {
+      gap: calc(var(--rr-space) * 1.75);
+    }
+
+    .rr[data-layout="stage"] .rr-play {
+      width: calc(var(--rr-button-size) * 1.3);
+      height: calc(var(--rr-button-size) * 1.3);
+    }
+
+    .rr[data-layout="stage"] .rr-play svg {
+      width: 1.9em;
+      height: 1.9em;
+    }
+
+    .rr[data-layout="stage"] .rr-title {
+      font-size: 1.3em;
+    }
+
+    .rr[data-layout="stage"] .rr-what {
+      height: calc(1.3em * 2.36);
+    }
+
+    /* the picture of the show: as large as the play button */
+    .rr[data-layout="stage"] .rr-art {
+      width: calc(var(--rr-button-size) * 1.3);
+      height: calc(var(--rr-button-size) * 1.3);
+    }
+
+    /* no line about the episode, and no volume: the device has one of its own */
+    .rr[data-layout="stage"] .rr-sub,
+    .rr[data-layout="stage"] .rr-volume {
+      display: none;
+    }
+
+    .rr[data-layout="stage"] .rr-seek {
+      margin-top: calc(var(--rr-space) * 1.25);
+    }
+
+    .rr[data-layout="stage"] .rr-controls {
+      margin-top: var(--rr-space);
+    }
+
+    .rr-week {
+      gap: calc(var(--rr-space) * 0.5);
+      padding: calc(var(--rr-space) * 1.75) calc(var(--rr-pad) * 0.75) calc(var(--rr-space) * 0.5);
+    }
+
+    .rr-week .rr-strip {
+      gap: calc(var(--rr-space) * 0.5);
+    }
+
+    .rr .rr-week .rr-far {
+      width: calc(var(--rr-button-size) * 0.6);
+    }
+
+    .rr .rr-days .rr-far {
+      width: calc(var(--rr-button-size) * 0.75);
+      margin: 0 calc(var(--rr-space) * 0.25);
+    }
+
+    .rr-step[data-far="true"] {
+      gap: 0;
+      padding-left: calc(var(--rr-space) * 0.5);
+      padding-right: calc(var(--rr-space) * 0.5);
+    }
+
+    .rr-step[data-far="true"] .rr-dayname {
+      display: none;
+    }
+
+    .rr-step[data-far="true"] .rr-dayshort {
+      display: block;
+      font-family: var(--rr-font-heading);
+      font-size: 1.125em;
+      font-weight: var(--rr-weight-strong);
+    }
+
+    .rr-step[data-far="true"] .rr-dots {
+      gap: 2px;
+    }
+
+    .rr-step[data-far="true"] .rr-dots i[data-last="true"] {
+      margin-right: calc(var(--rr-space) * 0.5);
+    }
+
+    .rr-cal-grid {
+      gap: calc(var(--rr-space) * 0.375);
+    }
+
+    .rr-wd {
+      font-size: 0.62em;
+      letter-spacing: 0.03em;
+    }
+
+    .rr-dn {
+      font-size: 1.06em;
+    }
+
+    .rr[data-layout="stage"] .rr-date {
+      padding-left: var(--rr-pad);
+      padding-right: var(--rr-pad);
+    }
+
+    .rr[data-layout="stage"] .rr-list {
+      padding: calc(var(--rr-space) * 0.25) calc(var(--rr-pad) * 0.625) calc(var(--rr-space) * 2.25);
+    }
+
+    .rr[data-layout="stage"] .rr-episode {
+      padding: calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.5)
+        calc(var(--rr-space) * 1.75);
+    }
+
+    .rr[data-layout="stage"] .rr-about {
+      padding: 0 calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.25) calc(var(--rr-space) * 1.75);
+    }
+    /* narrow: end */
+  }
+}

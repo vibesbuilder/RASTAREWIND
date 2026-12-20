@@ -1,0 +1,316 @@
+/*
+ * Self-test of the functions of the player that need no page: languages,
+ * addresses, the timeline, the clock of the station.
+ *
+ * It runs in a browser, because that is where the script runs.  The result
+ * is in the page, in its title ("selftest: 41 passed, 0 failed") and in
+ * window.selftest.
+ */
+(function () {
+  "use strict";
+
+  var core = window.RastaRewind && window.RastaRewind.core;
+  var passed = 0;
+  var failures = [];
+  var results = document.getElementById("results");
+
+  function same(left, right) {
+    return JSON.stringify(left) === JSON.stringify(right);
+  }
+
+  function check(name, got, expected) {
+    var ok = same(got, expected);
+    var line = document.createElement("li");
+    line.textContent = (ok ? "ok    " : "FAILED ") + name;
+    if (!ok) {
+      line.textContent += ": got " + JSON.stringify(got) + ", expected " + JSON.stringify(expected);
+      line.style.color = "#b00020";
+      failures.push(name);
+    } else {
+      passed += 1;
+    }
+    results.appendChild(line);
+  }
+
+  function near(name, got, expected) {
+    check(name, Math.abs(got - expected) < 0.001 ? expected : got, expected);
+  }
+
+  function run() {
+    // -- languages -----------------------------------------------------------
+    var speaks = ["en", "de"];
+    check("languages of the player", core.languages, speaks);
+    check("language: the first one spoken", core.pickLanguage(["de-AT", "en"], speaks), "de");
+    check("language: skips what is not spoken", core.pickLanguage([null, "fr", "EN-us"], speaks), "en");
+    check("language: none spoken", core.pickLanguage(["fr", "it"], speaks), null);
+    check("language: nothing asked", core.pickLanguage([null, ""], speaks), null);
+
+    // -- layout and colours ---------------------------------------------------
+    check("layouts of the player", core.layouts, ["schedule", "list", "stage"]);
+    check("colours of the player", core.schemes, ["light", "dark", "auto"]);
+    check("layout: the address before the element", core.pickOne(["list", "schedule"], core.layouts, "schedule"), "list");
+    check("layout: nothing in the address", core.pickOne([null, "list"], core.layouts, "schedule"), "list");
+    check("layout: an unknown one is passed over", core.pickOne(["tiles", "__LAYOUT__"], core.layouts, "schedule"), "schedule");
+    check("layout: the stage", core.pickOne(["stage"], core.layouts, "schedule"), "stage");
+    check("layout: upper case", core.pickOne(["LIST"], core.layouts, "schedule"), "list");
+    check("colours: nothing asked", core.pickOne([null, ""], core.schemes, "light"), "light");
+
+    // -- the day in parts, lengths, days ---------------------------------------
+    check(
+      "part of the day by the hour",
+      [0, 5, 6, 11, 12, 17, 18, 23].map(core.partOfDay),
+      ["night", "night", "morning", "morning", "afternoon", "afternoon", "evening", "evening"]
+    );
+    check("length: minutes", core.hoursAndMinutes(2700), { h: 0, m: 45 });
+    check("length: whole hours", core.hoursAndMinutes(7200), { h: 2, m: 0 });
+    check("length: hours and minutes", core.hoursAndMinutes(5400), { h: 1, m: 30 });
+    check("length: rounded to the minute", core.hoursAndMinutes(3629), { h: 1, m: 0 });
+    check("length: never nothing", core.hoursAndMinutes(10), { h: 0, m: 1 });
+    check("day: the one before", core.shiftDay("2026-06-05", -1), "2026-06-04");
+    check("day: across a month", core.shiftDay("2026-03-01", -1), "2026-02-28");
+    check("day: across a year", core.shiftDay("2026-12-31", 1), "2027-01-01");
+    check("day: itself", core.shiftDay("2026-06-05", 0), "2026-06-05");
+
+    // -- weeks: days newest first, as the player keeps them -----------------------
+    check("days between: on", core.daysBetween("2026-06-05", "2026-06-12"), 7);
+    check("days between: back, across a month", core.daysBetween("2026-03-01", "2026-02-27"), -2);
+    check("days between: the night the clocks change", core.daysBetween("2026-10-24", "2026-10-26"), 2);
+    check(
+      "day of the week: Monday is the first",
+      ["2026-06-01", "2026-06-05", "2026-06-07"].map(core.weekdayOf),
+      [0, 4, 6]
+    );
+    var month = [];
+    for (var back = 0; back < 29; back += 1) {
+      month.push(core.shiftDay("2026-12-18", -back));
+    }
+    check("week: before, the same day of the week", core.weekFrom(month, "2026-12-18", -1), "2026-12-11");
+    check("week: after", core.weekFrom(month, "2026-12-04", 1), "2026-12-11");
+    check("week: none after the newest day", core.weekFrom(month, "2026-12-18", 1), null);
+    check("week: none before the oldest day", core.weekFrom(month, "2026-11-20", -1), null);
+    check("week: near the end, as far as the days go", core.weekFrom(month, "2026-11-24", -1), "2026-11-20");
+    check("week: near the newest, as far as the days go", core.weekFrom(month, "2026-12-15", 1), "2026-12-18");
+    check("week: four steps back and one more", [1, 2, 3, 4, 5].reduce(function (day) {
+      return core.weekFrom(month, day, -1) || day;
+    }, "2026-12-18"), "2026-11-20");
+    var holes = month.filter(function (day) {
+      return ["2026-12-09", "2026-12-08"].indexOf(day) < 0;
+    });
+    check("week: the nearest day where that one is missing", core.weekFrom(holes, "2026-12-15", -1), "2026-12-07");
+    var hole = month.filter(function (day) {
+      return day !== "2026-12-09";
+    });
+    check("week: of two equally near, the newer", core.weekFrom(hole, "2026-12-16", -1), "2026-12-10");
+    check("week: always a step on", core.weekFrom(["2026-12-18", "2026-12-17"], "2026-12-18", -1), "2026-12-17");
+    check("week: no day chosen", core.weekFrom(month, null, -1), null);
+    check("week: no days", core.weekFrom([], "2026-12-18", -1), null);
+    check("row: all days fit", core.rowStart(8, 5, 8), 0);
+    check("row: the newest seven", [0, 3, 6].map(function (at) {
+      return core.rowStart(29, at, 7);
+    }), [0, 0, 0]);
+    check("row: a week back, the day keeps its place", [7, 10, 13, 14].map(function (at) {
+      return core.rowStart(29, at, 7);
+    }), [7, 7, 7, 14]);
+    check("row: the last one is full", [27, 28].map(function (at) {
+      return core.rowStart(29, at, 7);
+    }), [21, 22]);
+    check("row: no day chosen", core.rowStart(29, -1, 7), 0);
+    var sheet = core.calendarWeeks("2026-11-20", "2026-12-18", 8);
+    check("sheet: whole weeks", sheet.map(function (week) {
+      return week.length;
+    }), [7, 7, 7, 7, 7]);
+    check("sheet: from the Monday of the oldest day", sheet[0][0], "2026-11-16");
+    check("sheet: to the Sunday of the newest", sheet[4][6], "2026-12-20");
+    check("sheet: a day stands below its day of the week", sheet[2].map(core.weekdayOf), [0, 1, 2, 3, 4, 5, 6]);
+    check("sheet: one day is one week", core.calendarWeeks("2026-06-05", "2026-06-05", 8), [
+      ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07"]
+    ]);
+    var long = core.calendarWeeks("2026-01-01", "2026-12-18", 8);
+    check("sheet: no more weeks than asked for, the newest", [long.length, long[0][0], long[7][6]], [
+      8,
+      "2026-10-26",
+      "2026-12-20"
+    ]);
+    check("month: written out with its year", core.monthLabel(2026, 12, "de"), "Dezember 2026");
+    check("month: written out", core.monthLabel(2026, 11, "en", "long"), "November");
+    check("month: in short", /^Dez\.?$/.test(core.monthLabel(2026, 12, "de", "short")), true);
+
+    // -- times to go by below the time line (seconds of the day, length, at most) ----
+    var H = 3600;
+    check("ticks: two hours from the full hour", core.ticks(13 * H, 2 * H, 3), [1800, 3600, 5400]);
+    check("ticks: an hour", core.ticks(8 * H, H, 3), [900, 1800, 2700]);
+    // 06:07 - 07:00: quarter past, half past, quarter to
+    check("ticks: round times of the clock, not of the episode", core.ticks(6 * H + 420, 3180, 3), [480, 1380, 2280]);
+    // 00:00 - 05:00: every hour would be four
+    check("ticks: no more than asked for", core.ticks(0, 5 * H, 3), [7200, 14400]);
+    check("ticks: seven minutes", core.ticks(7 * H, 420, 3), [300]);
+    // 12:00 - 12:15: five past and ten past
+    check("ticks: a quarter of an hour", core.ticks(12 * H, 900, 3), [300, 600]);
+    check("ticks: none close to an end", core.ticks(10 * H + 3300, H, 3), [1200, 2100, 3000]);
+    check("ticks: a minute has none", core.ticks(9 * H, 60, 3), []);
+    check("ticks: none asked for", core.ticks(9 * H, H, 0), []);
+
+    // -- the colour of a show ----------------------------------------------------
+    check("colour: six hex digits", core.colourOf("3366cc"), "#3366cc");
+    check("colour: upper case", core.colourOf("3366CC"), "#3366cc");
+    check("colour: nothing", [core.colourOf(null), core.colourOf(""), core.colourOf(undefined)], ["", "", ""]);
+    check("colour: a name is none", core.colourOf("red"), "");
+    check("colour: more than a colour is none", core.colourOf("3366cc; background: url(x)"), "");
+    check("colour: with a hash it is none", core.colourOf("#3366cc"), "");
+
+    // -- the picture of a show -----------------------------------------------------
+    var made = "img/0123456789abcdef0123456789abcdef-512.jpg";
+    check("picture: a made file", core.pictureOf(made), made);
+    check("picture: a png", core.pictureOf(made.replace(".jpg", ".png")), made.replace(".jpg", ".png"));
+    check("picture: nothing", [core.pictureOf(null), core.pictureOf(""), core.pictureOf(undefined)], ["", "", ""]);
+    check("picture: an address elsewhere is none", core.pictureOf("https://example.org/a.jpg"), "");
+    check("picture: another folder is none", core.pictureOf("../raw/" + made.slice(4)), "");
+    check("picture: more than a name is none", core.pictureOf(made + "?x=1"), "");
+
+    // -- the address ----------------------------------------------------------
+    check("hash: episode and moment", core.parseHash("#e=4711&t=754"), { episode: 4711, t: 754 });
+    check("hash: without the sign", core.parseHash("e=7"), { episode: 7, t: null });
+    check("hash: empty", core.parseHash(""), { episode: null, t: null });
+    check("hash: no number", core.parseHash("#e=abc&t=1e3"), { episode: null, t: null });
+    check("hash: no negative moment", core.parseHash("#e=1&t=-5"), { episode: 1, t: null });
+    check("hash: other keys left out", core.parseHash("#x=1&e=2&e"), { episode: 2, t: null });
+    check("hash: written", core.formatHash(4711, 754.9), "#e=4711&t=754");
+    check("hash: never before the start", core.formatHash(1, -3), "#e=1&t=0");
+    check("hash: there and back", core.parseHash(core.formatHash(12, 3599)), { episode: 12, t: 3599 });
+    check(
+      "link: followed, or only loaded again",
+      ["navigate", "reload", "back_forward", "prerender", undefined].map(core.byLink),
+      [true, false, false, true, true]
+    );
+
+    // -- texts ---------------------------------------------------------------
+    check("fill: values", core.fill("{a} and {b}", { a: 1, b: "two" }), "1 and two");
+    check("fill: unknown stays", core.fill("{a} and {b}", { a: 1 }), "1 and {b}");
+
+    // -- the timeline: 30 s of audio, a hole of 60 s, 60 s of audio ------------
+    var holed = [
+      { t: 0, pos: 0, len: 30 },
+      { t: 90, pos: 30, len: 60 }
+    ];
+    check("piece: at the start", core.pieceAt(holed, 0), 0);
+    check("piece: before the join", core.pieceAt(holed, 29.9), 0);
+    check("piece: at the join", core.pieceAt(holed, 30), 1);
+    check("piece: past the end", core.pieceAt(holed, 500), 1);
+    near("moment: in the first piece", core.posToT(holed, 10), 10);
+    near("moment: at the join", core.posToT(holed, 30), 90);
+    near("moment: in the second piece", core.posToT(holed, 45), 105);
+    near("moment: not past the audio", core.posToT(holed, 95), 150);
+    near("moment: without a timeline", core.posToT([], 5), 5);
+    check("position: audio", core.tToPos(holed, 10), { pos: 10, kind: "audio" });
+    check("position: in the hole", core.tToPos(holed, 50), { pos: 30, kind: "hole" });
+    check("position: after the hole", core.tToPos(holed, 100), { pos: 40, kind: "audio" });
+    check("position: the last moment", core.tToPos(holed, 150.5), { pos: 90, kind: "audio" });
+    check("position: beyond the file", core.tToPos(holed, 200), { pos: 90, kind: "beyond" });
+    check("position: without a timeline", core.tToPos([], 5), { pos: 5, kind: "audio" });
+    var late = [{ t: 20, pos: 0, len: 40 }];
+    check("position: before the first audio", core.tToPos(late, 0), { pos: 0, kind: "hole" });
+    near("moment: of a file that begins late", core.posToT(late, 0), 20);
+    check("audio seconds", core.audioSeconds(holed), 90);
+    check("hole before the second piece", core.gapBefore(holed, 1), 60);
+    check("no hole before the first piece", core.gapBefore(holed, 0), 0);
+    check("no hole behind the last piece", core.gapBefore(holed, 2), 0);
+    var wrong = [];
+    for (var pos = 0; pos < 90; pos += 1) {
+      var back = core.tToPos(holed, core.posToT(holed, pos));
+      if (Math.abs(back.pos - pos) > 0.001 || back.kind !== "audio") {
+        wrong.push(pos);
+      }
+    }
+    check("every position there and back", wrong, []);
+
+    // -- the clock of the station ----------------------------------------------
+    var noon = Date.UTC(2026, 5, 5, 12, 0, 9);
+    var berlin = core.makeClock("Europe/Berlin");
+    check("clock: by the name of the zone", berlin(noon, 0), {
+      year: 2026,
+      month: 6,
+      day: 5,
+      hour: 14,
+      minute: 0,
+      second: 9
+    });
+    var midnight = berlin(Date.UTC(2026, 5, 5, 22, 0, 0));
+    check("clock: midnight is 00, on the next day", [midnight.hour, midnight.day], [0, 6]);
+    // the night the clocks go back: 02:30 comes twice
+    check("clock: before the change", core.hhmm(berlin(Date.UTC(2026, 9, 25, 0, 30, 0))), "2:30");
+    check("clock: after the change", core.hhmm(berlin(Date.UTC(2026, 9, 25, 1, 30, 0))), "2:30");
+    check("clock: by the offset without a zone", core.hhmm(core.makeClock("")(noon, 120)), "14:00");
+    check(
+      "clock: by the offset with an unknown zone",
+      core.hhmm(core.makeClock("No/Such_Zone")(noon, -90)),
+      "10:30"
+    );
+    var here = new Date(noon);
+    check(
+      "clock: of the listener when nothing is known",
+      core.hhmmss(core.makeClock("")(noon)),
+      core.hhmmss({ hour: here.getHours(), minute: here.getMinutes(), second: here.getSeconds() })
+    );
+    check(
+      "clock: the hour as it is said, the rest in two digits",
+      core.hhmmss({ hour: 7, minute: 5, second: 9 }),
+      "7:05:09"
+    );
+    check("clock: midnight", core.hhmm({ hour: 0, minute: 0 }), "0:00");
+    check("clock: an hour of two digits", core.hhmm({ hour: 14, minute: 5 }), "14:05");
+    // no-break space, dash, space: a line never begins with the dash
+    check(
+      "clock: from one time to another",
+      core.fromTo({ hour: 0, minute: 0 }, { hour: 5, minute: 0 }),
+      "0:00\u00a0\u2013 5:00"
+    );
+    check(
+      "clock: a span across noon",
+      core.fromTo({ hour: 9, minute: 30 }, { hour: 13, minute: 0 }),
+      "9:30\u00a0\u2013 13:00"
+    );
+
+    // -- days ------------------------------------------------------------------
+    var english = core.dayLabel(2026, 6, 5, "en");
+    var german = core.dayLabel(2026, 6, 5, "de");
+    check("day: English names the weekday", /^Fri/.test(english), true);
+    check("day: German names the weekday", /^Fr/.test(german) && german !== english, true);
+    check("day: the month is a word", /Jun/.test(english) && /Jun/.test(german), true);
+    check("day: the day is in it", /5/.test(english) && /5/.test(german), true);
+    var full = core.dayLabel(2026, 6, 5, "de", true);
+    check("day: written out", /Freitag/.test(full) && /Juni/.test(full) && /5/.test(full), true);
+    check("day: written out in English", /Friday/.test(core.dayLabel(2026, 6, 5, "en", true)), true);
+    check("day of the week: English", core.weekdayLabel(2026, 6, 5, "en"), "Fri");
+    check("day of the week: German", /^Fr\.?$/.test(core.weekdayLabel(2026, 6, 5, "de")), true);
+
+    // -- what is drawn of a file ---------------------------------------------------
+    check("stretches: a hole parts them", core.stretches(holed), [
+      { from: 0, to: 30 },
+      { from: 90, to: 150 }
+    ]);
+    var joined = [
+      { t: 0, pos: 0, len: 1800.02 },
+      { t: 1800, pos: 1800.02, len: 3600 }
+    ];
+    check("stretches: a join of two recordings does not", core.stretches(joined), [
+      { from: 0, to: 5400 }
+    ]);
+    check("stretches: nothing of nothing", core.stretches([]), []);
+  }
+
+  try {
+    if (!core) {
+      throw new Error("player.js did not load");
+    }
+    run();
+  } catch (error) {
+    failures.push("the self-test itself: " + error);
+    var line = document.createElement("li");
+    line.textContent = "FAILED " + error;
+    results.appendChild(line);
+  }
+  var summary = passed + " passed, " + failures.length + " failed";
+  document.getElementById("summary").textContent = summary;
+  document.title = "selftest: " + summary;
+  window.selftest = { passed: passed, failed: failures.length, failures: failures };
+})();

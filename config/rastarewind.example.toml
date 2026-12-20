@@ -1,0 +1,155 @@
+# RASTAREWIND configuration.  Copy to rastarewind.toml and adjust.
+# Read at the start of every run; a change needs no restart.
+# Unknown keys are refused, so a typing error cannot go unnoticed.
+
+[rastarewind]
+
+# Master switch.  While false nothing is published, and everything that was
+# published is removed with the next run.
+enabled = false
+
+# Everything RASTAREWIND keeps lives below this folder:
+#   inbox\     where RASTATIME delivers (the folder of the SFTP account)
+#   raw\       recordings taken over from the inbox (never public)
+#   work\      files being cut
+#   public\    published episodes - the only folder the web server may see
+#   rejected\  delivered files that were refused, kept for a look
+#   extract\   the last data extract of RASTATIME
+data_dir = "C:/rastarewind-data"
+
+# The inbox, when it is not the folder inbox\ below data_dir.  It must lie
+# on the same drive as data_dir: a delivered file is taken over by a rename.
+# inbox_dir = "C:/rastarewind-data/inbox"
+
+# An episode stays online on the day it was broadcast and on this many
+# calendar days after it (1 to 30), counted in the time of the station.  It
+# goes at the midnight that ends the last of these days, and in any case one
+# day and one hour more than this many days after it began.  Keep it at or
+# below the number of days the export of RASTATIME looks back (seven unless
+# changed there): an older episode is no longer reported, so a change made
+# to it at the studio would not arrive here.  Made longer, it brings back
+# the episodes that had gone, as far as their recordings are still here -
+# raise raw_retention_days first (operation guide, section 10).
+publish_days = 7
+
+# Recordings, their cue files and refused files are kept this many days
+# (1 to 90).  Two days more than publish_days or longer: an episode that is
+# online can only be cut again - after a change at the studio, after a
+# recording that came late - while its recordings are here.
+raw_retention_days = 10
+
+# Public address of the public\ folder - the address of the player -, with
+# a trailing slash.  Only "status" prints it; nothing else depends on it.
+public_base_url = "https://rewind.example.org/"
+
+# Language of the player for a browser that asks for none it speaks: "en" or
+# "de".  A page that embeds the player may ask for one: ...?lang=de
+language = "en"
+
+# How the player lays itself out:
+#   "schedule"  one day at a time, the episodes along a rail of the day, the
+#               controls floating above the list
+#   "list"      the days as a row of buttons, the episodes as a list with
+#               their descriptions, the controls at the lower edge
+#   "stage"     the controls large at the top, where they stay; below them
+#               the days as tiles and every episode as a card
+# Every layout shows the colour a show has in the calendar of RASTATIME:
+# the mark on the rail, a stripe at a row, the stripe of a card.
+# A page that embeds the player may ask for another: ...?layout=list
+layout = "schedule"
+
+# The colours of the player: "light", "dark", or "auto" - dark where the
+# device of the listener asks for it.  A page that embeds the player may ask
+# for one: ...?scheme=dark
+scheme = "light"
+
+# Style sheet with the looks of the station: colours for light and dark,
+# fonts, sizes, spacing, width.  Template: theme.example.css in this folder.
+# Every run copies it into public\ as theme.css, and with it the font files
+# (.woff2, .woff) that lie in the same folder - so give it a folder of its
+# own.  Empty: the looks of the player.
+# theme_css = "C:/rastarewind-data/theme/station.css"
+theme_css = ""
+
+# Folder that holds ffmpeg.exe and ffprobe.exe.  Empty: look on PATH.
+ffmpeg_dir = ""
+
+# An episode with less recorded audio than this many seconds is not published.
+min_audio_seconds = 60
+
+# At most this many episodes are cut in one run.
+max_episodes_per_run = 5
+
+[exclude]
+
+# Shows that are never published - by their id in RASTATIME and/or by their
+# exact name (upper and lower case do not matter).  The id is the safer
+# choice: it survives a renaming of the show.
+show_ids = []
+show_names = []
+
+[stats]
+
+# Who listened to what, counted from the access log of the web server - the
+# player itself counts nothing.  Every run reads what the log has got since
+# the last one, adds it to sums (data_dir/stats.sqlite) and writes one page
+# with them: data_dir/report/index.html.  That folder is not below public/;
+# whether and to whom the web server shows it is its matter (operation guide,
+# section 6).  Nothing is counted as long as access_log is not set.
+#
+# The log must be the JSON access log of Caddy.  What is kept of an address
+# is decided there; here nothing that leads back to a device is kept longer
+# than two days.
+# access_log = "C:/rastarewind-web/log/access.log"
+
+# Days the sums are kept (30 to 3650).
+keep_days = 400
+
+# The sums also go into the inbox, as outbox/stats.json: the export of
+# RASTATIME may fetch them there, for a page of its own.  Numbers and the
+# ids RASTATIME gave, nothing else (docs/RASTAREWIND_EXPORT_STATS.md).
+# false: the file is not written, and one that is there is removed.  A run
+# without access_log removes it as well.
+studio_file = true
+
+[notify]
+
+# Somebody is told when something is wrong - and once more when it is over:
+#   - no recording has arrived for silence_minutes,
+#   - three runs in a row ended with errors,
+#   - a delivered file was refused,
+#   - the drive of data_dir has less than min_free_gb free.
+# Nobody is told as long as neither of the two ways below is set up.  The
+# times in a message are those of the clock of this server; the language is
+# the one set above.  Try it:  python -m rastarewind notify-test --config ...
+
+# Minutes without a delivered recording before a message goes out (30 to
+# 1440).  RASTATIME delivers every hour, a few minutes after its end - or
+# every 30, 15 or 10 minutes where the studio splits its recording so; the
+# number can then be lower.
+silence_minutes = 100
+
+# Free space, in GB, below which a message goes out.  0: not watched.
+min_free_gb = 10
+
+# While a trouble lasts, it is told again after this many hours.  0: never.
+repeat_hours = 24
+
+# By Telegram: a bot writes into a chat.  The token of the bot lies in a
+# file of its own, which holds the token and nothing else; chat_id is the
+# number of the chat (a group has a negative one).
+# [notify.telegram]
+# token_file = "C:/rastarewind-data/secrets/telegram-token.txt"
+# chat_id = "-1001234567890"
+
+# By mail: handed to the mail server of the station.  security is
+# "starttls" (port 587) or "ssl" (port 465).  The password lies in a file of
+# its own; leave user and password_file out for a server that asks for none.
+# [notify.email]
+# host = "smtp.example.org"
+# port = 587
+# security = "starttls"
+# user = "rewind@example.org"
+# password_file = "C:/rastarewind-data/secrets/mail-password.txt"
+# sender = "rewind@example.org"
+# recipients = ["studio@example.org"]

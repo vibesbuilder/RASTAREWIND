@@ -1,0 +1,855 @@
+# Operation
+
+How RASTAREWIND is set up on a server and kept running. The server is a
+Windows Server; the commands are PowerShell, run as administrator. Host
+names and addresses are examples.
+
+Why things are the way they are is in the
+[architecture notes](ARCHITECTURE.md); this page is about doing.
+
+## 1. What is where
+
+| Folder | What it holds |
+|---|---|
+| `C:\rastarewind-app` | the program: a clone of this repository at a fixed commit |
+| `C:\rastarewind-data` | everything the program keeps, and its configuration |
+| `C:\rastarewind-web` | the entry for the web server and its access log |
+
+Only `C:\rastarewind-data\public` is served to the world; the page with the
+sums of who listened (`C:\rastarewind-data\report`, section 6) is shown to
+nobody until the web server is told to. All three folders
+are closed to everyone but SYSTEM and Administrators; the SFTP account of
+the studio may write in `C:\rastarewind-data\inbox` and nowhere else.
+Where the scheduled task runs under an identity of its own (section 5), it
+may change the data folder, read the program and the access log, and no
+more.
+
+What has to be on the machine:
+
+- Python 3.11 or newer. Nothing is installed into it: the program uses the
+  standard library only.
+- `ffmpeg.exe` and `ffprobe.exe`.
+- The OpenSSH server that comes with Windows, for the inbox.
+- A web server with a certificate, for the folder `public\`.
+
+Disk space: an hour of MP3 is 58 MB at 128 kbit/s and 86 MB at 192 kbit/s.
+The recordings are kept `raw_retention_days` days around the clock,
+the published episodes `publish_days` days and the day they were broadcast.
+The cue files go by whole days: those of a day are deleted when that day
+lies `raw_retention_days` and two more days back. So the folder `raw`
+always holds the cue files of one to two days whose recordings are gone
+already; they are a few kilobytes each.
+Ten days of recordings and eight days of a programme that runs around the
+clock are about 37 GB at 192 kbit/s; thirty days of recordings and 29 days
+of that programme (`publish_days = 28`) about 122 GB.
+
+## 2. The program folder
+
+```powershell
+git clone --no-checkout https://github.com/vibesbuilder/RASTAREWIND.git C:\rastarewind-app
+git -C C:\rastarewind-app checkout --detach <commit>
+icacls C:\rastarewind-app /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+```
+
+The program runs from a folder of its own, at a commit somebody chose, and
+not from a folder in which somebody develops: what a task starts every five
+minutes must not change because a file was edited. Whoever can write in
+this folder runs code as the account of the task - hence the permissions.
+
+## 3. The data folder and the configuration
+
+```powershell
+New-Item -ItemType Directory C:\rastarewind-data
+icacls C:\rastarewind-data /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+Copy-Item C:\rastarewind-app\config\rastarewind.example.toml C:\rastarewind-data\rastarewind.toml
+```
+
+In `rastarewind.toml`:
+
+| Setting | Set it to |
+|---|---|
+| `enabled` | `false` for now - the master switch (section 7) |
+| `data_dir` | `"C:/rastarewind-data"` |
+| `public_base_url` | the address of the player, with a trailing slash |
+| `language` | `"en"` or `"de"`: for a browser that asks for neither |
+| `layout` | `"schedule"`, `"list"` or `"stage"`: how the player lays itself out (below) |
+| `scheme` | `"light"`, `"dark"`, or `"auto"` - dark where the device of the listener asks for it |
+| `theme_css` | the style sheet with the looks of the station (below); empty for the looks of the player |
+| `ffmpeg_dir` | the folder of `ffmpeg.exe` - a task does not have the search path of a user |
+| `publish_days` | how long an episode stays online: the day of its broadcast and this many days more (7 unless changed, 30 at the most). Not more than the number of days the export of RASTATIME looks back |
+| `raw_retention_days` | how long the recordings are kept (10 unless changed, 90 at the most): two days more than `publish_days` or longer, so that whatever is online can be cut again |
+| `[notify]` | who is told when something is wrong, and how (section 9); nobody, until a way is set up |
+| `[stats]` | `access_log`: the access log of the web server, to count who listened (section 6); nothing is counted until it is set |
+
+The file is read at the start of every run; a change takes effect with the
+next run and needs no restart. A key the program does not know is an error
+and the run does nothing: look at the result of the task after every change.
+
+The other folders (`inbox\`, `raw\`, `public\` and so on) are made by the
+first run. Once RASTATIME delivers pictures of shows, two more appear:
+`pictures\` with the pictures as they came - never served - and
+`public\img\` with the files the program made of them for the player. A
+picture that is not what its name says, or that cannot be made smaller, is
+refused like any other delivered file (section 9).
+
+### The looks of the station
+
+Three layouts: `"schedule"` shows one day at a time, the episodes along a
+rail of the day, the controls floating above the list; `"list"` shows the
+days as a row of buttons, the episodes with a line of description, the
+controls at the lower edge; `"stage"` shows the controls large at the top,
+where they stay, the days as tiles and every episode as a card with its
+time span and its name - how long it is and what it is about open when it
+is chosen. With more than eight days to offer, every layout also steps by
+weeks. Times are written as they are said: 0:00 – 5:00. To look at
+them before deciding, add `?layout=schedule`, `?layout=list` or
+`?layout=stage` to the address of the player, and `?scheme=dark` or
+`?scheme=light` for the colours.
+
+Every layout shows the colour a show has in the calendar of RASTATIME: the
+mark of an episode on the rail of the schedule is filled with it, a row of
+the list and a card of the stage have a stripe in it. Nothing is to be set
+for it: the colours come with the data extract. After an update of the
+program they appear with the next extract that arrives, not before; a show
+without a colour, or with one that cannot be read, is drawn plain - an
+empty mark, no stripe in the list, a grey one on a card.
+
+Colours, fonts, sizes, spacing and width go into a style sheet of the
+station, in a folder of its own:
+
+```powershell
+New-Item -ItemType Directory C:\rastarewind-data\theme
+Copy-Item C:\rastarewind-app\config\theme.example.css C:\rastarewind-data\theme\station.css
+```
+
+and in `rastarewind.toml`: `theme_css = "C:/rastarewind-data/theme/station.css"`.
+
+- The template names every variable with the value of the player and says
+  what it is for. Change what is to differ and delete the rest. There is
+  one set of colours for light and one for dark; fill in both if the player
+  can ever be dark - by `scheme`, or because a page asks for it.
+- A change is online with the next run. Look at the page afterwards, in
+  both sets of colours: a typing error in a value is passed over by the
+  browser without a word, and nothing checks whether text can be read on
+  its background.
+- **A font of the station:** put its files (`.woff2`, `.woff`) into the
+  same folder and name them in the style sheet, as the end of the template
+  shows. Every run serves the font files of that folder next to the player
+  and removes those that are gone from it. A file with another ending is
+  not served. A name may hold letters, digits, dot, dash and underscore;
+  a file may have up to 5 MB. Give a font that changes a new name. Whether
+  a font may be handed out like this is a matter of its licence.
+- If the style sheet or its folder cannot be read, the run says so (result
+  1, and a line in the log) and leaves online what is there.
+
+## 4. The inbox
+
+The studio delivers by SFTP. How the server is set up for that, and what it
+refuses, is in the architecture notes, section 3.5. What the studio needs
+for the settings of the export in RASTATIME: host, port, account, and the
+fingerprint of the host key:
+
+```powershell
+ssh-keygen -lf C:\ProgramData\ssh\ssh_host_ed25519_key.pub
+```
+
+What the server needs from the studio: the public key that RASTATIME made
+(into the key file of the account) and the address the studio connects
+from (into the firewall rule). The export then delivers the days of its
+window, oldest first, and every finished hour a few minutes after it ended
+- or every finished piece, where the studio splits its recording into
+pieces shorter than an hour (section 10).
+
+The inbox is the folder `inbox` in the data folder, with one folder for
+each day (`inbox\2026-12-06\`). What is delivered does not stay there:
+every run takes what is complete - audio and cue files into `raw`, the
+pictures into `pictures`, the extract into `extract`; a meta file is read
+and removed - so the day folders are empty between two deliveries. A name
+that ends in `.part` is an upload that is running. One that stays is an
+upload that broke off: the run leaves it alone for 24 hours, then deletes
+it and writes `stale upload ... deleted` into the log. To look for them:
+
+```powershell
+Get-ChildItem C:\rastarewind-data\inbox -Recurse -File -Filter *.part
+```
+
+No line means none.
+
+## 5. The scheduled task
+
+```powershell
+$action = New-ScheduledTaskAction `
+    -Execute 'C:\Program Files\Python311\python.exe' `
+    -Argument '-m rastarewind run --config C:\rastarewind-data\rastarewind.toml' `
+    -WorkingDirectory 'C:\rastarewind-app'
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date `
+    -RepetitionInterval (New-TimeSpan -Minutes 5)
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew `
+    -ExecutionTimeLimit (New-TimeSpan -Hours 1) -StartWhenAvailable
+$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' `
+    -LogonType ServiceAccount -RunLevel Highest
+Register-ScheduledTask -TaskName 'RASTAREWIND run' -Action $action `
+    -Trigger $trigger -Settings $settings -Principal $principal
+```
+
+- **Every five minutes.** A run that finds nothing to do takes a second.
+- **One at a time.** The task does not start a second run while one is
+  going, and the program holds a lock file of its own (`run.lock`).
+- **The path of `python.exe` in full.** The working directory is the
+  program folder, so that `-m rastarewind` finds the program.
+- **The account.** SYSTEM is the simplest choice and has far more rights
+  than the job needs: a run reads files that come from outside, with
+  ffmpeg, and a fault there would have the whole machine. Better is an
+  identity of its own, as described below.
+
+Try it once by hand and look at the result:
+
+```powershell
+Start-ScheduledTask -TaskName 'RASTAREWIND run'
+Get-ScheduledTaskInfo -TaskName 'RASTAREWIND run'    # LastTaskResult 0
+Get-Content C:\rastarewind-data\log\rastarewind.log -Tail 20
+```
+
+### An identity of its own for the task
+
+Windows gives every scheduled task a name to hang rights on,
+`NT TASK\<name of the task>`, when the task runs as the built-in account
+LOCAL SERVICE and asks for it. No account is made and there is no
+password. The process then is LOCAL SERVICE - an account with few rights
+that services of Windows use as well - and carries the name of the task in
+addition: what is granted to that name, no other process has.
+
+```powershell
+$principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCAL SERVICE' `
+    -LogonType ServiceAccount -RunLevel Limited `
+    -ProcessTokenSidType Unrestricted -RequiredPrivilege SeChangeNotifyPrivilege
+Set-ScheduledTask -TaskName 'RASTAREWIND run' -Principal $principal
+```
+
+`SeChangeNotifyPrivilege` lets a process reach a folder through folders it
+may not read. A run needs no other privilege.
+
+The rights the name of the task needs:
+
+| Where | Right | |
+|---|---|---|
+| `C:\rastarewind-app` | read and execute | a run cannot change the program |
+| `C:\rastarewind-data` | modify | everything a run keeps |
+| `secrets\` and `rastarewind.toml` in it | read | closed to what the data folder hands down |
+| the folder of the access log | read | for the counting (section 6); not the folder above it, where the entry of the web server and the passwords of the report page lie |
+| the folders of Python and of ffmpeg | read and execute | only where they are not open to the group Users anyway: a Python in the profile of a user, an ffmpeg unpacked by a package manager |
+
+```powershell
+$task = 'NT TASK\RASTAREWIND run'
+icacls C:\rastarewind-app /grant "${task}:(OI)(CI)RX"
+icacls C:\rastarewind-data /grant "${task}:(OI)(CI)M"
+icacls C:\rastarewind-data\secrets /inheritance:r `
+    /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "${task}:(OI)(CI)R"
+icacls C:\rastarewind-data\rastarewind.toml /inheritance:r `
+    /grant "*S-1-5-18:F" "*S-1-5-32-544:F" "${task}:R"
+icacls C:\rastarewind-web\log /grant "${task}:(OI)(CI)R"
+```
+
+What a run makes belongs to LOCAL SERVICE, and an owner may hand out
+rights on what is theirs - so may every other process of that account. An
+entry for the owner that allows reading the rights and no more takes that
+away. It goes on the files at the top of the data folder and on the
+folders a run writes into, which are there after the first run; not on
+the inbox, whose files belong to the account of the studio and are left
+as they are:
+
+```powershell
+icacls C:\rastarewind-data /grant "*S-1-3-4:(OI)(IO)(NP)(RC)"
+foreach ($folder in 'extract', 'log', 'pictures', 'public', 'raw', 'report', 'work',
+        'inbox\outbox') {
+    icacls "C:\rastarewind-data\$folder" /grant "*S-1-3-4:(OI)(CI)(RC)"
+}
+```
+
+- **Windows knows the name only while the task runs that way.** Before,
+  `icacls` refuses it (error 1332). On a new server: register the task
+  with this principal, give the rights, then let it run. For a task that
+  runs as SYSTEM: give the rights first and switch between two runs. The
+  rights then go to the SID that
+  `schtasks /ShowSid /TN "RASTAREWIND run"` prints, with a tool that takes
+  a SID without a name - in PowerShell `GetAccessControl` and
+  `SetAccessControl` of the folder with a `FileSystemAccessRule` for that
+  SID. A task that is renamed has another name and another SID.
+- **Write the rights down before changing them** (`icacls <folder> /save
+  <file>`, or the SDDL that `Get-Acl` gives) and compare afterwards. A
+  folder that was unpacked elsewhere and moved carries rights from there
+  that look inherited; the first change makes Windows work them out anew
+  from the place where the folder lies. For an ffmpeg below
+  `C:\Program Files` that opens the folder to the group Users.
+- **A new version of ffmpeg or Python may lie in a new folder.** The right
+  has to be given there again; until then the runs fail.
+- **The configuration stays read-only for the task as long as it is
+  written in place.** An editor that writes a new file and renames it
+  gives the file the rights of the folder again:
+  `icacls C:\rastarewind-data\rastarewind.toml` shows it.
+- **No compiled files.** The task cannot write into the program folder;
+  Python then compiles the program at every start, which took about half
+  a second where it was measured. Nothing is to be done at an update
+  (section 10): new files take the rights of the folder.
+- **What stays.** The process can do what LOCAL SERVICE can: read what is
+  open to the group Users, and write the profile of that account.
+- **The way back** is the principal from the top of this section, with
+  `Set-ScheduledTask`. The rights can stay.
+
+## 6. The web server
+
+RASTAREWIND does not serve anything itself. Any web server will do that
+
+- serves `C:\rastarewind-data\public` and no other folder, over HTTPS;
+- shows no list of the folder;
+- answers range requests - without them a browser cannot jump in a file;
+- does not let browsers keep `index.html`, `embed.js` and
+  `programme.json`: the page asks for the programme again and again, and
+  the two others name the files of the player as they are now (the audio
+  files never change under their name and may be kept);
+- for a website that takes the player in by a script (section 8): allows
+  that website, and no other, to fetch from here;
+- sends the right content types, also for `.js`, `.json`, `.mp3` and font
+  files.
+
+An entry for [Caddy](https://caddyserver.com) 2, as
+`C:\rastarewind-web\rastarewind.caddy`:
+
+```
+rewind.example.org {
+	root * C:/rastarewind-data/public
+	encode zstd gzip
+
+	header {
+		# only the website of the station may put the player into a frame
+		Content-Security-Policy "frame-ancestors https://www.example.org"
+		# ... and only it may take the player in by a script (section 8)
+		Access-Control-Allow-Origin "https://www.example.org"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Robots-Tag "noindex"
+	}
+
+	# On Windows Caddy takes content types from the registry, which knows
+	# none for .js on a server.  Set them here.
+	@page path / *.html
+	header @page Content-Type "text/html; charset=utf-8"
+	@script path *.js
+	header @script Content-Type "text/javascript; charset=utf-8"
+	@style path *.css
+	header @style Content-Type "text/css; charset=utf-8"
+	@data path *.json
+	header @data Content-Type "application/json"
+	@mp3 path *.mp3
+	header @mp3 Content-Type "audio/mpeg"
+	# pictures of shows, once RASTATIME delivers them
+	@jpg path *.jpg
+	header @jpg Content-Type "image/jpeg"
+	@png path *.png
+	header @png Content-Type "image/png"
+	# font files of the station, if it has any
+	@woff2 path *.woff2
+	header @woff2 Content-Type "font/woff2"
+	@woff path *.woff
+	header @woff Content-Type "font/woff"
+
+	# the page, the script for the website and the programme: the browser
+	# asks every time
+	@fresh path / /index.html /embed.js /programme.json
+	header @fresh Cache-Control "no-cache"
+
+	# without "browse": no list of the folder
+	file_server
+
+	log {
+		output file C:/rastarewind-web/log/access.log {
+			roll_size 100MiB
+			roll_keep 200
+			roll_keep_for 1440h
+		}
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip ip_mask {
+					ipv4 24
+					ipv6 48
+				}
+				request>client_ip ip_mask {
+					ipv4 24
+					ipv6 48
+				}
+				request>headers>X-Forwarded-For delete
+				request>headers>Forwarded delete
+				request>headers>X-Real-Ip delete
+			}
+		}
+	}
+}
+```
+
+`Access-Control-Allow-Origin` names one address, and a browser takes no
+list there. For a website that answers at two addresses - with and without
+`www` - the entry tells each the one it asked from; in place of the line
+in the `header` block:
+
+```
+	header {
+		+Vary "Origin"
+	}
+	@www {
+		header Origin https://www.example.org
+		not path /<path> /<path>/*
+	}
+	header @www Access-Control-Allow-Origin "https://www.example.org"
+	@bare {
+		header Origin https://example.org
+		not path /<path> /<path>/*
+	}
+	header @bare Access-Control-Allow-Origin "https://example.org"
+```
+
+The line with `not path` keeps the page with the sums ("Who listened",
+below, where `<path>` is chosen) out of it; an entry without that page
+does not need it.
+
+Both forms were tried with a Caddy 2.11 started for it on one machine, asked
+with and without the address of a website, for the programme, the scripts,
+the page with the sums and an audio file by its head and in part.
+
+Where Caddy already serves other sites, keep this entry in its own file and
+add one line to the main configuration - with a `*`, so that a missing file
+cannot keep the other sites from starting:
+
+```
+import C:/rastarewind-web/*.caddy
+```
+
+Check first, then load without an interruption:
+
+```powershell
+caddy validate --config <main configuration> --adapter caddyfile
+caddy reload --config <main configuration> --adapter caddyfile
+```
+
+Two things to know:
+
+- A site address like `http://127.0.0.1:8139` does not keep Caddy from
+  listening on every address of the machine. A Caddy started for a trial
+  needs `bind 127.0.0.1` in the site.
+- In Windows PowerShell 5.1 a script with `$ErrorActionPreference = 'Stop'`
+  ends at the first line Caddy writes to its error output, which is where
+  it writes everything. Run it as `cmd /c "caddy validate ... > file 2>&1"`
+  and look at `$LASTEXITCODE`.
+
+### The access log
+
+The player counts nothing and keeps nothing in the browser. The log of the
+web server is the only record of who listened to what, and what it keeps is
+a decision of the station. A new host name is found by strangers within
+minutes of its certificate being issued, so most of the first lines are
+theirs.
+
+The addresses of the listeners can be kept out of the log in two ways. Both
+were tried with Caddy 2.11; both leave the browser's description of itself
+(`User-Agent`) in the log.
+
+| Filter | The log holds | Good for | Price |
+|---|---|---|---|
+| `ip_mask` (as above) | the address without its last part: `192.168.1.0`, `2001:db8:1234::` | no single connection can be told from the log | listeners of the same network with the same browser count as one |
+| `hash` in place of the `ip_mask` blocks | eight characters made from the address, the same for the same address | counting different addresses exactly | no secret is mixed in: who has the log can try all addresses and find the one behind a value |
+
+`roll_keep_for` is how long the log is kept: `1440h` is 60 days.
+
+A changed filter holds for new lines only. The lines already written can
+be removed while Caddy runs - it goes on writing at the beginning of the
+file:
+
+```powershell
+Clear-Content C:\rastarewind-web\log\access.log
+```
+
+### Who listened
+
+With `access_log` in `[stats]` set to the log above, every run reads what
+the log has got since the run before and adds it up. Nothing else has to
+run, and the player still counts nothing.
+
+| File | What it is |
+|---|---|
+| `C:\rastarewind-data\stats.sqlite` | the sums: plays and seconds per day and episode, devices per day, plays per hour of the day. Kept `keep_days` days. Deleting the file costs the sums and nothing else |
+| `C:\rastarewind-data\report\index.html` | one page with the sums of the last 30 days, written by every run, in the language of `language`. It needs no script and fetches nothing, so it can also be opened from the disk |
+| `C:\rastarewind-data\inbox\outbox\stats.json` | the same sums as numbers, for RASTATIME to fetch with its SFTP account and show under its Analytics ([the proposal](RASTAREWIND_EXPORT_STATS.md)). No name, no address, nothing of a device. `studio_file = false` in `[stats]` removes it, and so does a run without `access_log` |
+
+How it counts - the page says the same at its end:
+
+- A **play** is what one device fetches of one episode without a pause
+  longer than half an hour, once it amounts to half a minute of audio.
+- The **hours** are the audio that was sent, reckoned from the bytes: an
+  upper bound of what was heard. A browser fetches ahead of what it plays,
+  and some fetch a whole episode at once.
+- A **device** is the address as the log has it together with what the
+  browser calls itself. With `ip_mask`, listeners of one network with the
+  same browser count as one. **Listeners** are devices with a play,
+  **visitors** devices whose player fetched the programme.
+- Programs that say what they are - search engines, monitors, command
+  line tools - are left out. One that pretends to be a browser is counted.
+- The web server writes a request down when it has ended: audio that is
+  still being sent is not in the sums yet.
+
+What is kept of a device is a value made from that address, the name of
+the browser and a random secret of this installation, which lies in
+`stats.sqlite`. It is kept for the day and the day after, then deleted; a
+day is a number from then on.
+
+A request is matched to its episode by the name of the file, which is
+known only while the episode is online. Lines from before `access_log` was
+set are counted for the episodes that are still online, and for no others.
+A log that Caddy has rolled over is read to its end first, compressed or
+not; a log that was emptied (`Clear-Content`) is read from its beginning.
+
+What goes wrong with the counting - the log is not there, it cannot be
+read - is a note in the log of the program and in `status`. The run is
+good all the same: the result of the task stays 0 and nobody is told.
+
+To switch the counting off, take `access_log` or the whole section out of
+the configuration. The next run removes the file for the studio; the sums
+and the page stay as they were written last - the page says its day -
+until somebody deletes them.
+
+The page is not below `public\`, so nobody sees it until the web server is
+told to serve it. Behind a password, in the entry above, before the last
+`file_server`:
+
+```
+	# the page with the sums: for the people of the station
+	redir /<path> /<path>/
+	handle_path /<path>/* {
+		root * C:/rastarewind-data/report
+		basic_auth {
+			<name> <hash>
+		}
+		header Content-Type "text/html; charset=utf-8"
+		header Cache-Control "no-store"
+		file_server
+	}
+```
+
+`<path>` is the path of the page at the address of the player, `<name>`
+the name to log in with. **Choose both yourself** and tell them to the
+people of the station only: Caddy does not count failed attempts, so a
+path and a name nobody can look up are worth as much as a long password.
+The hash is printed by `caddy hash-password`, which asks for the
+password; the password itself is in no file.
+
+The line with the name and the hash can lie in a file of its own, so that
+whoever sets the password does not have to edit the entry:
+
+```
+		basic_auth {
+			import C:/rastarewind-web/<file>.txt
+		}
+```
+
+with one line in that file - the name, a blank, the hash. Caddy reads the
+file when the configuration is loaded: after a change there, reload.
+**Mind the name of that file.** Where the configuration of the web server
+takes in every file of a folder by a pattern (`import .../*.caddy`), a
+file of that folder that fits the pattern is read as a site, and with a
+name and a hash in it the whole configuration is invalid - which nobody
+notices until the web server is reloaded or started again. So: a name the
+pattern does not fit, and `caddy validate` over the whole configuration
+after the file is made, not only after the entry is changed.
+
+Validate and reload as above, then:
+
+```powershell
+curl.exe -s -o NUL -w "%{http_code}" https://rewind.example.org/<path>/    # 401
+```
+
+In a browser the address asks for the name and the password and shows the
+page. Without the entry the page is read on the server itself.
+
+### Looking at it from outside
+
+```powershell
+curl.exe -sI https://rewind.example.org/                      # 200, text/html, no-cache
+curl.exe -sI https://rewind.example.org/programme.json        # 200, application/json, no-cache
+curl.exe -s -o NUL -w "%{http_code}" -r 0-99 https://rewind.example.org/<name>.mp3   # 206
+curl.exe -s -o NUL -w "%{http_code}" https://rewind.example.org/state.sqlite        # 404
+curl.exe -s -o NUL -w "%{http_code}" https://rewind.example.org/raw/                 # 404
+```
+
+The names of the audio files are in `programme.json`.
+
+## 7. Going online
+
+1. **Receive only.** With `enabled = false` every run empties the inbox and
+   checks what arrived; nothing is cut. `status` shows the recordings, up
+   to when they are complete, and the data extract in use. A delivered file
+   that fails its check lies in `rejected\` and the run ends with code 1.
+2. **The exclusion list.** `[exclude]` in the configuration names the shows
+   that must never be online, by their id in RASTATIME (`show_ids`) or
+   their exact name (`show_names`). The ids are in the data extract,
+   `extract\rastatime-export.json`. Think of programmes taken over from
+   others: whether they may be offered again is a matter of rights.
+3. **Switch on:** `enabled = true`. Every run cuts at most
+   `max_episodes_per_run` episodes, newest first, so the first fill takes a
+   while: about 220 episodes at five per run are three and a half hours.
+4. **Embed** (section 8).
+
+To take everything offline again: `enabled = false`. The next run removes
+every published file. A show put on the exclusion list goes offline with
+the next run as well.
+
+## 8. On the website
+
+There are two ways. By a script the player is a part of the page: as high
+as its content, in the font of the website, and a copied link leads to the
+page of the website - where it starts the episode it names, if the browser
+of the listener lets a page play without a click. In a frame it is a window onto the page of the
+player: of a fixed height, and it can do nothing to the page around it.
+
+### By a script
+
+```html
+<div data-rastarewind><a href="https://rewind.example.org/">Listen again</a></div>
+<script src="https://rewind.example.org/embed.js" async></script>
+```
+
+The element stands where the player is to be; the line of script may stand
+anywhere in the page. What the element holds shows until the script has
+run, and where no script runs.
+
+On the element, all optional: `data-lang="de"`, `data-layout="list"`,
+`data-scheme="dark"`. Without them the browser of the listener decides the
+language and the settings of the station the rest. With `scheme = "auto"`
+the player follows the device of the listener, not the website: a website
+of one look names `light` or `dark`, and one that lets its visitors switch
+changes `data-scheme` on the element when they do - the player follows.
+
+What has to be right for it:
+
+- The entry of the player (section 6) names the address of the website in
+  `Access-Control-Allow-Origin` - as a browser writes it, with `https://`
+  and without a slash at the end; `www.example.org` and `example.org`
+  are two addresses, and section 6 shows the entry for both. Without it
+  the player says that the programme could not be loaded.
+- If the website has a content security policy of its own, it has to
+  allow the address of the player in `script-src`, `style-src`,
+  `connect-src`, `media-src` and `img-src`.
+- The script has to come from the address of the player, as the file it
+  is. A website system that joins scripts into one file, or keeps a copy
+  of them, has to leave this one out.
+- A script is part of the page it runs in, with all its rights: whoever
+  can change the files in `public\` can change what the visitors of the
+  website see. The task that writes them should be one with few rights
+  (section 5).
+
+The web server of the player is told by the browser from which website it
+was asked - the address of the website, not the page, unless the website
+has decided otherwise. The counting of who listened does not read it.
+
+Not for this way: an element that a website puts into the page after it
+has been read; a bar that the website keeps at the upper edge of the
+window covers the stage of the stage layout while the list moves.
+
+### In a frame
+
+```html
+<iframe src="https://rewind.example.org/?lang=de" title="Listen again"
+        style="width: 100%; height: 640px; border: 0"
+        allow="autoplay; clipboard-write"></iframe>
+```
+
+The address may ask for a language (`?lang=de`), for a layout
+(`?layout=list`) and for colours (`?scheme=dark`); several are joined by
+`&`. Without them the settings of the station hold. A website that lets its
+visitors switch between light and dark has to write the frame anew with the
+other address when they do: the player in a frame cannot see the choice.
+
+Two policies have to agree: the entry of the player names the website that
+may put it into a frame (`frame-ancestors`, section 6), and if the website
+has a content security policy of its own, its `frame-src` has to name the
+address of the player.
+
+## 9. Day to day
+
+```powershell
+cd C:\rastarewind-app
+python -m rastarewind status --config C:\rastarewind-data\rastarewind.toml
+```
+
+| Where | What it tells |
+|---|---|
+| `status` | the switch, recordings, complete until, episodes published, waiting, failed |
+| `C:\rastarewind-data\log\rastarewind.log` | one line per run, and every error |
+| result of the task | 0 fine; 1 something failed or a file was refused; 2 the configuration is wrong |
+| `C:\rastarewind-data\rejected\` | delivered files that were refused |
+| `C:\rastarewind-data\report\index.html` | who listened: the sums of the last 30 days (section 6) |
+
+- **Nothing new online.** Look at "complete until" in `status`: if it
+  stands still, nothing is arriving - a matter of the export at the studio
+  or of the way to the inbox.
+- **An episode has to go.** Remove or move it in RASTATIME; the next data
+  extract takes it offline here. A whole show: the exclusion list.
+- **Something is wrong and nobody looks.** Let the program tell somebody:
+  below.
+
+### Being told
+
+With a way to send messages set up, a run tells somebody when
+
+- no recording has arrived for `silence_minutes` (100 unless changed: the
+  delivery of an hour comes a few minutes after its end; where the studio
+  delivers in shorter pieces the number can go down, to 30 at the least),
+- three runs in a row ended with errors,
+- a delivered file was refused,
+- the drive of the data folder has less than `min_free_gb` free.
+
+Each is told once when it begins, again every `repeat_hours` while it
+lasts, and once when it is over; refused files at most once an hour. A
+message says that something is wrong, not what - no file name, no name of a
+show. The log has the rest. The times in a message are those of the clock
+of the server.
+
+Two ways, one or both, in the section `[notify]` of the configuration:
+
+| Way | What it needs | To know |
+|---|---|---|
+| Telegram (`[notify.telegram]`) | a bot, made with the BotFather of Telegram; its token in a file of its own (`token_file`); the number of the chat it writes into (`chat_id`); the bot has to be a member of that chat, and a person has to have written to it first | a push message within seconds, also to a group. The text passes a service of others |
+| Mail (`[notify.email]`) | the mail server of the station that takes messages for sending (`host`, `port`, `security`), a mailbox on it (`user`, its password in `password_file`), `sender`, `recipients` | no further service, but no push, and a mail may end among the unwanted ones. A password of a mailbox lies on the server: use a mailbox made for this |
+
+The secrets lie in files that hold the secret and nothing else, so the
+configuration can be shown without them:
+
+```powershell
+New-Item -ItemType Directory C:\rastarewind-data\secrets
+icacls C:\rastarewind-data\secrets /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+notepad C:\rastarewind-data\secrets\telegram-token.txt
+```
+
+Where the task runs under an identity of its own (section 5), that
+identity has to read the folder as well - the third entry of the command
+for `secrets` there. Without it the task cannot send, and the test below,
+which an administrator starts, does not show that.
+
+Then, as the account of the task would:
+
+```powershell
+cd C:\rastarewind-app
+python -m rastarewind notify-test --config C:\rastarewind-data\rastarewind.toml
+```
+
+It sends a test message through every way and says per way `sent` or what
+went wrong - never the secret. `status` names the ways that are set up and
+the troubles somebody has been told of. The server has to reach
+`api.telegram.org` on port 443, or the mail server on its port.
+
+**When the test says `SSLCertVerificationError`:** the program trusts the
+authorities the store of Windows holds, and a Windows that has not been
+used much holds few - it fetches the others when one of its own programs
+needs them, and Python is none of them. Let Windows ask the address once,
+without any secret; what it answers does not matter:
+
+```powershell
+Invoke-WebRequest https://api.telegram.org/ -UseBasicParsing | Out-Null
+```
+
+Then test again. This adds an authority to the ones the machine trusts,
+one Microsoft has on its list: decide it as what it is. The same will
+happen again on the day the service changes its authority - the log and
+`status` say so then, and nobody is told. A second way, by mail, is what
+helps against that.
+
+What this cannot tell: a server that is down, and a task that no longer
+runs - then no run is there to send anything. The export at the studio
+sees a failed upload first hand; a message from there, or a watcher
+outside, would close that gap. Neither is built.
+
+## 10. Updating
+
+```powershell
+git -C C:\rastarewind-app fetch
+git -C C:\rastarewind-app checkout --detach <commit>
+```
+
+Read the [changelog](../CHANGELOG.md) first. The player in `public\` is
+replaced by the next run. A new layout of the state file is refused by the
+program until the old file is dealt with as the changelog says.
+
+A setting that came with a version goes into the configuration only after
+the program has been updated: an older program refuses a key it does not
+know, and its runs do nothing until the key is gone.
+
+### A longer time online
+
+Episodes can stay online up to 30 days after the day of their broadcast
+(`publish_days`). To make the window longer - from 7 to 28 days, say -, in
+this order:
+
+1. Disk space (section 1): the published episodes and the recordings grow
+   with the days.
+2. In `rastarewind.toml`, in one go: `raw_retention_days` to two more than
+   the new `publish_days` or above (30 for 28), then `publish_days`. The
+   retention first matters: a run deletes every recording older than
+   `raw_retention_days`, also one it has taken over a moment before.
+3. Only then at the studio: the window of the export to at least
+   `publish_days` days, and the days after which RASTATIME deletes its own
+   recordings to at least one more than that window.
+
+What happens then:
+
+- Nothing goes offline at the next midnights until the oldest episodes
+  online are `publish_days` old.
+- Episodes that had expired come back as far as `raw\` still holds their
+  recordings - with ten days of retention the two or three days before the
+  ones online. Newest first, `max_episodes_per_run` per run; the log says
+  "published" for each. Older ones stay gone.
+- After its window was made longer the studio delivers again the older
+  hours it still has, the oldest first and before the newest hour.
+  A recording that lies here already is dropped as
+  repeated; of any other the episodes are cut as it arrives - twenty
+  days around the clock are about 41 GB at 192 kbit/s and some hours of
+  cutting. While the studio is at it the newest episodes come late, and
+  the notifier may tell of a silence: a repeated recording is no
+  delivery to it. Both end by themselves.
+- The data extract of the studio then names the episodes of its whole
+  window. One whose recordings are neither here nor delivered again is
+  tried once and stays offline - the log says "not published, too
+  little audio" -, `max_episodes_per_run` per run and after the newest
+  ones. It is not listed and nobody is told of it; a day older than
+  `publish_days` is not tried at all.
+
+- The player offers more than eight days: it then steps by weeks as well
+  as by days, and the schedule gets a calendar of the days ([architecture
+  notes](ARCHITECTURE.md), section 5.11). Nothing is to be set for it.
+
+The way back: a smaller `publish_days` takes the older episodes offline
+with the next run.
+
+### Pieces shorter than an hour
+
+The studio can split its recording every 30, 15 or 10 minutes instead of
+every hour (RASTATIME: the setting "Split every" of the 24/7 recording;
+revision g of the contract). A piece is then online a few minutes after it
+ended instead of after the hour. Nothing is set on this side: the length of
+every piece comes with it. The order matters:
+
+1. Update the program here to a version that reads pieces (the changelog
+   says from which on). An older one leaves pieces it does not know in the
+   inbox and cuts episodes before their audio is there.
+2. Look at one run: `status`, and the log without a line about files that
+   are not part of the export.
+3. Only then confirm revision g to the studio, which sets the length. The
+   change takes effect there at a full hour.
+4. Afterwards: recordings in `raw\` named `<HH>-15` and the like, the line
+   "complete until" of `status` moving in steps of the piece, and a running
+   episode growing in the player in those steps.
+
+The way back is the same setting at the studio. Recordings of both lengths
+lie side by side and are cut together.
+
+Every piece begins with a new file of the recorder. Whether the short
+silence known from the join of two hours ([architecture
+notes](ARCHITECTURE.md), section 3.6) then comes at every join of two
+pieces has to be listened for once real pieces are here.

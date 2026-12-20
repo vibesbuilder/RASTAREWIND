@@ -1,0 +1,109 @@
+/*
+ * The looks of the station - a template.
+ *
+ * Copy this file, change what you want, and name the copy in the
+ * configuration:
+ *
+ *   theme_css = "C:/rastarewind-data/theme/station.css"
+ *
+ * Every run puts it into the public folder as theme.css; it is loaded after
+ * the style sheet of the player and wins.  Delete what you do not change:
+ * what is not named here keeps the value of the player.
+ *
+ * The values below are those of the player.  They are all there is to
+ * promise: a later version of the player keeps these names.  Rules of your
+ * own for the classes of the player are possible below, but those classes
+ * may change with the player.
+ *
+ * A typing error in a value is passed over by the browser without a word.
+ * Look at the page after a change.
+ */
+
+.rr {
+  /* ---- colours, light --------------------------------------------------- */
+
+  --rr-bg: #ffffff;         /* background of the player */
+  --rr-surface: #f3f4f6;    /* raised areas: the control bar, a row under the pointer */
+  --rr-fg: #1c1c1e;         /* text */
+  --rr-muted: #5f6368;      /* second-rank text: times, lengths, descriptions */
+  --rr-line: #dadce0;       /* lines and the borders of buttons */
+  --rr-accent: #1a5fb4;     /* filled areas: the play button, the chosen day */
+  --rr-on-accent: #ffffff;  /* text and signs on the accent */
+  --rr-mark: #1a5fb4;       /* the accent as a line: the played part of the time
+                               line, the mark of the chosen episode, the frame
+                               of the keyboard focus.  Has to be seen on the
+                               background, which a bright accent may not be. */
+  --rr-link: #1a5fb4;       /* links */
+  --rr-warn: #8a4b00;       /* a word of warning: minutes are missing */
+  --rr-rail: #d5d8dc;       /* the time line, and the rail of the day */
+  --rr-have: #9ab8de;       /* the part of the time line that can be heard */
+  --rr-shadow: rgba(0, 0, 0, 0.18);  /* the shadow of the control bar */
+
+  /* ---- type ------------------------------------------------------------- */
+
+  --rr-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --rr-font-heading: var(--rr-font);  /* names of shows, the day */
+  --rr-font-size: 16px;     /* the base size; every other size follows it */
+  --rr-line-height: 1.4;
+  --rr-weight: 400;         /* text */
+  --rr-weight-strong: 600;  /* names of shows, the day, the chosen */
+
+  /* ---- space and shape -------------------------------------------------- */
+
+  --rr-space: 8px;          /* the unit of all distances: 12px is airy, 6px tight */
+  --rr-pad: 16px;           /* margin left and right inside the player */
+  --rr-max-width: 720px;    /* the greatest width; the player stands in the middle */
+  --rr-radius: 8px;         /* rounding of buttons and boxes; 0 makes all square */
+  --rr-line-width: 1px;     /* thickness of lines and borders */
+  --rr-button-size: 44px;   /* height of the buttons; not below 44px on a phone */
+  --rr-rail-height: 6px;    /* thickness of the time line */
+}
+
+/*
+ * ---- colours, dark --------------------------------------------------------
+ * Worn when the configuration says scheme = "dark", when it says "auto" and
+ * the device of the listener asks for dark, or when the embedding page asks
+ * for it (...?scheme=dark).  Only colours belong here; type, space and shape
+ * above hold for both.
+ */
+
+.rr[data-scheme="dark"] {
+  --rr-bg: #16181d;
+  --rr-surface: #22262e;
+  --rr-fg: #f1f3f5;
+  --rr-muted: #a3acb9;
+  --rr-line: #353b46;
+  --rr-accent: #8ab4f8;
+  --rr-on-accent: #10131a;
+  --rr-mark: #8ab4f8;
+  --rr-link: #a8c7fa;
+  --rr-warn: #ffb866;
+  --rr-rail: #3a414d;
+  --rr-have: #4f6a94;
+  --rr-shadow: rgba(0, 0, 0, 0.5);
+}
+
+/*
+ * ---- a font of your own ---------------------------------------------------
+ * Put the font files (.woff2, .woff) into the folder of this style sheet.
+ * The run serves them next to theme.css, under their own names.  Nothing is
+ * loaded from a third party; whether you may hand out a font is a matter of
+ * its licence.
+ *
+ * @font-face {
+ *   font-family: "Station Sans";
+ *   src: url("StationSans-Regular.woff2") format("woff2");
+ *   font-weight: 400;
+ *   font-display: swap;
+ * }
+ * @font-face {
+ *   font-family: "Station Sans";
+ *   src: url("StationSans-Bold.woff2") format("woff2");
+ *   font-weight: 700;
+ *   font-display: swap;
+ * }
+ * .rr {
+ *   --rr-font: "Station Sans", system-ui, sans-serif;
+ *   --rr-weight-strong: 700;
+ * }
+ */

@@ -1,0 +1,2401 @@
+/*
+ * RASTAREWIND player.
+ *
+ * A plain script: no library, no build step.  The page loads programme.json
+ * from its own folder and plays the files it names.  Everything the page
+ * shows is set as text, never as HTML.
+ *
+ * The player is a page of its own (index.html), or a part of a page of
+ * another website (embed.js).  There it leaves alone what belongs to that
+ * page: its title, its language and its address.
+ *
+ * The functions under "core" know nothing about the page; the self-test
+ * (tests/web/selftest.html) runs them in a browser.
+ */
+(function () {
+  "use strict";
+
+  var FORMAT = 1;
+  /** how often the programme is asked for again (ms) */
+  var REFRESH_MS = 120000;
+  /** ... and while a listener waits for the next part of a running episode */
+  var AWAITING_MS = 60000;
+  var BACK_SECONDS = 15;
+  var FORWARD_SECONDS = 30;
+  /** a hole shorter than this is not worth a word (s) */
+  var GAP_WORTH_TELLING = 1.5;
+  /** a passing word ("Link copied.") goes again after this (ms) */
+  var PASSING_MS = 6000;
+  /** no audio for this long although it should play: look after the file (ms) */
+  var STUCK_MS = 10000;
+  /** ... and after so many looks at a file that is there, load it afresh */
+  var STUCK_ROUNDS = 3;
+
+  /** so many days stand in one row; with more, the player also steps by weeks */
+  var ROW_DAYS = 8;
+  var WEEK_DAYS = 7;
+  /** the sheet of the days never shows more weeks than this, the newest ones */
+  var SHEET_WEEKS = 8;
+
+  /** how the player lays itself out; the first when nothing else is asked */
+  var LAYOUTS = ["schedule", "list", "stage"];
+  /** its colours: one of the two sets, or the one the device asks for */
+  var SCHEMES = ["light", "dark", "auto"];
+
+  var TEXT = {
+    en: {
+      title: "Listen again",
+      loading: "Loading the programme…",
+      load_failed: "The programme could not be loaded.",
+      outdated: "This page is out of date. Please load it again.",
+      retry: "Try again",
+      nothing: "There is nothing to listen to at the moment.",
+      days: "Day",
+      episodes: "Episodes of the day",
+      player: "Player",
+      play: "Play",
+      pause: "Pause",
+      back: "Back 15 seconds",
+      forward: "Forward 30 seconds",
+      position: "Position in the episode",
+      volume: "Volume",
+      copy_link: "Copy a link to this moment",
+      link_copied: "Link copied.",
+      link_shown: "Link to this moment: {url}",
+      own_window: "Open in a window of its own",
+      on_air: "On air – available up to {time}",
+      pending: "Available soon",
+      missing: "{minutes} min missing",
+      gap: "{duration} are missing here.",
+      not_yet: "This part is not available yet.",
+      not_recorded: "This part was not recorded.",
+      more_later: "To be continued: the next part follows as soon as it has been recorded.",
+      continued: "The next part is here.",
+      press_play: "The next part is here. Press play to go on.",
+      gone: "This episode is no longer available.",
+      play_failed: "Playback failed.",
+      show_page: "About the show",
+      until: "Available until {date}",
+      until_time: "until {time}",
+      today: "Today",
+      yesterday: "Yesterday",
+      day_before: "Day before",
+      day_after: "Day after",
+      week_before: "Week before",
+      week_after: "Week after",
+      pick_day: "Choose a day",
+      calendar: "Days to listen to",
+      night: "Night",
+      morning: "Morning",
+      afternoon: "Afternoon",
+      evening: "Evening",
+      span_hours: "{h} h",
+      span_minutes: "{m} min",
+      span_both: "{h} h {m} min",
+      choose: "Choose an episode",
+      choose_hint: "The days and their episodes are in the list below.",
+      seconds: "{n} seconds",
+      minutes: "{n} minutes"
+    },
+    de: {
+      title: "Nachhören",
+      loading: "Das Programm wird geladen …",
+      load_failed: "Das Programm konnte nicht geladen werden.",
+      outdated: "Diese Seite ist veraltet. Bitte neu laden.",
+      retry: "Erneut versuchen",
+      nothing: "Zurzeit gibt es nichts zum Nachhören.",
+      days: "Tag",
+      episodes: "Episoden des Tages",
+      player: "Player",
+      play: "Abspielen",
+      pause: "Pause",
+      back: "15 Sekunden zurück",
+      forward: "30 Sekunden vor",
+      position: "Stelle in der Episode",
+      volume: "Lautstärke",
+      copy_link: "Link zu dieser Stelle kopieren",
+      link_copied: "Link kopiert.",
+      link_shown: "Link zu dieser Stelle: {url}",
+      own_window: "In eigenem Fenster öffnen",
+      on_air: "Läuft noch – bis {time} verfügbar",
+      pending: "In Kürze verfügbar",
+      missing: "{minutes} min fehlen",
+      gap: "Hier fehlen {duration}.",
+      not_yet: "Dieser Teil ist noch nicht verfügbar.",
+      not_recorded: "Dieser Teil wurde nicht aufgezeichnet.",
+      more_later: "Fortsetzung folgt, sobald der nächste Teil aufgezeichnet ist.",
+      continued: "Der nächste Teil ist da.",
+      press_play: "Der nächste Teil ist da. Zum Weiterhören auf Abspielen drücken.",
+      gone: "Diese Episode ist nicht mehr verfügbar.",
+      play_failed: "Die Wiedergabe ist fehlgeschlagen.",
+      show_page: "Zur Sendung",
+      until: "Verfügbar bis {date}",
+      until_time: "bis {time}",
+      today: "Heute",
+      yesterday: "Gestern",
+      day_before: "Tag davor",
+      day_after: "Tag danach",
+      week_before: "Woche davor",
+      week_after: "Woche danach",
+      pick_day: "Tag wählen",
+      calendar: "Tage zum Nachhören",
+      night: "Nacht",
+      morning: "Morgen",
+      afternoon: "Nachmittag",
+      evening: "Abend",
+      span_hours: "{h} Std.",
+      span_minutes: "{m} min",
+      span_both: "{h} Std. {m} min",
+      choose: "Wähle eine Episode",
+      choose_hint: "Die Tage und ihre Episoden stehen in der Liste darunter.",
+      seconds: "{n} Sekunden",
+      minutes: "{n} Minuten"
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // core: no page, no clock
+  // -------------------------------------------------------------------------
+
+  /** The first of the wanted languages ("de-AT", "en", ...) the player speaks, or null. */
+  function pickLanguage(wanted, supported) {
+    for (var i = 0; i < wanted.length; i += 1) {
+      var tag = String(wanted[i] || "").toLowerCase().split("-")[0];
+      if (tag && supported.indexOf(tag) >= 0) {
+        return tag;
+      }
+    }
+    return null;
+  }
+
+  /** The first of the wanted values that is one of the allowed, or the fallback. */
+  function pickOne(wanted, allowed, fallback) {
+    for (var i = 0; i < wanted.length; i += 1) {
+      var value = String(wanted[i] || "").toLowerCase();
+      if (allowed.indexOf(value) >= 0) {
+        return value;
+      }
+    }
+    return fallback;
+  }
+
+  /** The part of the day an hour of the clock belongs to. */
+  function partOfDay(hour) {
+    if (hour < 6) {
+      return "night";
+    }
+    if (hour < 12) {
+      return "morning";
+    }
+    return hour < 18 ? "afternoon" : "evening";
+  }
+
+  /** A length of time in whole hours and minutes, never less than a minute. */
+  function hoursAndMinutes(seconds) {
+    var minutes = Math.max(1, Math.round(seconds / 60));
+    return { h: Math.floor(minutes / 60), m: minutes % 60 };
+  }
+
+  /** The calendar day ("2026-06-05") so many days after another, or before it. */
+  function shiftDay(day, by) {
+    var parts = String(day).split("-");
+    var date = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2] + by));
+    return date.getUTCFullYear() + "-" + pad(date.getUTCMonth() + 1) + "-" + pad(date.getUTCDate());
+  }
+
+  /** A calendar day ("2026-06-05") as the milliseconds of its midnight in UTC. */
+  function dayMs(day) {
+    var parts = String(day).split("-");
+    return Date.UTC(+parts[0], +parts[1] - 1, +parts[2]);
+  }
+
+  /** How many days a calendar day lies after another; negative when before it. */
+  function daysBetween(from, to) {
+    return Math.round((dayMs(to) - dayMs(from)) / 86400000);
+  }
+
+  /** The day of the week of a calendar day: 0 is Monday, 6 Sunday. */
+  function weekdayOf(day) {
+    return (new Date(dayMs(day)).getUTCDay() + 6) % 7;
+  }
+
+  /**
+   * The day a week before a day (``by`` -1) or after it (1), among the days
+   * there are: the same day of the week where there is one, otherwise the
+   * day nearest to it that way - past an end of the days, the last one.
+   * Null when there is no day that way at all.
+   */
+  function weekFrom(days, day, by) {
+    if (!day) {
+      return null;
+    }
+    var wanted = shiftDay(day, WEEK_DAYS * by);
+    var found = null;
+    var off = 0;
+    days.forEach(function (other) {
+      if (daysBetween(day, other) * by <= 0) {
+        return;
+      }
+      var distance = Math.abs(daysBetween(wanted, other));
+      if (found === null || distance < off) {
+        found = other;
+        off = distance;
+      }
+    });
+    return found;
+  }
+
+  /**
+   * Where a row of ``size`` days begins so that it shows the day at
+   * ``index`` of ``count``: rows counted from the first day, and the last
+   * row moved up so that it is full.
+   */
+  function rowStart(count, index, size) {
+    if (count <= size || index < 0) {
+      return 0;
+    }
+    return Math.min(Math.floor(index / size) * size, count - size);
+  }
+
+  /**
+   * The sheet of a calendar from one day to another: whole weeks, Monday to
+   * Sunday, oldest first; no more than ``most`` weeks, the newest ones.
+   */
+  function calendarWeeks(oldest, newest, most) {
+    var last = shiftDay(newest, WEEK_DAYS - 1 - weekdayOf(newest));
+    var first = shiftDay(oldest, -weekdayOf(oldest));
+    var count = Math.max(1, Math.min(most, (daysBetween(first, last) + 1) / WEEK_DAYS));
+    var weeks = [];
+    for (var week = count - 1; week >= 0; week -= 1) {
+      var row = [];
+      for (var day = WEEK_DAYS - 1; day >= 0; day -= 1) {
+        row.push(shiftDay(last, -(week * WEEK_DAYS + day)));
+      }
+      weeks.push(row);
+    }
+    return weeks;
+  }
+
+  var TICK_STEPS = [60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200];
+
+  /**
+   * The moments of an episode (seconds after its start) to name below its
+   * time line: round times of the clock, in the finest step that gives no
+   * more than ``most``, and none close to an end, where the start and the
+   * end are named anyway.  ``start`` is the second of the day at which the
+   * episode begins, ``span`` its length.
+   */
+  function ticks(start, span, most) {
+    var edge = span * 0.1;
+    for (var i = 0; i < TICK_STEPS.length; i += 1) {
+      var step = TICK_STEPS[i];
+      var found = [];
+      for (var t = step - (start % step); t < span; t += step) {
+        if (t >= edge && t <= span - edge) {
+          found.push(t);
+        }
+      }
+      if (found.length <= most) {
+        return found;
+      }
+    }
+    return [];
+  }
+
+  /** "#e=4711&t=754" - an episode and a moment in it (seconds after its start). */
+  /**
+   * Did somebody follow a link to get here?  ``kind`` is how the browser
+   * says the page was opened.  Loading the page again, or coming back to
+   * it in the history, is not following a link: the page of the player
+   * keeps the moment somebody listens to in its own address.
+   */
+  function byLink(kind) {
+    return kind !== "reload" && kind !== "back_forward";
+  }
+
+  function parseHash(hash) {
+    var found = { episode: null, t: null };
+    String(hash || "").replace(/^#/, "").split("&").forEach(function (pair) {
+      var parts = pair.split("=");
+      if (parts.length !== 2 || !/^\d{1,12}$/.test(parts[1])) {
+        return;
+      }
+      if (parts[0] === "e") {
+        found.episode = parseInt(parts[1], 10);
+      } else if (parts[0] === "t") {
+        found.t = parseInt(parts[1], 10);
+      }
+    });
+    return found;
+  }
+
+  function formatHash(episode, t) {
+    return "#e=" + episode + "&t=" + Math.max(0, Math.floor(t || 0));
+  }
+
+  function fill(template, values) {
+    return String(template).replace(/\{(\w+)\}/g, function (whole, key) {
+      return Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : whole;
+    });
+  }
+
+  function pad(number) {
+    return (number < 10 ? "0" : "") + number;
+  }
+
+  /** Number of the piece of the timeline that holds the position in the file. */
+  function pieceAt(timeline, pos) {
+    var index = 0;
+    for (var i = 0; i < timeline.length; i += 1) {
+      if (timeline[i].pos <= pos + 0.001) {
+        index = i;
+      }
+    }
+    return index;
+  }
+
+  /** The moment of the episode (seconds after its start) that plays at ``pos`` in the file. */
+  function posToT(timeline, pos) {
+    if (!timeline.length) {
+      return Math.max(0, pos);
+    }
+    var piece = timeline[pieceAt(timeline, pos)];
+    return piece.t + Math.min(Math.max(0, pos - piece.pos), piece.len);
+  }
+
+  /**
+   * Where in the file the moment ``t`` of the episode plays.  "audio": it is
+   * there.  "hole": it was not recorded, the position is where the audio
+   * goes on.  "beyond": nothing after it is in the file, the position is the
+   * end of the file.
+   */
+  function tToPos(timeline, t) {
+    if (!timeline.length) {
+      return { pos: Math.max(0, t), kind: "audio" };
+    }
+    for (var i = 0; i < timeline.length; i += 1) {
+      var piece = timeline[i];
+      if (t < piece.t) {
+        return { pos: piece.pos, kind: "hole" };
+      }
+      if (t < piece.t + piece.len) {
+        return { pos: piece.pos + (t - piece.t), kind: "audio" };
+      }
+    }
+    var last = timeline[timeline.length - 1];
+    var slack = t - (last.t + last.len);
+    return { pos: last.pos + last.len, kind: slack < GAP_WORTH_TELLING ? "audio" : "beyond" };
+  }
+
+  /** Seconds of audio in the file. */
+  function audioSeconds(timeline) {
+    var sum = 0;
+    timeline.forEach(function (piece) {
+      sum += piece.len;
+    });
+    return sum;
+  }
+
+  /** The hole that ends where piece ``index`` begins (seconds; 0 for the first piece). */
+  function gapBefore(timeline, index) {
+    if (index <= 0 || index >= timeline.length) {
+      return 0;
+    }
+    var before = timeline[index - 1];
+    return Math.max(0, timeline[index].t - (before.t + before.len));
+  }
+
+  /**
+   * The wall clock of the station at an instant.  By the name of its time
+   * zone where the browser knows it - right across a clock change -,
+   * otherwise by the offset the episode began with, otherwise by the clock
+   * of the listener.
+   */
+  function makeClock(zone) {
+    var formatter = null;
+    if (zone && typeof Intl === "object" && Intl.DateTimeFormat) {
+      try {
+        formatter = new Intl.DateTimeFormat("en-GB", {
+          timeZone: zone,
+          hourCycle: "h23",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit"
+        });
+        if (typeof formatter.formatToParts !== "function") {
+          formatter = null;
+        }
+      } catch (error) {
+        formatter = null;
+      }
+    }
+    return function (ms, offsetMinutes) {
+      if (formatter) {
+        var named = {};
+        formatter.formatToParts(new Date(ms)).forEach(function (part) {
+          named[part.type] = part.value;
+        });
+        return {
+          year: +named.year,
+          month: +named.month,
+          day: +named.day,
+          hour: +named.hour % 24,
+          minute: +named.minute,
+          second: +named.second
+        };
+      }
+      if (typeof offsetMinutes === "number") {
+        var shifted = new Date(ms + offsetMinutes * 60000);
+        return {
+          year: shifted.getUTCFullYear(),
+          month: shifted.getUTCMonth() + 1,
+          day: shifted.getUTCDate(),
+          hour: shifted.getUTCHours(),
+          minute: shifted.getUTCMinutes(),
+          second: shifted.getUTCSeconds()
+        };
+      }
+      var local = new Date(ms);
+      return {
+        year: local.getFullYear(),
+        month: local.getMonth() + 1,
+        day: local.getDate(),
+        hour: local.getHours(),
+        minute: local.getMinutes(),
+        second: local.getSeconds()
+      };
+    };
+  }
+
+  /** "7:05" - the hour as it is said, without a nought before it. */
+  function hhmm(parts) {
+    return parts.hour + ":" + pad(parts.minute);
+  }
+
+  function hhmmss(parts) {
+    return hhmm(parts) + ":" + pad(parts.second);
+  }
+
+  /** What stands between the two times of a span; a line never begins with the dash. */
+  var UNTIL = "\u00a0\u2013 ";
+
+  /** "9:00 – 10:30" - from one time of the clock to another. */
+  function fromTo(from, to) {
+    return hhmm(from) + UNTIL + hhmm(to);
+  }
+
+  /**
+   * "Fri, Jun 5" in the language of the page, from a calendar day.  The
+   * month as a word: 6/5 and 5/6 are read differently around the world.
+   */
+  function dayLabel(year, month, day, language, full) {
+    var date = new Date(Date.UTC(year, month - 1, day));
+    try {
+      return date.toLocaleDateString(language, {
+        weekday: full ? "long" : "short",
+        day: "numeric",
+        month: full ? "long" : "short",
+        timeZone: "UTC"
+      });
+    } catch (error) {
+      return year + "-" + pad(month) + "-" + pad(day);
+    }
+  }
+
+  /**
+   * A month in the language of the page: "June 2026", or as ``form`` asks
+   * "June" ("long") or "Jun" ("short"); "" where the browser cannot say.
+   */
+  function monthLabel(year, month, language, form) {
+    var date = new Date(Date.UTC(year, month - 1, 1));
+    var how = { month: form || "long", timeZone: "UTC" };
+    if (!form) {
+      how.year = "numeric";
+    }
+    try {
+      return date.toLocaleDateString(language, how);
+    } catch (error) {
+      return "";
+    }
+  }
+
+  /** "Fri" in the language of the page, from a calendar day; "" where the browser cannot say. */
+  function weekdayLabel(year, month, day, language) {
+    var date = new Date(Date.UTC(year, month - 1, day));
+    try {
+      return date.toLocaleDateString(language, { weekday: "short", timeZone: "UTC" });
+    } catch (error) {
+      return "";
+    }
+  }
+
+  /** A colour for the page from six hex digits, or "" for anything else. */
+  function colourOf(value) {
+    return /^[0-9a-f]{6}$/i.test(String(value || "")) ? "#" + String(value).toLowerCase() : "";
+  }
+
+  /**
+   * Where a picture lies, if the value is what this program writes for
+   * one: a file in the folder of the pictures, next to the programme.
+   */
+  function pictureOf(value) {
+    var path = String(value || "");
+    return /^img\/[0-9a-f]{32}-[0-9]{2,4}\.(jpg|png)$/.test(path) ? path : "";
+  }
+
+  /**
+   * The stretches of the episode a file holds, for drawing: pieces that
+   * follow each other without a hole worth telling are one stretch.
+   */
+  function stretches(timeline) {
+    var found = [];
+    timeline.forEach(function (piece) {
+      var last = found.length ? found[found.length - 1] : null;
+      if (last && piece.t - last.to < GAP_WORTH_TELLING) {
+        last.to = Math.max(last.to, piece.t + piece.len);
+      } else {
+        found.push({ from: piece.t, to: piece.t + piece.len });
+      }
+    });
+    return found;
+  }
+
+  var core = {
+    pickLanguage: pickLanguage,
+    pickOne: pickOne,
+    partOfDay: partOfDay,
+    hoursAndMinutes: hoursAndMinutes,
+    shiftDay: shiftDay,
+    daysBetween: daysBetween,
+    weekdayOf: weekdayOf,
+    weekFrom: weekFrom,
+    rowStart: rowStart,
+    calendarWeeks: calendarWeeks,
+    monthLabel: monthLabel,
+    ticks: ticks,
+    weekdayLabel: weekdayLabel,
+    colourOf: colourOf,
+    pictureOf: pictureOf,
+    layouts: LAYOUTS,
+    schemes: SCHEMES,
+    byLink: byLink,
+    parseHash: parseHash,
+    formatHash: formatHash,
+    fill: fill,
+    pieceAt: pieceAt,
+    posToT: posToT,
+    tToPos: tToPos,
+    audioSeconds: audioSeconds,
+    gapBefore: gapBefore,
+    stretches: stretches,
+    makeClock: makeClock,
+    hhmm: hhmm,
+    hhmmss: hhmmss,
+    fromTo: fromTo,
+    dayLabel: dayLabel,
+    languages: Object.keys(TEXT)
+  };
+
+  // -------------------------------------------------------------------------
+  // the page
+  // -------------------------------------------------------------------------
+
+  var SVG = "http://www.w3.org/2000/svg";
+  var ICONS = {
+    play: "M7 4v16l13-8z",
+    pause: "M6 4h4v16H6zM14 4h4v16h-4z",
+    link:
+      "M10.6 13.4a1 1 0 0 0 1.4 0l4.3-4.3a2.5 2.5 0 0 0-3.5-3.5l-1.5 1.5-1.4-1.4 1.5-1.5a4.5 " +
+      "4.5 0 0 1 6.3 6.3l-4.3 4.3a3 3 0 0 1-4.2 0zM13.4 10.6a1 1 0 0 0-1.4 0l-4.3 4.3a2.5 2.5 0 " +
+      "0 0 3.5 3.5l1.5-1.5 1.4 1.4-1.5 1.5a4.5 4.5 0 0 1-6.3-6.3l4.3-4.3a3 3 0 0 1 4.2 0z",
+    window: "M5 5h6v2H7v10h10v-4h2v6H5zM13 5h6v6h-2V8.4l-5.3 5.3-1.4-1.4L15.6 7H13z",
+    // drawn as lines, not as areas
+    left: "M15 5l-7 7 7 7",
+    right: "M9 5l7 7-7 7",
+    leftmost: "M12 5l-7 7 7 7M19 5l-7 7 7 7",
+    rightmost: "M5 5l7 7-7 7M12 5l7 7-7 7",
+    down: "M6 9l6 6 6-6"
+  };
+
+  function element(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined && text !== null) {
+      node.textContent = text;
+    }
+    return node;
+  }
+
+  function icon(name) {
+    var svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function clear(node) {
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  }
+
+  /** how many players this page has got: a page of a website may hold several */
+  var players = 0;
+
+  function start(root) {
+    players += 1;
+    // a link starts one player, not a choir: the first one of the page
+    var leads = players === 1;
+    var programmeUrl = new URL(
+      root.getAttribute("data-programme") || "programme.json",
+      document.baseURI
+    ).href;
+    // As a part of a page of another website (embed.js), not as a page of
+    // its own: what that page was asked for in its address is not meant
+    // for the player, and the element says what the page wants of it.
+    var inPage = root.hasAttribute("data-in-page");
+    var query = new URLSearchParams(inPage ? "" : window.location.search);
+    var wanted = [inPage ? root.getAttribute("data-lang") : query.get("lang")].concat(
+      navigator.languages || [navigator.language]
+    );
+    var chosen = pickLanguage(wanted, core.languages);
+    var embedded = false;
+    try {
+      embedded = window.self !== window.top;
+    } catch (error) {
+      embedded = true;
+    }
+
+    // Layout and colours: the address first (a page that embeds the player
+    // asks there), then the element (the configuration of the station).
+    var layout = pickOne(
+      [query.get("layout"), root.getAttribute("data-layout")],
+      LAYOUTS,
+      LAYOUTS[0]
+    );
+    var scheme = pickOne(
+      [query.get("scheme"), root.getAttribute("data-scheme")],
+      SCHEMES,
+      SCHEMES[0]
+    );
+    var darkDevice = null;
+    if (scheme === "auto" && typeof window.matchMedia === "function") {
+      darkDevice = window.matchMedia("(prefers-color-scheme: dark)");
+    }
+    function wearScheme() {
+      var worn = scheme;
+      if (scheme === "auto") {
+        worn = darkDevice && darkDevice.matches ? "dark" : "light";
+      }
+      root.setAttribute("data-scheme", worn);
+    }
+    root.setAttribute("data-layout", layout);
+    wearScheme();
+    if (darkDevice) {
+      if (typeof darkDevice.addEventListener === "function") {
+        darkDevice.addEventListener("change", wearScheme);
+      } else if (typeof darkDevice.addListener === "function") {
+        darkDevice.addListener(wearScheme);
+      }
+    }
+
+    var audio = new Audio();
+    audio.preload = "none";
+
+    var state = {
+      language: chosen || "en",
+      text: TEXT[chosen || "en"],
+      programme: null,
+      clock: makeClock(""),
+      byId: {},
+      days: [],
+      day: null,
+      /** id of the chosen episode, its entry and the source that is loaded */
+      currentId: null,
+      source: null,
+      /** a position to go to as soon as the file is known to the browser */
+      seekTo: null,
+      wantPlay: false,
+      dragging: false,
+      /** the file has played to its end */
+      atEnd: false,
+      /** ... and more of the episode is still to come */
+      awaiting: false,
+      recovering: false,
+      retries: 0,
+      lastPos: 0,
+      lastPiece: -1,
+      lastRefresh: 0,
+      loaded: false,
+      failed: false,
+      /** a word about the chosen episode while there is nothing to play */
+      notice: "",
+      /** what the lists were drawn from; drawn again only when it changes */
+      drawn: "",
+      /** ... and what the buttons of the days were made from */
+      madeDays: "",
+      /** schedule: the sheet of the days is open, and what it was made from */
+      sheetOpen: false,
+      madeSheet: "",
+      passing: 0,
+      /** since when nothing plays although it should, and how often looked */
+      stuckSince: 0,
+      stuckRounds: 0,
+      /** the file that was loaded afresh because it would not play: once is enough */
+      afresh: null,
+      /** stage: the address of the picture beside what plays, and whether it failed to load */
+      art: "",
+      artFailed: false
+    };
+
+    // ---- skeleton ----------------------------------------------------------
+
+    // The parts are the same in every layout; a layout puts them in its
+    // order.  The order on the page is the order a keyboard walks.
+    var schedule = layout === "schedule";
+    var stage = layout === "stage";
+    clear(root);
+    var inner = element("div", "rr-inner");
+    var days = element("nav", schedule ? "rr-step" : stage ? "rr-week" : "rr-days");
+    // schedule: one day at a time
+    var older = element("button", "rr-arrow");
+    older.appendChild(icon("left"));
+    var newer = element("button", "rr-arrow");
+    newer.appendChild(icon("right"));
+    // ... and a week at a time, once there are more days than a row holds.
+    // The list begins with the newest day: there the way back leads right.
+    var weekOlder = element("button", "rr-arrow rr-far");
+    weekOlder.appendChild(icon(schedule ? "leftmost" : stage ? "left" : "right"));
+    var weekNewer = element("button", "rr-arrow rr-far");
+    weekNewer.appendChild(icon(schedule ? "rightmost" : stage ? "right" : "left"));
+    var date = element("div", "rr-date");
+    date.setAttribute("aria-live", "polite");
+    var rel = element("span", "rr-rel");
+    var dayname = element("span", "rr-dayname");
+    // schedule, with more days than a row holds: the day is a button that
+    // opens the sheet of the days; where the player is narrow it says the
+    // day in short
+    var pick = element("button", "rr-pick");
+    var named = element("span", "rr-named");
+    var dayshort = element("span", "rr-dayshort");
+    var caret = element("span", "rr-caret");
+    caret.appendChild(icon("down"));
+    var sheet = element("div", "rr-cal");
+    sheet.id = "rr-cal-" + players;
+    sheet.setAttribute("role", "group");
+    sheet.hidden = true;
+    var dots = element("div", "rr-dots");
+    dots.setAttribute("aria-hidden", "true");
+    // list and stage: the buttons of the days stand in a row of their own
+    var strip = element("div", "rr-strip");
+    if (schedule) {
+      named.appendChild(dayname);
+      named.appendChild(dayshort);
+      named.appendChild(caret);
+      pick.setAttribute("aria-controls", sheet.id);
+      pick.setAttribute("aria-expanded", "false");
+      date.appendChild(rel);
+      date.appendChild(named);
+      days.appendChild(weekOlder);
+      days.appendChild(older);
+      days.appendChild(date);
+      days.appendChild(newer);
+      days.appendChild(weekNewer);
+      days.appendChild(dots);
+      days.appendChild(sheet);
+    } else {
+      days.appendChild(stage ? weekOlder : weekNewer);
+      days.appendChild(strip);
+      days.appendChild(stage ? weekNewer : weekOlder);
+      if (stage) {
+        // a tile says the day of the week and of the month; this line, the rest
+        date.appendChild(dayname);
+      }
+    }
+    var list = element("ol", "rr-list");
+    var message = element("div", "rr-message");
+    var player = element("section", "rr-player");
+    // the stage is always there; the bars of the other layouts come with an episode
+    player.hidden = !stage;
+    var now = element("p", "rr-now");
+    var kicker = element("span", "rr-kicker");
+    var title = element("span", "rr-title");
+    var sub = element("span", "rr-sub");
+    // stage: the picture of the show, where it has one
+    var art = element("img", "rr-art");
+    art.alt = "";
+    art.decoding = "async";
+    art.hidden = true;
+    art.addEventListener("error", function () {
+      state.artFailed = true;
+      art.hidden = true;
+    });
+    var times = element("span", "rr-times");
+    var seek = element("div", "rr-seek");
+    var clock = element("span", stage ? "rr-clock rr-bubble" : "rr-clock", "-:--:--");
+    var marks = element("div", "rr-ticks");
+    marks.setAttribute("aria-hidden", "true");
+    var track = element("div", "rr-track");
+    var rail = element("div", "rr-rail");
+    var have = element("div");
+    var played = element("div", "rr-played");
+    var range = element("input", "rr-range");
+    range.type = "range";
+    range.min = "0";
+    range.max = "1";
+    range.step = "5";
+    range.value = "0";
+    var end = element("span", "rr-end", "-:--");
+    track.appendChild(rail);
+    track.appendChild(have);
+    track.appendChild(played);
+    track.appendChild(range);
+    if (schedule) {
+      // the line alone; the clock stands below the title
+      seek.appendChild(track);
+      times.appendChild(clock);
+      times.appendChild(document.createTextNode(" · "));
+      times.appendChild(end);
+      now.appendChild(title);
+      now.appendChild(times);
+    } else if (stage) {
+      // the clock rides below the slider, on the row of the times to go by
+      track.appendChild(clock);
+      seek.appendChild(track);
+      seek.appendChild(marks);
+      // name and line about it share a box of one height, whatever plays
+      var what = element("span", "rr-what");
+      what.appendChild(title);
+      what.appendChild(sub);
+      now.appendChild(kicker);
+      now.appendChild(what);
+    } else {
+      seek.appendChild(clock);
+      seek.appendChild(track);
+      seek.appendChild(end);
+    }
+
+    var controls = element("div", "rr-controls");
+    var back = element("button", "rr-button", "−" + BACK_SECONDS + " s");
+    var play = element("button", "rr-button rr-play");
+    var forward = element("button", "rr-button", "+" + FORWARD_SECONDS + " s");
+    var volume = element("input", "rr-volume");
+    volume.type = "range";
+    volume.min = "0";
+    volume.max = "100";
+    volume.value = "100";
+    var copy = element("button", "rr-button");
+    copy.appendChild(icon("link"));
+    var own = element("button", "rr-button");
+    own.appendChild(icon("window"));
+    own.hidden = !embedded;
+    [older, newer, weekOlder, weekNewer, pick, back, play, forward, copy, own].forEach(
+      function (button) {
+        button.type = "button";
+      }
+    );
+    var spacer = element("span", "rr-spacer");
+    var status = element("p", "rr-status");
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    // stage: the play button stands large next to what plays
+    var top = element("div", "rr-top");
+    // list and stage: the word to the listener stands among the buttons,
+    // where there is room - no line of the player is kept free for it
+    var row = [back, play, forward, status, spacer, volume, copy, own];
+    var parts = [now, seek, controls];
+    if (schedule) {
+      row = [play, now, back, forward, volume, spacer, copy, own];
+      parts = [seek, controls, status];
+    } else if (stage) {
+      top.appendChild(play);
+      top.appendChild(now);
+      top.appendChild(art);
+      row = [back, forward, status, spacer, volume, copy, own];
+      parts = [top, seek, controls];
+    }
+    row.forEach(function (part) {
+      controls.appendChild(part);
+    });
+    parts.forEach(function (part) {
+      player.appendChild(part);
+    });
+    (stage ? [player, days, date, message, list] : [days, message, list, player]).forEach(
+      function (part) {
+        inner.appendChild(part);
+      }
+    );
+    root.appendChild(inner);
+
+    // ---- small helpers -----------------------------------------------------
+
+    /** A word below the player; a passing one goes again after a while. */
+    function setStatus(text, passing) {
+      window.clearTimeout(state.passing);
+      status.textContent = text || "";
+      if (text && passing) {
+        state.passing = window.setTimeout(function () {
+          if (status.textContent === text) {
+            status.textContent = "";
+          }
+        }, PASSING_MS);
+      }
+    }
+
+    function current() {
+      return state.currentId === null ? null : state.byId[state.currentId] || null;
+    }
+
+    /** The first source of an episode this browser can play, or null. */
+    function playable(episode) {
+      var sources = (episode && episode.sources) || [];
+      for (var i = 0; i < sources.length; i += 1) {
+        if (audio.canPlayType(sources[i].type) !== "") {
+          return sources[i];
+        }
+      }
+      return null;
+    }
+
+    function startsMs(episode) {
+      return Date.parse(episode.starts);
+    }
+
+    /** Seconds the episode is long by the schedule. */
+    function spanOf(episode) {
+      return Math.max(1, (Date.parse(episode.ends) - startsMs(episode)) / 1000);
+    }
+
+    /** Seconds of the episode the source holds, counted from its start. */
+    function coveredOf(episode, source) {
+      return Math.max(0, (Date.parse(source.covered) - startsMs(episode)) / 1000);
+    }
+
+    function isWhole(episode, source) {
+      return coveredOf(episode, source) >= spanOf(episode) - 1;
+    }
+
+    function clockAt(episode, t) {
+      return state.clock(startsMs(episode) + t * 1000, episode.offset);
+    }
+
+    function position() {
+      return state.seekTo !== null ? state.seekTo : audio.currentTime || 0;
+    }
+
+    function momentNow() {
+      return state.source ? posToT(state.source.timeline, position()) : 0;
+    }
+
+    function duration(seconds) {
+      if (seconds < 120) {
+        return fill(state.text.seconds, { n: Math.round(seconds) });
+      }
+      return fill(state.text.minutes, { n: Math.round(seconds / 60) });
+    }
+
+    function labelOfDay(day, full) {
+      var parts = String(day).split("-");
+      return dayLabel(+parts[0], +parts[1], +parts[2], state.language, full);
+    }
+
+    /** The calendar day at the station at this moment. */
+    function today() {
+      var parts = state.clock(Date.now());
+      return parts.year + "-" + pad(parts.month) + "-" + pad(parts.day);
+    }
+
+    /** How long an episode is by the schedule: "45 min", "2 h", "1 h 30 min". */
+    function spanLabel(episode) {
+      var parts = hoursAndMinutes(spanOf(episode));
+      if (!parts.h) {
+        return fill(state.text.span_minutes, parts);
+      }
+      return fill(parts.m ? state.text.span_both : state.text.span_hours, parts);
+    }
+
+    function rangeOf(episode) {
+      return fromTo(clockAt(episode, 0), clockAt(episode, spanOf(episode)));
+    }
+
+    function showOf(episode) {
+      return (state.programme.shows || {})[episode.show] || { name: "" };
+    }
+
+    /** How the browser says this page was opened; "navigate" where it does not say. */
+    function openedHow() {
+      try {
+        var entries = window.performance.getEntriesByType("navigation");
+        return (entries && entries[0] && entries[0].type) || "navigate";
+      } catch (error) {
+        return "navigate";
+      }
+    }
+
+    function linkTo(episode, t) {
+      return window.location.href.split("#")[0] + formatHash(episode.id, t);
+    }
+
+    function rememberInAddress() {
+      var episode = current();
+      // the address of another website's page is not written to: the link
+      // to this moment is there to be copied
+      if (!episode || inPage) {
+        return;
+      }
+      try {
+        window.history.replaceState(null, "", formatHash(episode.id, momentNow()));
+      } catch (error) {
+        // a page that may not change its address plays all the same
+      }
+    }
+
+    // ---- drawing -----------------------------------------------------------
+
+    function renderTexts() {
+      var text = state.text;
+      var station = state.programme && state.programme.station && state.programme.station.name;
+      var title = station ? station + " – " + text.title : text.title;
+      if (inPage) {
+        // the title and the language of the page stay what that page says
+        root.lang = state.language;
+      } else {
+        document.documentElement.lang = state.language;
+        document.title = title;
+      }
+      root.setAttribute("aria-label", title);
+      days.setAttribute("aria-label", text.days);
+      older.setAttribute("aria-label", text.day_before);
+      older.title = text.day_before;
+      newer.setAttribute("aria-label", text.day_after);
+      newer.title = text.day_after;
+      weekOlder.setAttribute("aria-label", text.week_before);
+      weekOlder.title = text.week_before;
+      weekNewer.setAttribute("aria-label", text.week_after);
+      weekNewer.title = text.week_after;
+      sheet.setAttribute("aria-label", text.calendar);
+      list.setAttribute("aria-label", text.episodes);
+      player.setAttribute("aria-label", text.player);
+      back.setAttribute("aria-label", text.back);
+      back.title = text.back;
+      forward.setAttribute("aria-label", text.forward);
+      forward.title = text.forward;
+      range.setAttribute("aria-label", text.position);
+      volume.setAttribute("aria-label", text.volume);
+      volume.title = text.volume;
+      copy.setAttribute("aria-label", text.copy_link);
+      copy.title = text.copy_link;
+      own.setAttribute("aria-label", text.own_window);
+      own.title = text.own_window;
+    }
+
+    function renderControls() {
+      var playing = state.wantPlay && !audio.ended;
+      clear(play);
+      play.appendChild(icon(playing ? "pause" : "play"));
+      play.setAttribute("aria-label", playing ? state.text.pause : state.text.play);
+      play.title = playing ? state.text.pause : state.text.play;
+      // the mark of the chosen episode in the list shows the same sign
+      root.setAttribute("data-playing", playing ? "true" : "false");
+    }
+
+    function renderMessage() {
+      clear(message);
+      var text = "";
+      if (state.failed && !state.loaded) {
+        text = state.failed === "outdated" ? state.text.outdated : state.text.load_failed;
+      } else if (!state.loaded) {
+        text = state.text.loading;
+      } else if (!state.days.length) {
+        text = state.text.nothing;
+      } else if (state.notice) {
+        text = state.notice;
+      }
+      message.hidden = !text;
+      if (!text) {
+        return;
+      }
+      message.appendChild(element("div", null, text));
+      if (state.failed && !state.loaded && state.failed !== "outdated") {
+        var again = element("button", "rr-retry", state.text.retry);
+        again.type = "button";
+        again.addEventListener("click", function () {
+          state.failed = false;
+          renderMessage();
+          refresh();
+        });
+        message.appendChild(again);
+      }
+    }
+
+    function showDay(day) {
+      state.day = day;
+      if (!current()) {
+        state.notice = "";
+        renderMessage();
+      }
+      renderDays();
+      renderList();
+    }
+
+    /** Schedule: go so many days on in the list of days, which begins with the newest. */
+    function stepDay(by) {
+      var at = state.days.indexOf(state.day) + by;
+      if (at >= 0 && at < state.days.length) {
+        showDay(state.days[at]);
+      }
+    }
+
+    /** Go a week back (-1) or on (1): to the same day of the week, or as far as the days go. */
+    function stepWeek(by) {
+      var to = weekFrom(state.days, state.day, by);
+      if (to) {
+        showDay(to);
+      }
+    }
+
+    /** There are more days than a row holds: the player also steps by weeks. */
+    function manyDays() {
+      return state.days.length > ROW_DAYS;
+    }
+
+    /** An arrow at an end is only said to be off: a keyboard that is on it must not lose its place. */
+    function setOff(button, off) {
+      button.setAttribute("aria-disabled", off ? "true" : "false");
+    }
+
+    function renderWeekArrows() {
+      var many = manyDays();
+      weekOlder.hidden = !many;
+      weekNewer.hidden = !many;
+      setOff(weekOlder, weekFrom(state.days, state.day, -1) === null);
+      setOff(weekNewer, weekFrom(state.days, state.day, 1) === null);
+      days.setAttribute("data-far", many ? "true" : "false");
+    }
+
+    /** "Today", "Yesterday", or nothing: a day as seen from the day of the station. */
+    function relOf(day) {
+      var station = today();
+      if (day === station) {
+        return state.text.today;
+      }
+      return day === shiftDay(station, -1) ? state.text.yesterday : "";
+    }
+
+    /** The button of a day: a tile on the stage, a word in the list. */
+    function dayButton(day) {
+      var button = element("button", "rr-day");
+      button.type = "button";
+      button.setAttribute("data-day", day);
+      if (stage) {
+        var parts = String(day).split("-");
+        var word = day === today() ? state.text.today : "";
+        button.setAttribute("aria-label", (word ? word + ", " : "") + labelOfDay(day, true));
+        button.appendChild(
+          element(
+            "span",
+            "rr-wd",
+            word || weekdayLabel(+parts[0], +parts[1], +parts[2], state.language)
+          )
+        );
+        button.appendChild(element("span", "rr-dn", String(+parts[2])));
+      } else {
+        button.textContent = labelOfDay(day);
+      }
+      button.addEventListener("click", function () {
+        showDay(day);
+      });
+      return button;
+    }
+
+    /** Schedule: the sheet of the days - every day there is, as in a calendar. */
+    function renderSheet() {
+      var open = state.sheetOpen && manyDays();
+      state.sheetOpen = open;
+      sheet.hidden = !open;
+      pick.setAttribute("aria-expanded", open ? "true" : "false");
+      if (!open) {
+        return;
+      }
+      // Made anew only when the days are others: a keyboard that is in the
+      // sheet must not lose its place.
+      var station = today();
+      var made = JSON.stringify([state.language, state.days, station]);
+      if (made !== state.madeSheet) {
+        state.madeSheet = made;
+        clear(sheet);
+        var oldest = state.days[state.days.length - 1];
+        var newest = state.days[0];
+        var from = String(oldest).split("-");
+        var to = String(newest).split("-");
+        var months = monthLabel(+to[0], +to[1], state.language);
+        if (from[0] !== to[0]) {
+          months = monthLabel(+from[0], +from[1], state.language) + " – " + months;
+        } else if (from[1] !== to[1]) {
+          // of one year: it is said once
+          months = monthLabel(+from[0], +from[1], state.language, "long") + " – " + months;
+        }
+        sheet.appendChild(element("p", "rr-cal-months", months));
+        var grid = element("div", "rr-cal-grid");
+        for (var column = 0; column < WEEK_DAYS; column += 1) {
+          // the first of January 2024 was a Monday
+          var head = element("span", "rr-cal-wd", weekdayLabel(2024, 1, 1 + column, state.language));
+          head.setAttribute("aria-hidden", "true");
+          grid.appendChild(head);
+        }
+        var first = true;
+        calendarWeeks(oldest, newest, SHEET_WEEKS).forEach(function (week) {
+          week.forEach(function (day) {
+            var parts = String(day).split("-");
+            var there = state.days.indexOf(day) >= 0;
+            var cell = element(there ? "button" : "span", there ? "rr-cal-day" : "rr-cal-off");
+            if (first || +parts[2] === 1) {
+              // where a month begins, and at the top of the sheet: its name
+              cell.appendChild(
+                element("span", "rr-cal-mo", monthLabel(+parts[0], +parts[1], state.language, "short"))
+              );
+            }
+            first = false;
+            cell.appendChild(element("span", "rr-cal-dn", String(+parts[2])));
+            if (there) {
+              cell.type = "button";
+              cell.setAttribute("data-day", day);
+              cell.setAttribute(
+                "aria-label",
+                (day === station ? state.text.today + ", " : "") + labelOfDay(day, true)
+              );
+              cell.setAttribute("data-today", day === station ? "true" : "false");
+              cell.addEventListener("click", function () {
+                showDay(day);
+                closeSheet(true);
+              });
+            } else {
+              cell.setAttribute("aria-hidden", "true");
+            }
+            grid.appendChild(cell);
+          });
+        });
+        sheet.appendChild(grid);
+      }
+      // one of the days is in the way of the tabulator key: the chosen one
+      Array.prototype.forEach.call(sheet.querySelectorAll(".rr-cal-day"), function (cell) {
+        var pressed = cell.getAttribute("data-day") === state.day;
+        cell.setAttribute("aria-pressed", pressed ? "true" : "false");
+        cell.tabIndex = pressed ? 0 : -1;
+      });
+    }
+
+    /** The button of a day in the sheet, or null. */
+    function sheetDay(day) {
+      var found = null;
+      Array.prototype.forEach.call(sheet.querySelectorAll(".rr-cal-day"), function (cell) {
+        if (cell.getAttribute("data-day") === day) {
+          found = cell;
+        }
+      });
+      return found;
+    }
+
+    function openSheet() {
+      if (!manyDays()) {
+        return;
+      }
+      state.sheetOpen = true;
+      renderSheet();
+      var chosen = sheetDay(state.day);
+      if (chosen) {
+        chosen.focus();
+      }
+    }
+
+    /** Close the sheet; ``back`` puts the keyboard on the button that opened it. */
+    function closeSheet(back) {
+      if (!state.sheetOpen) {
+        return;
+      }
+      state.sheetOpen = false;
+      renderSheet();
+      if (back) {
+        pick.focus();
+      }
+    }
+
+    /** In the sheet the arrow keys walk the days: left and right a day, up and down a week. */
+    function walkSheet(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeSheet(true);
+        return;
+      }
+      var cells = Array.prototype.slice.call(sheet.querySelectorAll(".rr-cal-day"));
+      var at = cells.indexOf(event.target);
+      if (at < 0) {
+        return;
+      }
+      var to = null;
+      if (event.key === "ArrowLeft") {
+        to = cells[at - 1];
+      } else if (event.key === "ArrowRight") {
+        to = cells[at + 1];
+      } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        var by = event.key === "ArrowUp" ? -WEEK_DAYS : WEEK_DAYS;
+        to = sheetDay(shiftDay(event.target.getAttribute("data-day"), by));
+      } else if (event.key === "Home") {
+        to = cells[0];
+      } else if (event.key === "End") {
+        to = cells[cells.length - 1];
+      } else {
+        return;
+      }
+      event.preventDefault();
+      if (to) {
+        cells.forEach(function (cell) {
+          cell.tabIndex = cell === to ? 0 : -1;
+        });
+        to.focus();
+      }
+    }
+
+    function renderDays() {
+      days.hidden = state.days.length < 1;
+      var at = state.days.indexOf(state.day);
+      var many = manyDays();
+      renderWeekArrows();
+      if (schedule) {
+        setOff(older, at < 0 || at >= state.days.length - 1);
+        setOff(newer, at <= 0);
+        rel.textContent = state.day ? relOf(state.day) : "";
+        dayname.textContent = state.day ? labelOfDay(state.day, true) : "";
+        dayshort.textContent = state.day ? labelOfDay(state.day) : "";
+        // With a row of days at most there is nothing to choose in a sheet:
+        // the day is said, and no button is offered that does nothing.
+        if (many && named.parentNode !== pick) {
+          pick.appendChild(named);
+          date.appendChild(pick);
+        } else if (!many && named.parentNode === pick) {
+          date.appendChild(named);
+          date.removeChild(pick);
+        }
+        pick.title = state.text.pick_day;
+        clear(dots);
+        for (var i = state.days.length - 1; i >= 0; i -= 1) {
+          var dot = element("i");
+          dot.setAttribute("data-on", i === at ? "true" : "false");
+          // in sevens, counted from the newest day: a step of a week keeps its place in them
+          if (many && i > 0 && i % WEEK_DAYS === 0) {
+            dot.setAttribute("data-last", "true");
+          }
+          dots.appendChild(dot);
+        }
+        renderSheet();
+        return;
+      }
+      // A row holds eight days.  With more, it shows the seven around the
+      // chosen day, and the arrows at its ends go a week back and on.
+      var from = many ? rowStart(state.days.length, at, WEEK_DAYS) : 0;
+      var shown = many ? state.days.slice(from, from + WEEK_DAYS) : state.days;
+      // The buttons are made anew only when the days are others: a keyboard
+      // that is on one must not lose its place by pressing it.
+      var made = JSON.stringify([state.language, shown, stage ? today() : ""]);
+      if (made !== state.madeDays) {
+        state.madeDays = made;
+        clear(strip);
+        // the stage: a week that runs towards today; the list: the newest first
+        (stage ? shown.slice().reverse() : shown).forEach(function (day) {
+          strip.appendChild(dayButton(day));
+        });
+        if (stage) {
+          strip.style.setProperty("--_days", String(Math.max(1, shown.length)));
+        }
+      }
+      Array.prototype.forEach.call(strip.children, function (button) {
+        var pressed = button.getAttribute("data-day") === state.day;
+        button.setAttribute("aria-pressed", pressed ? "true" : "false");
+        if (pressed && !stage) {
+          // the row of the list can be wider than the player: bring the day into it
+          var box = strip.getBoundingClientRect();
+          var spot = button.getBoundingClientRect();
+          if (spot.left < box.left || spot.right > box.right) {
+            strip.scrollLeft += spot.left - box.left - (box.width - spot.width) / 2;
+          }
+        }
+      });
+      if (stage) {
+        date.hidden = !state.day;
+        dayname.textContent = state.day ? labelOfDay(state.day, true) : "";
+      }
+    }
+
+    function noteOf(episode, source) {
+      var text = state.text;
+      if (!source) {
+        return { text: text.pending, kind: "" };
+      }
+      var covered = coveredOf(episode, source);
+      if (!isWhole(episode, source)) {
+        return { text: fill(text.on_air, { time: hhmm(clockAt(episode, covered)) }), kind: "" };
+      }
+      var missing = Math.min(covered, spanOf(episode)) - audioSeconds(source.timeline);
+      if (missing >= 60) {
+        return { text: fill(text.missing, { minutes: Math.round(missing / 60) }), kind: "warn" };
+      }
+      return null;
+    }
+
+    function renderAbout(item, episode) {
+      var about = element("div", "rr-about");
+      var show = showOf(episode);
+      var picture = pictureOf(show.picture);
+      if (picture) {
+        // the picture of the show, beside what is said about it; one that
+        // does not load leaves no trace
+        var image = element("img", "rr-pic");
+        image.alt = "";
+        image.decoding = "async";
+        image.addEventListener("error", function () {
+          if (image.parentNode) {
+            image.parentNode.removeChild(image);
+          }
+        });
+        image.src = new URL(picture, programmeUrl).href;
+        about.appendChild(image);
+      }
+      // how long it is: for a layout that does not say so in the row
+      about.appendChild(element("p", "rr-length", spanLabel(episode)));
+      if (episode.description) {
+        about.appendChild(element("p", null, episode.description));
+      }
+      if (show.description && show.description !== episode.description) {
+        about.appendChild(element("p", null, show.description));
+      }
+      var line = element("p");
+      if (show.url && /^https?:\/\//i.test(show.url)) {
+        var link = element("a", null, state.text.show_page);
+        link.href = show.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        line.appendChild(link);
+        line.appendChild(document.createTextNode(" · "));
+      }
+      var last = state.clock(Date.parse(episode.until) - 1000, episode.offset);
+      line.appendChild(
+        document.createTextNode(
+          fill(state.text.until, {
+            date: dayLabel(last.year, last.month, last.day, state.language)
+          })
+        )
+      );
+      about.appendChild(line);
+      item.appendChild(about);
+    }
+
+    function renderList() {
+      // the list is made anew; a keyboard that is on an episode stays on it
+      // (inside a shielded part of a page, that part knows where the keyboard is)
+      var scope = typeof root.getRootNode === "function" ? root.getRootNode() : document;
+      var focused = scope.activeElement;
+      var held = focused && list.contains(focused) ? focused.getAttribute("data-episode") : null;
+      clear(list);
+      var part = "";
+      state.programme.episodes.forEach(function (episode) {
+        if (episode.day !== state.day || !state.byId[episode.id]) {
+          return;
+        }
+        if (schedule) {
+          // a heading where the next part of the day begins
+          var name = partOfDay(clockAt(episode, 0).hour);
+          if (name !== part) {
+            part = name;
+            var heading = element("li", "rr-part");
+            heading.appendChild(element("span", null, state.text[name]));
+            list.appendChild(heading);
+          }
+        }
+        var source = playable(episode);
+        var show = showOf(episode);
+        var item = element("li", "rr-item");
+        var chosen = episode.id === state.currentId;
+        item.setAttribute("data-current", chosen ? "true" : "false");
+        // an episode wears the colour its show has in the calendar of the
+        // station: the stripe of a card or of a row, the mark on the rail
+        var colour = colourOf(show.colour);
+        if (colour) {
+          item.style.setProperty("--_show", colour);
+        }
+        if (stage) {
+          item.setAttribute("data-playable", source ? "true" : "false");
+        }
+        var button = element("button", "rr-episode");
+        button.type = "button";
+        button.setAttribute("data-episode", String(episode.id));
+        button.disabled = !source;
+        if (chosen) {
+          button.setAttribute("aria-current", "true");
+        }
+        // every layout gets the same parts and shows those it wants
+        var time = element("span", "rr-time");
+        time.appendChild(element("span", "rr-from", hhmm(clockAt(episode, 0))));
+        time.appendChild(element("span", "rr-to", UNTIL + hhmm(clockAt(episode, spanOf(episode)))));
+        button.appendChild(time);
+        var main = element("span", "rr-main");
+        main.appendChild(element("span", "rr-name", show.name));
+        var about = episode.description || show.description;
+        if (about) {
+          main.appendChild(element("span", "rr-desc", String(about).split("\n")[0]));
+        }
+        var note = noteOf(episode, source);
+        if (note) {
+          var line = element("span", "rr-note", note.text);
+          line.setAttribute("data-kind", note.kind);
+          main.appendChild(line);
+        }
+        button.appendChild(main);
+        button.appendChild(element("span", "rr-dur", spanLabel(episode)));
+        var go = element("span", "rr-go");
+        go.setAttribute("aria-hidden", "true");
+        go.appendChild(icon("play"));
+        go.appendChild(icon("pause"));
+        button.appendChild(go);
+        button.addEventListener("click", function () {
+          if (episode.id === state.currentId && state.source) {
+            toggle();
+          } else {
+            select(episode.id, 0, true);
+          }
+        });
+        item.appendChild(button);
+        if (chosen) {
+          renderAbout(item, episode);
+        }
+        list.appendChild(item);
+        if (held !== null && held === String(episode.id) && !button.disabled) {
+          try {
+            button.focus({ preventScroll: true });
+          } catch (error) {
+            button.focus();
+          }
+        }
+      });
+    }
+
+    /**
+     * Stage: the picture of the show stands beside what plays, where the
+     * show has one.  One that does not load is not shown, and is not asked
+     * for again until another one is due.
+     */
+    function renderArt(episode) {
+      var picture = episode ? pictureOf(showOf(episode).picture) : "";
+      var address = picture ? new URL(picture, programmeUrl).href : "";
+      if (address !== state.art) {
+        state.art = address;
+        state.artFailed = false;
+        if (address) {
+          art.src = address;
+        } else {
+          art.removeAttribute("src");
+        }
+      }
+      art.hidden = !address || state.artFailed;
+    }
+
+    function renderPlayer() {
+      var episode = current();
+      var source = state.source;
+      var empty = !episode || !source;
+      player.hidden = empty && !stage;
+      if (stage) {
+        // without an episode the stage invites to choose one, at its full
+        // height: nothing moves when one is chosen
+        player.setAttribute("data-empty", empty ? "true" : "false");
+        renderArt(empty ? null : episode);
+        [play, back, forward, copy].forEach(function (button) {
+          button.disabled = empty;
+        });
+        range.disabled = empty;
+        clear(marks);
+        if (empty) {
+          kicker.textContent = state.text.title;
+          title.textContent = state.text.choose;
+          sub.textContent = state.text.choose_hint;
+          player.setAttribute("aria-label", state.text.player);
+          clear(have);
+          played.style.width = "0";
+          renderControls();
+        }
+      }
+      if (empty) {
+        return;
+      }
+      var name = showOf(episode).name;
+      var when = labelOfDay(episode.day) + ", " + rangeOf(episode);
+      var span = spanOf(episode);
+      var ends = hhmm(clockAt(episode, span));
+      if (schedule) {
+        // little room: the day is in the label of the player and in the tip
+        title.textContent = name;
+        now.title = name + " – " + when;
+        end.textContent = fill(state.text.until_time, { time: ends });
+      } else if (stage) {
+        kicker.textContent = (relOf(episode.day) || labelOfDay(episode.day)) + " · " + rangeOf(episode);
+        title.textContent = name;
+        var about = episode.description || showOf(episode).description;
+        sub.textContent = about ? String(about).split("\n")[0] : "";
+        // below the line: where it begins, round times on the way, where it ends
+        var begins = clockAt(episode, 0);
+        var mark = function (t, at) {
+          var label = element("span", "rr-tick", hhmm(clockAt(episode, t)));
+          if (at) {
+            label.setAttribute("data-at", at);
+          } else {
+            label.style.left = (100 * t) / span + "%";
+          }
+          marks.appendChild(label);
+        };
+        mark(0, "start");
+        ticks(begins.hour * 3600 + begins.minute * 60 + begins.second, span, 3).forEach(function (t) {
+          mark(t, "");
+        });
+        mark(span, "end");
+      } else {
+        clear(now);
+        now.appendChild(document.createTextNode(name + " "));
+        now.appendChild(element("span", null, when));
+        end.textContent = ends;
+      }
+      player.setAttribute("aria-label", state.text.player + ": " + name + ", " + when);
+      range.max = String(Math.round(span));
+      clear(have);
+      stretches(source.timeline).forEach(function (stretch) {
+        var from = Math.min(stretch.from, span);
+        var bar = element("div", "rr-have");
+        bar.style.left = (100 * from) / span + "%";
+        bar.style.width = (100 * (Math.min(stretch.to, span) - from)) / span + "%";
+        have.appendChild(bar);
+      });
+      renderControls();
+      tick();
+    }
+
+    /** The clock, the bar and the slider follow the position in the file. */
+    function tick() {
+      var episode = current();
+      if (!episode || !state.source || state.dragging) {
+        return;
+      }
+      var t = momentNow();
+      var span = spanOf(episode);
+      clock.textContent = hhmmss(clockAt(episode, t));
+      played.style.width = Math.min(100, (100 * t) / span) + "%";
+      range.value = String(Math.round(t));
+      range.setAttribute("aria-valuetext", clock.textContent);
+      ride(t, span);
+    }
+
+    /** Stage: the clock stands below the slider, wherever that is. */
+    function ride(t, span) {
+      if (stage) {
+        track.style.setProperty("--_at", String(Math.min(1, Math.max(0, t / span))));
+        makeWay();
+      }
+    }
+
+    /**
+     * Stage: a time below the line makes way while the clock stands on it -
+     * half a time looking out from behind the clock would be read wrongly.
+     */
+    function makeWay() {
+      var box = clock.getBoundingClientRect();
+      Array.prototype.forEach.call(marks.children, function (label) {
+        var place = label.getBoundingClientRect();
+        var under = box.width > 0 && place.right > box.left - 4 && place.left < box.right + 4;
+        label.setAttribute("data-under", under ? "true" : "false");
+      });
+    }
+
+    if (stage && typeof window.ResizeObserver === "function") {
+      // the line has become wider or narrower, or has come into sight
+      new window.ResizeObserver(makeWay).observe(track);
+    }
+
+    // ---- playing -----------------------------------------------------------
+
+    function unload() {
+      state.source = null;
+      state.seekTo = null;
+      state.wantPlay = false;
+      state.atEnd = false;
+      state.awaiting = false;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+
+    /** Load a source and go to the moment ``t`` of the episode. */
+    function use(episode, source, t, autoplay, keepRetries) {
+      var target = tToPos(source.timeline, t || 0);
+      state.source = source;
+      state.atEnd = false;
+      state.awaiting = false;
+      state.wantPlay = !!autoplay;
+      if (!keepRetries) {
+        state.retries = 0;
+      }
+      state.seekTo = target.pos > 0.05 ? target.pos : null;
+      state.lastPos = target.pos;
+      state.lastPiece = pieceAt(source.timeline, target.pos);
+      audio.preload = "metadata";
+      audio.src = new URL(source.file, programmeUrl).href;
+      audio.load();
+      renderPlayer();
+      tellSystem(episode);
+      if (autoplay) {
+        startPlaying();
+      }
+    }
+
+    function select(id, t, autoplay) {
+      var episode = state.byId[id];
+      if (!episode) {
+        return false;
+      }
+      state.currentId = id;
+      state.day = episode.day;
+      setStatus("");
+      var source = playable(episode);
+      state.notice = source ? "" : state.text.pending;
+      if (source) {
+        use(episode, source, t, autoplay);
+      } else {
+        unload();
+        renderPlayer();
+      }
+      renderMessage();
+      renderDays();
+      renderList();
+      rememberInAddress();
+      return true;
+    }
+
+    function startPlaying() {
+      state.wantPlay = true;
+      state.atEnd = false;
+      renderControls();
+      var promise = audio.play();
+      if (promise && typeof promise.catch === "function") {
+        promise.catch(function (error) {
+          // the browser wants a click first; a broken file tells it itself
+          if (error && error.name === "NotAllowedError") {
+            state.wantPlay = false;
+            renderControls();
+          }
+        });
+      }
+    }
+
+    function stopPlaying() {
+      state.wantPlay = false;
+      audio.pause();
+      renderControls();
+      rememberInAddress();
+    }
+
+    function toggle() {
+      if (!state.source) {
+        return;
+      }
+      if (state.wantPlay) {
+        stopPlaying();
+        return;
+      }
+      if (state.atEnd) {
+        // from the top again, unless more of the episode has come meanwhile
+        var episode = current();
+        var newest = playable(episode);
+        if (newest && newest.file !== state.source.file) {
+          use(episode, newest, coveredOf(episode, state.source), true);
+          return;
+        }
+        goTo(0);
+      }
+      startPlaying();
+    }
+
+    function goTo(pos) {
+      state.atEnd = false;
+      state.lastPos = pos;
+      state.lastPiece = pieceAt(state.source.timeline, pos);
+      if (audio.readyState >= 1) {
+        state.seekTo = null;
+        audio.currentTime = pos;
+      } else {
+        state.seekTo = pos;
+      }
+      tick();
+    }
+
+    /** Go to the moment ``t`` of the episode (seconds after its start). */
+    function seekTo(t) {
+      var episode = current();
+      var source = state.source;
+      if (!episode || !source) {
+        return;
+      }
+      // a longer cut may have come meanwhile: a jump is the moment to change over
+      var newest = playable(episode);
+      if (newest && newest.file !== source.file) {
+        use(episode, newest, t, state.wantPlay);
+        source = newest;
+      }
+      var target = tToPos(source.timeline, t);
+      if (target.kind === "hole") {
+        setStatus(state.text.not_recorded);
+      } else if (target.kind === "beyond") {
+        setStatus(isWhole(episode, source) ? state.text.not_recorded : state.text.not_yet);
+      } else {
+        setStatus("");
+      }
+      var last = Math.max(0, source.duration - 1);
+      if (source === state.source) {
+        goTo(target.kind === "beyond" ? last : Math.min(target.pos, source.duration));
+      }
+      rememberInAddress();
+    }
+
+    function skip(seconds) {
+      if (!state.source) {
+        return;
+      }
+      setStatus("");
+      goTo(Math.min(Math.max(0, position() + seconds), Math.max(0, state.source.duration - 0.5)));
+      rememberInAddress();
+    }
+
+    function tellSystem(episode) {
+      if (!("mediaSession" in navigator) || typeof window.MediaMetadata !== "function") {
+        return;
+      }
+      try {
+        var station = state.programme.station || {};
+        var told = {
+          title: showOf(episode).name,
+          artist: station.name || "",
+          album: labelOfDay(episode.day) + ", " + rangeOf(episode)
+        };
+        // on the lock screen: the picture of the show, or that of the station
+        var art = pictureOf(showOf(episode).picture) || pictureOf(station.picture);
+        if (art) {
+          told.artwork = [
+            {
+              src: new URL(art, programmeUrl).href,
+              type: /\.png$/.test(art) ? "image/png" : "image/jpeg"
+            }
+          ];
+        }
+        navigator.mediaSession.metadata = new window.MediaMetadata(told);
+        navigator.mediaSession.setActionHandler("play", startPlaying);
+        navigator.mediaSession.setActionHandler("pause", stopPlaying);
+        navigator.mediaSession.setActionHandler("seekbackward", function () {
+          skip(-BACK_SECONDS);
+        });
+        navigator.mediaSession.setActionHandler("seekforward", function () {
+          skip(FORWARD_SECONDS);
+        });
+      } catch (error) {
+        // the keys of the device are a comfort, not a need
+      }
+    }
+
+    // ---- what the programme says, held against what plays -------------------
+
+    function drop(text) {
+      unload();
+      state.currentId = null;
+      state.notice = text || "";
+      renderPlayer();
+      renderMessage();
+      if (inPage) {
+        return;
+      }
+      try {
+        // the address no longer leads anywhere
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      } catch (error) {
+        // see rememberInAddress
+      }
+    }
+
+    /**
+     * After the programme was read again: the chosen episode may be gone, or
+     * a longer cut of it may have taken the place of the file that is loaded.
+     * What plays is left alone; the change is made at the end of the file,
+     * at a jump, while paused, or when the file goes.
+     */
+    function reconcile() {
+      if (state.currentId === null || state.recovering) {
+        return;
+      }
+      var episode = current();
+      if (!episode) {
+        drop(state.text.gone);
+        return;
+      }
+      var newest = playable(episode);
+      var old = state.source;
+      if (!old) {
+        if (newest) {
+          state.notice = "";
+          use(episode, newest, 0, false);
+        }
+        return;
+      }
+      if (!newest) {
+        return;
+      }
+      if (newest.file === old.file) {
+        if (state.atEnd && !isWhole(episode, newest) && !state.awaiting) {
+          state.awaiting = true;
+          setStatus(state.text.more_later);
+        }
+        return;
+      }
+      if (state.atEnd) {
+        var from = coveredOf(episode, old);
+        if (coveredOf(episode, newest) > from + 1) {
+          use(episode, newest, from, true);
+          setStatus(state.text.continued, true);
+          return;
+        }
+      }
+      if (audio.paused && !state.atEnd) {
+        use(episode, newest, posToT(old.timeline, position()), false);
+      }
+    }
+
+    function apply(document_) {
+      if (!document_ || document_.format !== FORMAT || !Array.isArray(document_.episodes)) {
+        state.failed = "outdated";
+        renderMessage();
+        return;
+      }
+      state.programme = document_;
+      state.loaded = true;
+      state.failed = false;
+      if (!chosen && TEXT[document_.language]) {
+        state.language = document_.language;
+        state.text = TEXT[document_.language];
+      }
+      state.clock = makeClock((document_.station && document_.station.timezone) || "");
+      var moment = Date.now();
+      var seen = {};
+      var offered = [];
+      state.byId = {};
+      state.days = [];
+      document_.episodes.forEach(function (episode) {
+        // never offered past its time, whatever the list says
+        if (Date.parse(episode.until) <= moment) {
+          return;
+        }
+        state.byId[episode.id] = episode;
+        offered.push(episode);
+        if (!seen[episode.day]) {
+          seen[episode.day] = true;
+          state.days.push(episode.day);
+        }
+      });
+      state.days.sort().reverse();
+      if (state.days.indexOf(state.day) < 0) {
+        state.day = state.days.length ? state.days[0] : null;
+      }
+      var before = [state.currentId, state.source && state.source.file, state.day, state.notice];
+      reconcile();
+      var after = [state.currentId, state.source && state.source.file, state.day, state.notice];
+      // drawn again only when there is something new: a list that is rebuilt
+      // every two minutes takes the place a keyboard or a screen reader is at
+      // (schedule and stage say "today" and "yesterday", which a midnight changes)
+      var drawn = JSON.stringify([
+        state.language,
+        document_.station,
+        document_.shows,
+        offered,
+        schedule || stage ? today() : ""
+      ]);
+      if (drawn === state.drawn && JSON.stringify(before) === JSON.stringify(after)) {
+        return;
+      }
+      state.drawn = drawn;
+      renderTexts();
+      renderMessage();
+      renderDays();
+      renderList();
+      if (state.source || stage) {
+        renderPlayer();
+      }
+    }
+
+    function refresh() {
+      state.lastRefresh = Date.now();
+      var url = programmeUrl + (programmeUrl.indexOf("?") < 0 ? "?" : "&") + "_=" + Date.now();
+      return window
+        .fetch(url, { cache: "no-store", credentials: "omit" })
+        .then(function (response) {
+          if (!response.ok) {
+            throw new Error("HTTP " + response.status);
+          }
+          return response.json();
+        })
+        .then(function (document_) {
+          apply(document_);
+          return true;
+        })
+        .catch(function () {
+          if (!state.loaded) {
+            state.failed = true;
+            renderMessage();
+          }
+          return false;
+        });
+    }
+
+    // ---- what the audio element tells ---------------------------------------
+
+    audio.addEventListener("loadedmetadata", function () {
+      if (state.seekTo !== null) {
+        var pos = state.seekTo;
+        state.seekTo = null;
+        try {
+          audio.currentTime = pos;
+        } catch (error) {
+          state.seekTo = pos;
+        }
+      }
+    });
+
+    audio.addEventListener("timeupdate", function () {
+      if (!state.source) {
+        return;
+      }
+      var pos = audio.currentTime || 0;
+      var piece = pieceAt(state.source.timeline, pos);
+      var step = pos - state.lastPos;
+      // played across a hole, not jumped over it
+      if (piece === state.lastPiece + 1 && step >= 0 && step < 2) {
+        var gap = gapBefore(state.source.timeline, piece);
+        if (gap >= GAP_WORTH_TELLING) {
+          setStatus(fill(state.text.gap, { duration: duration(gap) }));
+        }
+      }
+      state.lastPos = pos;
+      state.lastPiece = piece;
+      tick();
+    });
+
+    audio.addEventListener("ended", function () {
+      state.atEnd = true;
+      state.wantPlay = false;
+      renderControls();
+      rememberInAddress();
+      refresh();
+    });
+
+    /**
+     * The file cannot be played.  It may have been replaced by a longer cut
+     * or have gone with its episode: ask the programme, and go on with what
+     * it names.  The same file is tried again twice before giving up.
+     */
+    function recover() {
+      var episode = current();
+      var failed = state.source;
+      if (!episode || !failed || state.recovering) {
+        return;
+      }
+      var t = posToT(failed.timeline, position());
+      var want = state.wantPlay;
+      state.recovering = true;
+      state.stuckSince = 0;
+      state.stuckRounds = 0;
+      refresh().then(function () {
+        state.recovering = false;
+        var still = current();
+        if (!still) {
+          if (state.currentId !== null) {
+            drop(state.text.gone);
+          }
+          return;
+        }
+        if (state.source !== failed) {
+          return;
+        }
+        var newest = playable(still);
+        if (newest && newest.file !== failed.file) {
+          use(still, newest, t, want);
+          return;
+        }
+        if (newest && state.retries < 2) {
+          state.retries += 1;
+          window.setTimeout(function () {
+            if (state.source === failed) {
+              use(still, newest, t, want, true);
+            }
+          }, 2000 * state.retries);
+          return;
+        }
+        state.wantPlay = false;
+        root.classList.remove("rr-busy");
+        renderControls();
+        setStatus(state.text.play_failed);
+      });
+    }
+
+    /**
+     * A browser does not always tell when a file has gone: asked for a part
+     * of it, it may wait for ever.  So, when nothing has played for a while
+     * although it should, the file is looked after.  It is there: the line
+     * is slow, and the browser is left to it - only after several looks the
+     * file is loaded afresh, once.  It is not there, or empty: recover.
+     */
+    function lookAfterTheFile() {
+      var source = state.source;
+      var episode = current();
+      if (!source || !episode) {
+        return;
+      }
+      window
+        .fetch(new URL(source.file, programmeUrl).href, {
+          method: "HEAD",
+          cache: "no-store",
+          credentials: "omit"
+        })
+        .then(
+          function (response) {
+            if (state.source !== source || state.recovering) {
+              return;
+            }
+            // a file that could not be deleted while it was sent is emptied
+            if (!response.ok || response.headers.get("Content-Length") === "0") {
+              recover();
+              return;
+            }
+            state.stuckRounds += 1;
+            if (state.stuckRounds >= STUCK_ROUNDS && state.afresh !== source.file) {
+              state.stuckRounds = 0;
+              state.afresh = source.file;
+              use(episode, source, posToT(source.timeline, position()), state.wantPlay, true);
+            }
+          },
+          function () {
+            // no line at all: nothing to be done but to wait
+          }
+        );
+    }
+
+    function watch() {
+      var playing = audio.readyState >= 3 && !audio.seeking;
+      if (!state.source || !state.wantPlay || state.recovering || audio.ended || playing) {
+        state.stuckSince = 0;
+        if (playing) {
+          state.stuckRounds = 0;
+        }
+        return;
+      }
+      var moment = Date.now();
+      if (!state.stuckSince) {
+        state.stuckSince = moment;
+      } else if (moment - state.stuckSince >= STUCK_MS) {
+        state.stuckSince = 0;
+        lookAfterTheFile();
+      }
+    }
+
+    audio.addEventListener("error", recover);
+
+    audio.addEventListener("playing", function () {
+      state.retries = 0;
+      root.classList.remove("rr-busy");
+    });
+    ["waiting", "stalled"].forEach(function (name) {
+      audio.addEventListener(name, function () {
+        if (state.wantPlay) {
+          root.classList.add("rr-busy");
+        }
+      });
+    });
+    ["canplay", "pause", "emptied"].forEach(function (name) {
+      audio.addEventListener(name, function () {
+        root.classList.remove("rr-busy");
+      });
+    });
+    audio.addEventListener("pause", function () {
+      // paused by the system (a call, the keys of a headset), not by this page
+      if (state.wantPlay && !audio.ended && !state.recovering && audio.readyState > 2) {
+        state.wantPlay = false;
+        renderControls();
+      }
+    });
+    audio.addEventListener("play", function () {
+      if (!state.wantPlay) {
+        state.wantPlay = true;
+        renderControls();
+      }
+    });
+
+    // ---- what the listener does ---------------------------------------------
+
+    older.addEventListener("click", function () {
+      stepDay(1);
+    });
+    newer.addEventListener("click", function () {
+      stepDay(-1);
+    });
+    weekOlder.addEventListener("click", function () {
+      stepWeek(-1);
+    });
+    weekNewer.addEventListener("click", function () {
+      stepWeek(1);
+    });
+    pick.addEventListener("click", function () {
+      if (state.sheetOpen) {
+        closeSheet(false);
+      } else {
+        openSheet();
+      }
+    });
+    sheet.addEventListener("keydown", walkSheet);
+    pick.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && state.sheetOpen) {
+        event.preventDefault();
+        closeSheet(false);
+      }
+    });
+    // the sheet goes when the listener turns to something else in the player
+    root.addEventListener("click", function (event) {
+      if (state.sheetOpen && !days.contains(event.target)) {
+        closeSheet(false);
+      }
+    });
+    play.addEventListener("click", toggle);
+    back.addEventListener("click", function () {
+      skip(-BACK_SECONDS);
+    });
+    forward.addEventListener("click", function () {
+      skip(FORWARD_SECONDS);
+    });
+    range.addEventListener("input", function () {
+      var episode = current();
+      if (!episode) {
+        return;
+      }
+      state.dragging = true;
+      var t = +range.value;
+      clock.textContent = hhmmss(clockAt(episode, t));
+      played.style.width = Math.min(100, (100 * t) / spanOf(episode)) + "%";
+      range.setAttribute("aria-valuetext", clock.textContent);
+      ride(t, spanOf(episode));
+    });
+    range.addEventListener("change", function () {
+      state.dragging = false;
+      seekTo(+range.value);
+    });
+    volume.addEventListener("input", function () {
+      audio.volume = Math.min(1, Math.max(0, +volume.value / 100));
+    });
+    copy.addEventListener("click", function () {
+      var episode = current();
+      if (!episode) {
+        return;
+      }
+      var url = linkTo(episode, momentNow());
+      var shown = function () {
+        setStatus(fill(state.text.link_shown, { url: url }));
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () {
+          setStatus(state.text.link_copied, true);
+        }, shown);
+      } else {
+        shown();
+      }
+    });
+    own.addEventListener("click", function () {
+      var episode = current();
+      var url = episode ? linkTo(episode, momentNow()) : window.location.href;
+      window.open(url, "_blank", "noopener");
+      if (state.source) {
+        stopPlaying();
+      }
+    });
+    window.addEventListener("hashchange", function () {
+      var asked = parseHash(window.location.hash);
+      if (asked.episode === null || !state.loaded) {
+        return;
+      }
+      // somebody followed a link in the open page: that is a wish to listen
+      if (asked.episode !== state.currentId) {
+        select(asked.episode, asked.t || 0, leads);
+      } else {
+        if (asked.t !== null && Math.abs(asked.t - momentNow()) > 2) {
+          seekTo(asked.t);
+        }
+        if (leads && state.source && !state.wantPlay) {
+          startPlaying();
+        }
+      }
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && Date.now() - state.lastRefresh > AWAITING_MS) {
+        refresh();
+      }
+    });
+    window.setInterval(watch, 2000);
+    window.setInterval(function () {
+      var due = state.awaiting ? AWAITING_MS : REFRESH_MS;
+      if ((state.awaiting || !document.hidden) && Date.now() - state.lastRefresh >= due - 1000) {
+        refresh();
+      }
+    }, AWAITING_MS / 2);
+
+    // ---- go -----------------------------------------------------------------
+
+    renderTexts();
+    renderControls();
+    renderPlayer();
+    renderMessage();
+    refresh().then(function (ok) {
+      var asked = parseHash(window.location.hash);
+      if (ok && asked.episode !== null) {
+        // A link starts what it names, where the browser lets a page play
+        // without a click; where it does not, the episode waits as before
+        // (startPlaying).  Not when the page was only loaded again.
+        if (!select(asked.episode, asked.t || 0, leads && byLink(openedHow()))) {
+          state.notice = state.text.gone;
+          renderMessage();
+        }
+      }
+    });
+
+    return { state: state, audio: audio, refresh: refresh, select: select, seekTo: seekTo };
+  }
+
+  window.RastaRewind = { core: core, start: start };
+
+  function begin() {
+    // the page of the player itself; on another website embed.js starts it
+    var root = document.getElementById("rastarewind");
+    if (root && root.hasAttribute("data-programme") && !window.RastaRewind.player) {
+      window.RastaRewind.player = start(root);
+    }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", begin);
+  } else {
+    begin();
+  }
+})();
