@@ -19,6 +19,8 @@
   in its place: beside what is said about an episode and in the stage,
   as on the lock screen before. The same where the picture of a show
   does not load. A logo is shown whole, never cut to a square.
+- In the stage layout the logo of the station also stands in the stage
+  before an episode is chosen.
 
 ## 0.1.0 - 2026-12-18
 

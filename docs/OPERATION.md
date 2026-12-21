@@ -147,7 +147,9 @@ and in `rastarewind.toml`: `theme_css = "C:/rastarewind-data/theme/station.css"`
 **The logo of the station.** Where a show has no picture of its own, the
 player shows the logo of the station in its place: beside what is said
 about an episode, in the stage of the stage layout and on the lock screen
-of a phone. The same goes for a picture of a show that does not load.
+of a phone. The same goes for a picture of a show that does not load. In
+the stage layout the logo also stands in the stage before an episode is
+chosen; the other two layouts show nothing of the player until then.
 
 - Where RASTATIME delivers pictures, the logo set there arrives with them
   and nothing is to be done.

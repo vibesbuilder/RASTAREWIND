@@ -849,7 +849,8 @@
     var kicker = element("span", "rr-kicker");
     var title = element("span", "rr-title");
     var sub = element("span", "rr-sub");
-    // stage: the picture of the show, or that of the station where it has none
+    // stage: the picture of the show, or that of the station where it has
+    // none and while no episode is chosen
     var art = element("img", "rr-art");
     art.alt = "";
     art.decoding = "async";
@@ -1636,11 +1637,13 @@
 
     /**
      * Stage: the picture of the show stands beside what plays - the logo
-     * of the station where the show has none.  One that does not load makes
-     * room for the next, and is not asked for again until others are due.
+     * of the station where the show has none, and while no episode is
+     * chosen.  One that does not load makes room for the next, and is not
+     * asked for again until others are due.
      */
     function renderArt(episode) {
-      var wanted = episode ? picturesFor(episode) : [];
+      var station = state.programme && state.programme.station;
+      var wanted = episode ? picturesFor(episode) : picturesOf(null, station);
       var chosen = wanted
         .map(function (picture) {
           return picture.path;
@@ -1665,7 +1668,8 @@
       player.hidden = empty && !stage;
       if (stage) {
         // without an episode the stage invites to choose one, at its full
-        // height: nothing moves when one is chosen
+        // height and with the logo of the station: nothing moves when one
+        // is chosen
         player.setAttribute("data-empty", empty ? "true" : "false");
         renderArt(empty ? null : episode);
         [play, back, forward, copy].forEach(function (button) {

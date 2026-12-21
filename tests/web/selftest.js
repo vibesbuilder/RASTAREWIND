@@ -180,6 +180,12 @@
       [{ path: logo, station: true }]
     );
     check(
+      "pictures: with no show, the logo alone",
+      core.picturesOf(null, { picture: logo }),
+      [{ path: logo, station: true }]
+    );
+    check("pictures: with no show and no logo, none", core.picturesOf(null, {}), []);
+    check(
       "pictures: without a logo only its own",
       core.picturesOf({ picture: made }, {}),
       [{ path: made, station: false }]

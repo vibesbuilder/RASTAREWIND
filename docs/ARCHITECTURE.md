@@ -519,8 +519,14 @@ tracks are a switch at the studio; here they are kept and not shown yet.
   shown whole in the square of the picture (`object-fit: contain`),
   without rounded corners, and beside the text it begins at the top.
   The square stays, so an opened episode is as high with a logo as
-  with a picture. Not chosen: a logo in the head of the player - on a
-  website it would stand below the logo of the website.
+  with a picture. In the stage the logo stands also before an episode
+  is chosen: the place of the picture is there from the start, and the
+  script asks then for what stands for the station alone. The other two
+  layouts have no controls on the page until an episode is chosen, and
+  they were not brought forward for the logo - in the schedule layout
+  they would lie over a part of the list from the start. Not chosen: a
+  logo in the head of the player - on a website it would stand below
+  the logo of the website.
 - **The station may name its logo in the configuration**
   (`station_logo`), and that one comes before the delivered one: a
   station can choose it here, and one that gets no pictures delivered
@@ -577,7 +583,10 @@ goes, replaced, refused for each reason with the logo from before staying
 (900 x 360): a show without a picture showed it whole in the three
 layouts, in the stage layout also at 375 px and in the dark colours, and
 so did a show whose picture had been taken away from the server; a show
-with a picture showed its own. **Not tried:** WebP (the tests make JPEG
+with a picture showed its own. The stage before an episode was chosen
+showed the logo as well, wide and at 375 px in the dark colours, and was
+as high then as with an episode; the other two layouts asked for no
+picture before one was chosen. **Not tried:** WebP (the tests make JPEG
 and PNG); a cover of a track from RASTATIME; the lock screen of a real
 phone; other browsers.
 
@@ -1111,7 +1120,9 @@ What was decided for the stage:
 
 - **It is there from the start.** Before an episode is chosen the stage
   stands at its full height and invites to choose one; its buttons are
-  there and do nothing. So nothing jumps when the first episode is chosen.
+  there and do nothing, and the logo of the station stands where the
+  picture of a show will (section 3.8). So nothing jumps when the first
+  episode is chosen.
   For the same reason the stage is as high for one episode as for the
   next: the name has room for two lines, a line of description takes the
   second where the name leaves it free. A notice stands in the free room

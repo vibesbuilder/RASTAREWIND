@@ -42,7 +42,8 @@ Version 0.1.0 - what changed is in the [changelog](CHANGELOG.md).
 - The colours and pictures the shows have in RASTATIME; the picture of a
   show is also handed to the lock screen of a phone.
 - A logo of the station, delivered or set in the configuration, where a
-  show has no picture.
+  show has no picture - and in the stage layout before an episode is
+  chosen.
 - With more than eight days online: steps of a week and a calendar of the
   days.
 - English and German, chosen by the browser of the listener.

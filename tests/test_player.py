@@ -711,7 +711,7 @@ def test_the_stage_has_a_place_for_the_picture_of_the_show():
     assert "grid-column: 3" in rule and "height: 4.9em" in rule and "object-fit: cover" in rule
     assert 'element("img", "rr-art")' in script
     # only what this program writes for a picture becomes an address in the page
-    assert "var wanted = episode ? picturesFor(episode) : [];" in script
+    assert "var wanted = episode ? picturesFor(episode) : picturesOf(null, station);" in script
     assert "var own = pictureOf(show && show.picture);" in script
     # narrow: as large as the play button there, and not taken away
     small = narrow_rules(sheet)
@@ -740,6 +740,18 @@ def test_the_logo_of_the_station_stands_where_a_show_has_no_picture():
     assert found and "object-fit: contain" in found.group(1)
     for place in (".rr-pic", ".rr-art"):
         assert "object-fit: cover" in block(sheet, place)
+
+
+def test_the_stage_wears_the_logo_of_the_station_while_no_episode_is_chosen():
+    """The place of the picture is there already; the other layouts have no player then."""
+    script = web("player.js")
+    # with no episode: what stands for the station alone, and nothing before a programme is there
+    assert "var station = state.programme && state.programme.station;" in script
+    assert "picturesOf(null, station)" in script
+    # the empty stage asks for it, and a programme that comes later brings it
+    assert "renderArt(empty ? null : episode);" in script
+    # only the stage is on the page without an episode
+    assert "player.hidden = empty && !stage;" in script
 
 
 def test_the_name_on_the_stage_has_room_for_two_lines():
