@@ -170,8 +170,8 @@ class Config:
     #: the logo of the station: a picture that stands where a show has none.
     #: None = the one the studio delivers, if it delivers one
     station_logo: Optional[Path] = None
-    #: a picture for the tab of a browser.  None = the symbol of the app,
-    #: where the station offers one
+    #: a picture for the tab of a browser.  None = made from what the
+    #: symbols of the app are made from, where the station offers the app
     favicon: Optional[Path] = None
     exclude_show_ids: frozenset[int] = field(default_factory=frozenset)
     #: lower-cased names

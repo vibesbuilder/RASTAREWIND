@@ -25,9 +25,12 @@ is kept on the device for a time without one.  No file here runs in the
 background of a browser.
 
 A browser also shows a small symbol in the tab of the page.  That one is
-made here too, with or without an app: from the picture the configuration
-names (``favicon``) - whole, and seen through around it where the picture
-is - or else it is the symbol of the app.
+made here too: from the picture the configuration names (``favicon``),
+with or without an app; else, with the app, from what its symbols are made
+from.  Whole, and seen through around it - no square of a colour, which
+would stand in a tab as a box.  Of a logo it is what can be seen of it:
+what is seen through around a logo is cut away, so that the logo is as
+large as a tab lets it be.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlsplit
@@ -64,8 +68,16 @@ RECIPE = 1
 #: the symbol in the tab of a browser: its file in the folder of the player,
 #: its side in pixels, and the smallest side a picture for it may have
 TAB = ("favicon.png", 96)
-TAB_MIN_SIDE = 48
-TAB_RECIPE = 1
+TAB_MIN_SIDE = 16
+TAB_RECIPE = 2
+#: of 255: up to here a place of a logo counts as seen through
+TAB_THROUGH = 8
+#: what a symbol for a tab is made from, as the log says it
+TAB_FROM = {
+    "favicon": "the picture of the configuration",
+    "icon": "the picture of the app",
+    "logo": "the logo of the station",
+}
 
 
 class _Unusable(Exception):
@@ -85,21 +97,22 @@ def bars(cfg: Config) -> str:
 def tab_symbol(cfg: Config) -> str:
     """
     The address of the symbol for the tab of a browser, seen from the folder
-    of the player: what was made from ``favicon``, else the symbol of the
-    app.  With a mark of what the file holds, so a browser takes a new
-    one.  "" where there is no such file (yet).
+    of the player: the one made for the tab, and the symbol of the app as
+    long as that one is not there.  With a mark of what the file holds, so
+    a browser takes a new one.  "" where there is no such file (yet).
     """
-    if cfg.favicon is not None:
-        path, address = cfg.public_dir / TAB[0], TAB[0]
-    elif cfg.app.enabled:
-        path, address = cfg.app_dir / PLAIN[0][0], f"{cfg.app_dir.name}/{PLAIN[0][0]}"
-    else:
-        return ""
-    try:
-        mark = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
-    except OSError:
-        return ""
-    return f"{address}?v={mark}"
+    found = []
+    if cfg.favicon is not None or cfg.app.enabled:
+        found.append((cfg.public_dir / TAB[0], TAB[0]))
+    if cfg.app.enabled:
+        found.append((cfg.app_dir / PLAIN[0][0], f"{cfg.app_dir.name}/{PLAIN[0][0]}"))
+    for path, address in found:
+        try:
+            mark = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+        except OSError:
+            continue
+        return f"{address}?v={mark}"
+    return ""
 
 
 def head(cfg: Config) -> str:
@@ -330,11 +343,63 @@ def tend(cfg: Config, store: Store) -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 
-def _tab(source: Path, work: Path, side: int, tools) -> None:
-    """The symbol for a tab: the picture whole on a square, seen through around it."""
+def _tab_source(cfg: Config, store: Store) -> Optional[tuple[str, bytes, str]]:
+    """
+    What the symbol for a tab is made from: its kind ("favicon", "icon" or
+    "logo"), its content and what the content is.  None where there is
+    nothing.
+    """
+    if cfg.favicon is None:
+        return _source(cfg, store) if cfg.app.enabled else None
+    limit = pictures.MAX_BYTES // (1024 * 1024)
+    try:
+        if cfg.favicon.stat().st_size > pictures.MAX_BYTES:
+            raise _Unusable(f"favicon: a picture may have {limit} MB at most")
+        content = cfg.favicon.read_bytes()
+    except OSError as exc:
+        raise _Unusable(f"favicon cannot be read: {exc}") from None
+    return "favicon", content, LOGO_SUFFIXES[cfg.favicon.suffix.lower()]
+
+
+def _seen(source: Path, ffmpeg: str) -> Optional[tuple[int, int, int, int]]:
+    """
+    The part of a picture that is not seen through: its width, its height,
+    and where it begins from the left and from the top.  None where the
+    tool does not say.
+    """
+    result = pictures._run(
+        [
+            ffmpeg, "-v", "error", "-nostdin", "-i", str(source),
+            "-vf", f"format=rgba,alphaextract,bbox=min_val={TAB_THROUGH},metadata=print:file=-",
+            "-frames:v", "1", "-f", "null", "-",
+        ]
+    )  # fmt: skip
+    said = result.stdout.decode("ascii", "replace")
+    found = dict(re.findall(r"lavfi\.bbox\.(w|h|x1|y1)=(\d+)", said))
+    if result.returncode != 0 or len(found) != 4:
+        return None
+    width, height, left, top = (int(found[key]) for key in ("w", "h", "x1", "y1"))
+    return (width, height, left, top) if width > 0 and height > 0 else None
+
+
+def _tab(source: Path, work: Path, tools, trim: bool) -> None:
+    """
+    The symbol for a tab: the picture whole on a square, seen through
+    around it.  ``trim``: without what is seen through around the picture
+    itself.  Never larger than the picture is.
+    """
     ffmpeg, ffprobe = tools
+    found = pictures.inspect(source, ffprobe)
+    width, height, cut = found["width"], found["height"], ""
+    seen = _seen(source, ffmpeg) if trim else None
+    if seen:
+        width, height = seen[0], seen[1]
+        cut = f"crop={seen[0]}:{seen[1]}:{seen[2]}:{seen[3]},"
+    side = max(TAB_MIN_SIDE, min(TAB[1], max(width, height)))
+    wide = max(1, round(width * side / max(width, height)))
+    high = max(1, round(height * side / max(width, height)))
     graph = (
-        f"scale={side}:{side}:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,"
+        f"format=rgba,{cut}scale={wide}:{high}:flags=lanczos,format=rgba,"
         f"pad={side}:{side}:(ow-iw)/2:(oh-ih)/2:color=black@0"
     )
     result = pictures._run(
@@ -355,14 +420,20 @@ def _tab(source: Path, work: Path, side: int, tools) -> None:
 
 def tend_tab(cfg: Config, store: Store) -> Optional[str]:
     """
-    Make the symbol for the tab of a browser from the picture the
-    configuration names (``favicon``) when that has changed; where it names
-    none, take away what was made.  Returns what is wrong, as text.  A
-    picture that cannot be used changes nothing: the symbol from before
-    stays.
+    Make the symbol for the tab of a browser when what it is made from has
+    changed: the picture the configuration names (``favicon``); else, with
+    the app, what the symbols of the app are made from.  Where there is
+    neither, take away what was made.  Returns what is wrong, as text.  A
+    picture named for it that cannot be used changes nothing: the symbol
+    from before stays.
     """
     target = cfg.public_dir / TAB[0]
-    if cfg.favicon is None:
+    own = cfg.favicon is not None
+    try:
+        source = _tab_source(cfg, store)
+    except _Unusable as exc:
+        return str(exc) if own else None  # a picture of the app: the app says so
+    if source is None:
         if store.get_meta(TAB_ICON) is not None:
             store.set_meta(TAB_ICON, None)
         try:
@@ -370,15 +441,10 @@ def tend_tab(cfg: Config, store: Store) -> Optional[str]:
         except OSError:
             pass  # being sent at this moment: the next run
         return None
-    try:
-        if cfg.favicon.stat().st_size > pictures.MAX_BYTES:
-            limit = pictures.MAX_BYTES // (1024 * 1024)
-            return f"favicon: a picture may have {limit} MB at most"
-        content = cfg.favicon.read_bytes()
-    except OSError as exc:
-        return f"favicon cannot be read: {exc}"
-    wanted = hashlib.sha256(f"{TAB_RECIPE}|".encode() + content).hexdigest()[:16]
-    if store.get_meta(TAB_ICON) == wanted and target.is_file():
+    kind, content, suffix = source
+    wanted = hashlib.sha256(f"{TAB_RECIPE}|{kind}|".encode() + content).hexdigest()[:16]
+    before = store.get_meta(TAB_ICON)
+    if before == f"!{wanted}" or (before == wanted and target.is_file()):
         return None
     try:
         tools = (
@@ -387,15 +453,17 @@ def tend_tab(cfg: Config, store: Store) -> Optional[str]:
         )
     except cutter.ToolMissing:
         return None  # the pass that cuts says so
-    copy = cfg.work_dir / f"tab-source.{LOGO_SUFFIXES[cfg.favicon.suffix.lower()]}"
+    copy = cfg.work_dir / f"tab-source.{suffix}"
     work = cfg.work_dir / f"tab-{TAB[0]}"
     try:
         copy.write_bytes(content)
-        pictures.check(copy, copy.name, tools[1])
-        found = pictures.inspect(copy, tools[1])
-        if min(found["width"], found["height"]) < TAB_MIN_SIDE:
-            raise pictures.PictureError(f"a side is shorter than {TAB_MIN_SIDE} pixels")
-        _tab(copy, work, TAB[1], tools)
+        if own:
+            pictures.check(copy, copy.name, tools[1])
+            found = pictures.inspect(copy, tools[1])
+            if min(found["width"], found["height"]) < TAB_MIN_SIDE:
+                raise pictures.PictureError(f"a side is shorter than {TAB_MIN_SIDE} pixels")
+        # a logo is made for a page, not for a tab: of it, what can be seen
+        _tab(copy, work, tools, trim=kind == "logo")
         try:
             os.replace(work, target)
         except OSError as exc:
@@ -406,11 +474,26 @@ def tend_tab(cfg: Config, store: Store) -> Optional[str]:
     except pictures.ToolTrouble as exc:
         logger.warning("favicon: %s; tried again with the next run", exc)
         return None
-    except (pictures.PictureError, OSError) as exc:
-        return f"favicon: {exc}"
+    except pictures.PictureError as exc:
+        if own:
+            return f"favicon: {exc}"
+        # nobody named this picture for the tab: said once, and the symbol
+        # of the app stands there in its place
+        logger.warning("player: no symbol for the tab from %s: %s", TAB_FROM[kind], exc)
+        store.set_meta(TAB_ICON, f"!{wanted}")
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+    except OSError as exc:
+        if own:
+            return f"favicon: {exc}"
+        logger.warning("favicon: %s; tried again with the next run", type(exc).__name__)
+        return None
     finally:
         copy.unlink(missing_ok=True)
         work.unlink(missing_ok=True)
     store.set_meta(TAB_ICON, wanted)
-    logger.info("player: %s made from the picture of the configuration", TAB[0])
+    logger.info("player: %s made from %s", TAB[0], TAB_FROM[kind])
     return None

@@ -716,7 +716,8 @@ def app_pass(cfg: Config, store: Store, result: RunResult) -> None:
     The player as an app: its symbols and its manifest, or neither where
     the configuration asks for no app.  After the pictures: the logo of
     the station may be what the symbols are made from.  And the symbol for
-    the tab of a browser, where the configuration names a picture for it.
+    the tab of a browser: from the picture the configuration names for it,
+    else from what the symbols of the app are made from.
     What is wrong is said with every run, like anything else in the
     configuration.
     """

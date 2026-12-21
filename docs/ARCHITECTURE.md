@@ -738,7 +738,7 @@ In `public\`, next to the published episodes:
 | `*.woff2`, `*.woff` | font files of the station, where it has any (section 5.9) |
 | `programme.json` | what is online - written by the run |
 | `manifest.json`, `app\icon-*.png` | the player as an app, where the configuration asks for it (section 5.12) |
-| `favicon.png` | the symbol in the tab of a browser, where the configuration names a picture for it (section 5.12) |
+| `favicon.png` | the symbol in the tab of a browser, with the app or where the configuration names a picture for it (section 5.12) |
 
 The first four come out of the package (`rastarewind/web/`) and are put
 into `public\` by every run; a file that is already right is not touched.
@@ -1487,15 +1487,28 @@ symbols; the run makes both when the configuration asks for them (`[app]`,
   from dark; it keeps the colour of the symbol there. With a colour in
   `bars`, manifest and page name that one and the script leaves it
   alone. Never in a page of another website: its bars are its own.
-- **The symbol in the tab of a browser** is the 192-pixel symbol of the
-  app - or, with or without an app, made from a picture the
-  configuration names (`favicon`): whole on a square of 96 pixels, seen
-  through around it, as `favicon.png` in the folder of the player. The
-  page names it with a checksum of the file as it lies there. So the
-  line appears with the run after the one that made the file, never
-  before the file is there, and a changed symbol has another address.
-  No `.ico` file: every browser that runs the player takes a PNG, and a
-  web server set up for the pictures sends its type already.
+- **The symbol in the tab of a browser is not the symbol of the app.** A
+  symbol for a home screen is a square of a colour with the logo small
+  in its middle. At the 16 points of a tab that is a box with a speck in
+  it, and a white box on a dark tab. So the tab has a file of its own,
+  `favicon.png` in the folder of the player: made from the picture the
+  configuration names for it (`favicon`), with or without an app; else,
+  with the app, from what its symbols are made from. Whole, seen through
+  around it, 96 pixels a side and never larger than the picture is - a
+  station that has a symbol of 32 pixels names that one. A picture
+  somebody named is taken as it is. A logo is made for a page, with room
+  around it: what is seen through around it is cut away first - the box
+  around the points that hide more than a little, asked of ffmpeg -, so
+  that the logo reaches from edge to edge. Nothing is guessed about a
+  ground one cannot see through: such a logo keeps it.
+- **The page names that file** with a checksum of it as it lies there.
+  So the line appears with the run after the one that made the file, and
+  a changed symbol has another address; as long as the file is not
+  there, the page names the symbol of the app. A picture nobody named
+  for the tab that no symbol can be made from is said once, in the log,
+  and tried again when it changes. No `.ico` file: every browser that
+  runs the player takes a PNG, and a web server set up for the pictures
+  sends its type already.
 - **Not in `public\img\`.** That folder holds what the programme names,
   and what nobody names there goes. The symbols keep their names - a
   phone asks for them again -, and the manifest names them with a mark of
@@ -1585,7 +1598,9 @@ same address. With the app switched off again: no button of the app, no
 star, no mark and no link, and what the browser had kept was left where
 it lay, unread.
 The symbols were looked at, and their corners measured: the colour that
-was asked for. The self-test covers reading and writing the
+was asked for. The symbol for the tab, made from a logo with room around
+it that one can see through, was looked at at 16 and 32 points on a light
+and on a dark ground: the logo from edge to edge, nothing behind it. The self-test covers reading and writing the
 list (`favouritesFrom`, `favouritesWith`) and the address the app starts
 at (`appStartOf`).
 

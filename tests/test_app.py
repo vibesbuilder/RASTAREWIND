@@ -7,6 +7,7 @@ not any more.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -436,22 +437,106 @@ def tab_link(box) -> list[str]:
     return re.findall(r'<link rel="icon" type="image/png" href="([^"]+)">', page_of(box))
 
 
-def test_the_symbol_of_the_app_stands_in_the_tab_of_a_browser(box, made):
+def through(path: Path, ffmpeg: str) -> tuple[int, list[int]]:
+    """The side of a symbol for a tab, and how much each of its points hides: 0 is nothing."""
+    raw = subprocess.run(
+        [ffmpeg, "-v", "error", "-i", str(path), "-frames:v", "1",
+         "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
+        check=True, capture_output=True,
+    ).stdout  # fmt: skip
+    side = round((len(raw) / 4) ** 0.5)
+    assert side * side * 4 == len(raw)
+    return side, list(raw[3::4])
+
+
+def test_with_the_app_the_tab_shows_what_its_symbols_are_made_from(box, made, ffmpeg, ffprobe):
+    """Not the symbol of the app: its square of a colour would stand in a tab as a box."""
     box.settings["station_logo"] = made["logo"]
     assert box.run().errors == []
+    cfg = box.cfg()
+    target = cfg.public_dir / app.TAB[0]
+    found = pictures.inspect(target, ffprobe)
+    assert (found["codec"], found["width"], found["height"]) == ("png", 96, 96)
+    assert found["alpha"] is True
+    # the logo of the fixtures lets a little through everywhere: so does the symbol
+    side, hides = through(target, ffmpeg)
+    assert 0 < max(hides) < 255
+    assert [entry.name for entry in cfg.work_dir.iterdir()] == []
     # the page is written before the symbols are made: the run after names it
     assert tab_link(box) == []
+    stamp = target.stat().st_mtime_ns
     assert box.run(LATER + timedelta(minutes=5)).errors == []
     (address,) = tab_link(box)
-    cfg = box.cfg()
-    assert re.fullmatch(r"app/icon-192\.png\?v=[0-9a-f]{12}", address)
-    assert (cfg.public_dir / address.split("?")[0]).is_file()
-    assert not (cfg.public_dir / app.TAB[0]).exists()
-    # another colour, another symbol: a browser is told so
+    assert re.fullmatch(r"favicon\.png\?v=[0-9a-f]{12}", address)
+    # nothing is made twice, and the colour of the app is none of it
     box.settings["app"] = App(enabled=True, colour="#123456")
     for minutes in (10, 15):
         assert box.run(LATER + timedelta(minutes=minutes)).errors == []
+    assert target.stat().st_mtime_ns == stamp
+    assert tab_link(box) == [address]
+    # a picture of the app's own comes before the logo here as well
+    box.settings["app"] = App(enabled=True, icon=made["wide"])
+    for minutes in (20, 25):
+        assert box.run(LATER + timedelta(minutes=minutes)).errors == []
     assert tab_link(box) != [address]
+    assert tab_link(box)[0].startswith("favicon.png?v=")
+    # without the app there is nothing for the tab either
+    box.settings["app"] = App()
+    assert box.run(LATER + timedelta(minutes=30)).errors == []
+    assert not target.exists() and box.value("tab_icon") is None
+    assert tab_link(box) == []
+
+
+def test_of_a_logo_the_tab_shows_what_can_be_seen(box, ffmpeg, tmp_path):
+    """What is seen through around a logo is cut away: the logo is as large as a tab lets it be."""
+    logo = tmp_path / "logo.png"
+    subprocess.run(
+        [ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0xfacc15:s=400x200",
+         "-vf", "format=rgba,pad=600:400:100:100:color=black@0", "-frames:v", "1", str(logo)],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    box.settings["station_logo"] = logo
+    assert box.run().errors == []
+    cfg = box.cfg()
+    side, hides = through(cfg.public_dir / app.TAB[0], ffmpeg)
+    assert side == 96
+    row = hides[48 * 96 : 49 * 96]
+    # from edge to edge - with its own room around it, it would begin at the 16th point
+    assert (row[1], row[48], row[94]) == (255, 255, 255)
+    column = hides[48::96]
+    assert (column[2], column[21], column[27], column[68], column[74], column[93]) == (
+        0, 0, 255, 255, 0, 0,
+    )  # fmt: skip
+    # the symbols of the app keep the room around the logo: a home screen wants it
+    assert point(cfg.app_dir / "icon-512.png", ffmpeg, 0.06, 0.5) == TEAL
+
+
+def test_the_symbol_of_the_app_stands_in_the_tab_until_one_for_it_is_there(
+    box, made, monkeypatch, caplog
+):
+    box.settings["station_logo"] = made["logo"]
+    made_tab = app._tab
+
+    def refuses(source, work, tools, trim):
+        raise pictures.PictureError("no symbol can be made of it: ")
+
+    monkeypatch.setattr(app, "_tab", refuses)
+    with caplog.at_level(logging.WARNING, logger="rastarewind"):
+        for minutes in (0, 5, 10):
+            assert box.run(LATER + timedelta(minutes=minutes)).errors == []
+    cfg = box.cfg()
+    assert not (cfg.public_dir / app.TAB[0]).exists()
+    (address,) = tab_link(box)
+    assert re.fullmatch(r"app/icon-192\.png\?v=[0-9a-f]{12}", address)
+    # said once, not with every run
+    assert caplog.text.count("no symbol for the tab from the logo of the station") == 1
+    assert [entry.name for entry in cfg.work_dir.iterdir()] == []
+    # another logo is tried anew
+    monkeypatch.setattr(app, "_tab", made_tab)
+    box.settings["station_logo"] = made["wide"]
+    for minutes in (15, 20):
+        assert box.run(LATER + timedelta(minutes=minutes)).errors == []
+    assert tab_link(box)[0].startswith("favicon.png?v=")
 
 
 def test_a_picture_of_ones_own_for_the_tab(box, made, ffmpeg, ffprobe, tmp_path):
@@ -500,12 +585,28 @@ def test_a_picture_of_ones_own_for_the_tab(box, made, ffmpeg, ffprobe, tmp_path)
         assert box.run(LATER + timedelta(minutes=minutes)).errors == []
     assert tab_link(box)[0].startswith("favicon.png?v=")
 
-    # and without it the symbol of the app stands there again
+    # and without it the tab shows what the symbols of the app are made from
+    named = tab_link(box)
     del box.settings["favicon"]
     for minutes in (30, 35):
         assert box.run(LATER + timedelta(minutes=minutes)).errors == []
-    assert not target.exists() and box.value("tab_icon") is None
-    assert tab_link(box)[0].startswith("app/icon-192.png?v=")
+    assert tab_link(box)[0].startswith("favicon.png?v=")
+    assert tab_link(box) != named
+
+
+def test_a_small_picture_for_the_tab_is_not_made_larger(box, made, ffmpeg, ffprobe, tmp_path):
+    """A tab shows 16 or 32 points: a symbol made for it is taken as large as it is."""
+    box.settings["app"] = App()
+    source = tmp_path / "tab.png"
+    subprocess.run(
+        [ffmpeg, "-v", "error", "-y", "-i", str(made["logo"]),
+         "-vf", "scale=32:32", "-frames:v", "1", str(source)],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    box.settings["favicon"] = source
+    assert box.run().errors == []
+    found = pictures.inspect(box.cfg().public_dir / app.TAB[0], ffprobe)
+    assert (found["codec"], found["width"], found["height"]) == ("png", 32, 32)
 
 
 def test_a_picture_for_the_tab_that_cannot_be_used_changes_nothing(box, made, ffmpeg, tmp_path):
@@ -520,13 +621,13 @@ def test_a_picture_for_the_tab_that_cannot_be_used_changes_nothing(box, made, ff
     small = tmp_path / "small.png"
     subprocess.run(
         [ffmpeg, "-v", "error", "-y", "-i", str(made["logo"]),
-         "-vf", "scale=47:120", "-frames:v", "1", str(small)],
+         "-vf", "scale=15:120", "-frames:v", "1", str(small)],
         check=True, capture_output=True,
     )  # fmt: skip
     cases = [
         (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "favicon: it is not a picture"),
         (made["wide"].read_bytes(), "favicon: its content is not png"),
-        (small.read_bytes(), "favicon: a side is shorter than 48 pixels"),
+        (small.read_bytes(), "favicon: a side is shorter than 16 pixels"),
         (
             b"\x89PNG\r\n\x1a\n" + b"\x00" * (2 * 1024 * 1024),
             "favicon: a picture may have 2 MB at most",

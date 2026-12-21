@@ -76,7 +76,7 @@ In `rastarewind.toml`:
 | `scheme` | `"light"`, `"dark"`, or `"auto"` - dark where the device of the listener asks for it |
 | `theme_css` | the style sheet with the looks of the station (below); empty for the looks of the player |
 | `station_logo` | the logo of the station, shown where a show has no picture (below); empty for the one RASTATIME delivers |
-| `favicon` | a picture for the tab of a browser (below); empty for the symbol of the app, where there is one |
+| `favicon` | a picture for the tab of a browser (below); empty for one made from the logo of the station, where the app is switched on |
 | `ffmpeg_dir` | the folder of `ffmpeg.exe` - a task does not have the search path of a user |
 | `publish_days` | how long an episode stays online: the day of its broadcast and this many days more (7 unless changed, 30 at the most). Not more than the number of days the export of RASTATIME looks back |
 | `raw_retention_days` | how long the recordings are kept (10 unless changed, 90 at the most): two days more than `publish_days` or longer, so that whatever is online can be cut again |
@@ -96,8 +96,9 @@ picture that is not what its name says, or that cannot be made smaller, is
 refused like any other delivered file (section 9). `public\img\` also
 appears with a logo of the station set in the configuration (below).
 With the player as an app (below) the run adds `public\manifest.json`
-and `public\app\` with the symbols. A picture for the tab of a browser
-(below) becomes `public\favicon.png`.
+and `public\app\` with the symbols, and `public\favicon.png`, the symbol
+for the tab of a browser (below) - that one also without the app, where a
+picture is named for it.
 
 ### The looks of the station
 
@@ -178,21 +179,28 @@ chosen; the other two layouts show nothing of the player until then.
 **The symbol in the tab of a browser** (favicon). The page of the player
 names one where there is one:
 
-- With the app switched on (below) it is the symbol of the app, and
-  nothing is to be done.
+- With the app switched on (below) nothing is to be done. The run makes
+  the symbol, `public\favicon.png`, from what the symbols of the app are
+  made from: the picture named as `icon`, else the logo of the station.
+  Whole, and without the square of a colour the symbols of the app stand
+  on - a tab would show that as a box. Of a logo it is what can be seen:
+  what is seen through around it is cut away, so that the logo is as
+  large as a tab lets it be. A logo one cannot see through keeps its
+  ground; a PNG with nothing behind the logo looks best.
 - To name another - or one without an app -, put a picture next to the
   style sheet and name it in `rastarewind.toml`:
   `favicon = "C:/rastarewind-data/theme/favicon.png"`. It comes before
-  the symbol of the app.
-- A PNG, JPEG or WebP file of 2 MB at most, 48 pixels a side at the
-  least; a square is best. The run makes `public\favicon.png` from it, 96
-  pixels a side: the picture whole, and seen through around it where it
-  is no square. A PNG one can see through stays one. A browser puts the
-  symbol on a light tab and on a dark one: choose a picture that stands
-  on both.
-- The page names the symbol from the run after the one that made it. A
-  browser keeps such a symbol for a long time; the page names it with a
-  mark of its content, so that a new one is taken.
+  the others and is taken as it is.
+- A PNG, JPEG or WebP file of 2 MB at most, 16 pixels a side at the
+  least; a square is best. The run makes `public\favicon.png` from it:
+  the picture whole, and seen through around it where it is no square,
+  96 pixels a side - or as large as the picture is, where that is less. A
+  PNG one can see through stays one. A browser puts the symbol on a
+  light tab and on a dark one: choose a picture that stands on both.
+- The page names the symbol from the run after the one that made it;
+  until then, with the app, the symbol of the app. A browser keeps such
+  a symbol for a long time; the page names it with a mark of its
+  content, so that a new one is taken.
 - A file that cannot be read or is no picture is said by every run until
   it is put right; the symbol from before stays online meanwhile.
 - It is the symbol of the page of the player. A website that takes the

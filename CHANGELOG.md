@@ -27,9 +27,10 @@
   and of its screen while it starts. Empty - as it is unless set -, the
   bars go with the page: its script names what stands at the upper edge
   of the page, in light and in dark.
-- `favicon`: a picture for the tab of a browser, made into
-  `favicon.png` by the run. Without one, the page names the symbol of
-  the app, where the app is switched on.
+- A symbol for the tab of a browser, `favicon.png`, made by the run:
+  from the picture named as `favicon`, with or without the app; else,
+  with the app, from what its symbols are made from - of a logo what can
+  be seen of it, without the room around it and with nothing behind it.
 - `docs/OPERATION.md`, section 6: moving the player to another address -
   what belongs to the address, and the order of the steps.
 

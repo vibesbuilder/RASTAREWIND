@@ -82,10 +82,11 @@ theme_css = ""
 station_logo = ""
 
 # A picture for the tab of a browser (favicon): a PNG, JPEG or WebP file of
-# 2 MB at most, 48 pixels a side at the least, best a square.  Every run
+# 2 MB at most, 16 pixels a side at the least, best a square.  The run
 # makes public\favicon.png from it and the page names that file.  Empty:
-# the symbol of the app, where the app is switched on ([app] below); with
-# neither, the page names none.
+# with the app switched on ([app] below) the run makes that file from what
+# the symbols of the app are made from - of a logo what can be seen of it;
+# with neither, the page names none.
 # favicon = "C:/rastarewind-data/theme/favicon.png"
 favicon = ""
 
