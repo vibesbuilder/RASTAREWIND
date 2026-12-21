@@ -737,6 +737,7 @@ In `public\`, next to the published episodes:
 | `theme.css` | the looks of the station (setting `theme_css`), empty by default |
 | `*.woff2`, `*.woff` | font files of the station, where it has any (section 5.9) |
 | `programme.json` | what is online - written by the run |
+| `manifest.json`, `app\icon-*.png` | the player as an app, where the configuration asks for it (section 5.12) |
 
 The first four come out of the package (`rastarewind/web/`) and are put
 into `public\` by every run; a file that is already right is not touched.
@@ -753,8 +754,10 @@ What the page does not do, and why it cannot:
 - A content security policy in the page allows scripts, styles, fonts,
   audio and requests from its own address only, and no inline code. Nothing
   is loaded from elsewhere - no font, no library, no counter.
-- No cookie, no storage in the browser, no statistics. What a listener
-  hears is known to the web server's log and to nobody else.
+- No cookie, no statistics. What a listener hears is known to the web
+  server's log and to nobody else. Nothing is kept in the browser -
+  but for the favourite shows, where a station switches the app on
+  (section 5.12).
 - Search engines are asked not to list the page (`noindex`); a link to the
   station's website is followed without telling where it came from.
 - Everything shown is set as text, never as markup. Descriptions from
@@ -1430,6 +1433,123 @@ The self-test covers the reckoning (`weekFrom`, `rowStart`,
 `calendarWeeks`). Not tried: Firefox, Safari, a real phone - four arrows
 and a finger -, a screen reader.
 
+### 5.12 The player as an app
+
+A station wants its listeners to have the player on the home screen of
+their phone, and to find their shows there. Decided: the page itself is
+the app. Nothing is built for a store, and nothing is added that somebody
+who only opens the page has to load. To put a page on a home screen and
+open it without the bars of a browser a phone needs a manifest and
+symbols; the run makes both when the configuration asks for them (`[app]`,
+`rastarewind/app.py`).
+
+- **Off unless it is switched on**, because with it the page keeps
+  something in the browser (below). A station that switches it on has
+  decided that.
+- **The manifest** (`manifest.json`) says the name, the colour of the
+  bars, the symbols and the address the app starts at. The name is the
+  one of the configuration; else the name of the station as RASTATIME
+  gives it, with what the page is called; else that alone. `id` is the
+  path of `public_base_url`, where that is set: who the app is must not
+  change when the address it starts at does.
+- **A layout of its own** (`layout` in `[app]`, `stage` unless set). The
+  address the app starts at is the page with `?layout=` - the way an
+  embedding page asks (section 5.6) -, so the page and the website keep
+  theirs. Stage unless set: an app is opened to listen, and what plays
+  stands at the top there.
+- **The symbols** are made with ffmpeg like the pictures (section 3.8),
+  into `public\app\`: 192 and 512 pixels, and 180 for the phones that ask
+  the page and not the manifest. Always on a square of the colour of the
+  app and never seen through - a home screen puts a colour of its own
+  behind what lets it through, mostly black. The square is made in red,
+  green and blue from the start, so that it has the colour that was asked
+  for and not one beside it.
+- **A logo is no symbol.** The symbols are made from the picture the
+  configuration names (`icon`), else from the logo of the station as the
+  player shows it. A picture of one's own fills the square. A logo stands
+  whole in the middle with room around it - and once more with more room
+  and the purpose `maskable`, for the systems that cut a symbol to a
+  shape of their own, where only the middle is sure to be seen. For a
+  picture of one's own there is no such second file: nobody knows what of
+  it may be cut.
+- **Not in `public\img\`.** That folder holds what the programme names,
+  and what nobody names there goes. The symbols keep their names - a
+  phone asks for them again -, and the manifest names them with a mark of
+  what they were made from, so that new ones are taken.
+- **Nothing is made twice.** The state holds the kind of the source and a
+  checksum of its content, the colour and the way of making. With no
+  picture at all the run says so every time and the manifest names no
+  symbol. A picture that cannot be used is said every time, and the
+  symbols from before stay.
+- **Nothing runs in the background.** No service worker: nothing is kept
+  for a time without a connection, and the app never shows a programme
+  older than the web server has it. A browser of the Chromium family
+  offers to install without one; whether it also hands the page its
+  question to ask is not the same in every version, so the page does not
+  count on it.
+
+**Installing.** On the page of the player itself an entry "Install as
+app", where it can be done. Where the browser has handed over its
+question, the entry asks it. On a phone without that, the entry says where
+the browser has it: behind the share button on an iPhone, in the menu
+elsewhere. A browser on a computer that hands nothing over gets no entry,
+and inside the app there is none. As a part of a website - by a script or
+in a frame - the player ends with one link, "Open as app", to the address
+the app starts at, in a new window: a part of another page cannot be
+installed, and a frame may not ask.
+
+**Favourites.** A listener marks shows, and the list can show the episodes
+of the marked shows alone: from every day that is online, the newest
+first, with a heading where a day begins.
+
+- **Kept by the browser, on the device** (`localStorage`, one entry named
+  after the folder of the player): the numbers of the marked shows.
+  Nothing of what was heard, no moment, no day. The server never learns
+  of them. It is the one thing the player keeps in a browser.
+- **Only on the page of the player, and only with the app switched on.**
+  As a part of a website the script would keep its entry under the
+  address of that website, in the browser of its visitors; and what a
+  frame keeps is kept apart from the page of the player, or not at all.
+  So the player on a website has no star, and its link leads to where
+  there is one.
+- **The star stands with the opened episode**, not in every row: a row is
+  a button, and a button inside a button is none. A row of a marked show
+  wears a small star after its name.
+- **Taking a mark away does not rebuild the list.** The listener is on
+  the star at that moment and may put it back. The list of the favourites
+  is made anew when it is opened the next time.
+- **What is kept is read with suspicion**: only a list of whole numbers
+  written this way counts, 500 at the most. A browser that keeps nothing
+  for the page has no favourites, and nothing else is different there.
+- **A link to an episode outside the favourites** leaves their list: the
+  days come back, where the episode can be seen.
+- A browser may empty what a page keeps after a time without a visit.
+  Favourites are a comfort, not a record; nothing else depends on them.
+
+Tried by hand, in one browser (Chromium engine) at desktop width and at an
+emulated phone width, light and dark, with generated recordings: the bar
+of the app in the three layouts, nothing sticking out at 375 pixels;
+marking a show in the opened episode, the marks there again after loading
+anew; the list of the favourites, its words with no favourite and with
+none online; a link to an episode outside the favourites; a change made in
+another window, sent by hand; something else lying where the list is
+kept, counted as no favourite. The entry to install with the question of
+a browser put on by hand - asked once, then gone -, on the emulated phone
+with its words on where the menu has it, and inside an app, put on by
+hand: no entry. A page with the player by a script and in a frame: the
+link in both, no star and no mark, though favourites were kept for the
+same address. With the app switched off again: no bar, no star, no mark
+and no link, and what the browser had kept was left where it lay, unread.
+The symbols were looked at, and their corners measured: the colour that
+was asked for. The self-test covers reading and writing the
+list (`favouritesFrom`, `favouritesWith`) and the address the app starts
+at (`appStartOf`).
+
+Not tried: installing - on a phone, on an iPhone, in a browser on a
+computer; so neither what a home screen makes of the symbols, nor whether
+a browser hands over its question without a file in the background. A
+browser that refuses to keep anything; Firefox, Safari, a screen reader.
+
 ## 6. Telling somebody
 
 Without it nobody is told when deliveries stop: the log and the result of
@@ -1494,7 +1614,8 @@ writes (`rastarewind/report.py`). Who may see the page is a matter of the
 web server. Settings stay in the configuration file.
 
 - **The source is the access log of the web server.** The player sends
-  nothing home and keeps nothing in the browser, and that stays so. What
+  nothing home, and that stays so - what it keeps in a browser for the
+  favourites (section 5.12) never leaves it. What
   the log holds of an address is decided where the log is written
   (operation guide, section 6); the counting takes the address as it
   finds it.
@@ -1600,7 +1721,8 @@ the SFTP server.
   be sent (section 6).
 - Pictures (section 3.8): the covers of tracks are kept and not shown.
 - A conversion of the state file for the next layout (section 1).
-- Other browsers and real devices (section 5.7).
+- Other browsers and real devices (section 5.7). The app (section 5.12)
+  has not been installed on a phone by this side.
 - Later stages: sections inside an episode; layer 2 (section 4.2); a
   delivery target other than a local folder (upload to external web
   space); formats other than MP3.

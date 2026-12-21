@@ -191,6 +191,51 @@
       [{ path: made, station: false }]
     );
     check("pictures: neither", core.picturesOf({ name: "" }, undefined), []);
+
+    // -- favourites: what the browser keeps for the page ---------------------
+    check("favourites: nothing kept, none", core.favouritesFrom(null), []);
+    check("favourites: what is kept is read", core.favouritesFrom('{"v":1,"shows":[3,12]}'), [3, 12]);
+    check(
+      "favourites: written and read again",
+      core.favouritesFrom(core.favouritesText([7, 2, 40])),
+      [7, 2, 40]
+    );
+    check("favourites: only the shows are written", core.favouritesText([7]), '{"v":1,"shows":[7]}');
+    check(
+      "favourites: a show counts once, and only a number is one",
+      core.favouritesFrom('{"v":1,"shows":[3,3,"4",null,2.5,-1,{"id":9},5]}'),
+      [3, 5]
+    );
+    check("favourites: no list is no favourite", core.favouritesFrom('{"v":1,"shows":"3"}'), []);
+    check("favourites: of another kind, none", core.favouritesFrom('{"v":2,"shows":[3]}'), []);
+    check("favourites: not what was written here, none", core.favouritesFrom("[3"), []);
+    check("favourites: a list alone, none", core.favouritesFrom("[3,4]"), []);
+    check("favourites: one more", core.favouritesWith([3], 5), [3, 5]);
+    check("favourites: one less", core.favouritesWith([3, 5, 8], 5), [3, 8]);
+    check("favourites: the last one less", core.favouritesWith([3], 3), []);
+    var many = [];
+    for (var show = 0; show < 500; show += 1) {
+      many.push(show);
+    }
+    check("favourites: there is an end to them", core.favouritesWith(many, 900).length, 500);
+    check("favourites: and one of them can still go", core.favouritesWith(many, 4).length, 499);
+    check(
+      "favourites: more than that is not read",
+      core.favouritesFrom(core.favouritesText(many.concat([900, 901]))).length,
+      500
+    );
+    var listBefore = [3, 5];
+    core.favouritesWith(listBefore, 5);
+    check("favourites: the list handed over stays as it is", listBefore, [3, 5]);
+
+    // -- the app: where it starts ---------------------------------------------
+    check("app: where it starts", core.appStartOf("./?layout=stage"), "./?layout=stage");
+    check("app: none", core.appStartOf(""), "");
+    check("app: nothing said, none", core.appStartOf(null), "");
+    check("app: a mark nobody filled in, none", core.appStartOf("__APP__"), "");
+    check("app: another address, none", core.appStartOf("//example.org/?layout=stage"), "");
+    check("app: a script, none", core.appStartOf("javascript:alert(1)"), "");
+    check("app: more than the layout, none", core.appStartOf("./?layout=stage&next=x"), "");
     check(
       "pictures: the same file is tried once",
       core.picturesOf({ picture: made }, { picture: made }),

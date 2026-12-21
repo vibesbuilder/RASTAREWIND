@@ -47,7 +47,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from . import cutter, pictures, player, receiver, report, stats
+from . import app, cutter, pictures, player, receiver, report, stats
 from .config import Config
 from .recordings import (
     AUDIO_FORMATS,
@@ -711,6 +711,23 @@ def picture_pass(cfg: Config, store: Store, now: datetime, result: RunResult) ->
         logger.info("pictures: %d made for the player", made)
 
 
+def app_pass(cfg: Config, store: Store, result: RunResult) -> None:
+    """
+    The player as an app: its symbols and its manifest, or neither where
+    the configuration asks for no app.  After the pictures: the logo of
+    the station may be what the symbols are made from.  What is wrong is
+    said with every run, like anything else in the configuration.
+    """
+    try:
+        wrong = app.tend(cfg, store)
+        if wrong:
+            result.errors.append(wrong)
+        if player.write_manifest(cfg, store):
+            logger.info("player: %s written", app.MANIFEST_NAME)
+    except OSError as exc:
+        result.errors.append(f"app: {exc}")
+
+
 # ---------------------------------------------------------------------------
 # counting
 # ---------------------------------------------------------------------------
@@ -801,6 +818,7 @@ def run_once(cfg: Config, now: datetime) -> RunResult:
             count_pass(cfg, store, now, result)
             receive_pass(cfg, store, now, result)
             picture_pass(cfg, store, now, result)
+            app_pass(cfg, store, result)
             remove_pass(cfg, store, now, result)
             sweep(cfg, store, result)
             # what went offline leaves the list at once, not after the cutting

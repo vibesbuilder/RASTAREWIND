@@ -54,6 +54,9 @@ TRACK_PICTURES = "track_pictures"
 #: the logo the configuration names, called after its content like a
 #: delivered picture; it comes before the picture of the station
 STATION_LOGO = "station_logo"
+#: what the symbols of the app were made from: the kind of the picture
+#: ("icon" or "logo") and a mark of its content and the colour
+APP_ICON = "app_icon"
 
 _COLOUR = re.compile(r"#?([0-9A-Fa-f]{6})$")
 

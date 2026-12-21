@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from rastarewind.config import ConfigError, load_config, parse_config
+from rastarewind.config import App, ConfigError, load_config, parse_config
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = "C:/rastarewind-data" if Path("C:/").is_absolute() else "/var/lib/rastarewind"
@@ -138,6 +138,70 @@ def test_wrong_values_are_refused(main):
         config(main)
 
 
+def test_the_app_is_off_unless_it_is_asked_for():
+    cfg = config()
+    assert cfg.app == App()
+    assert cfg.app.enabled is False
+    assert (cfg.app.name, cfg.app.icon) == ("", None)
+    assert (cfg.app.colour, cfg.app.layout) == ("#ffffff", "stage")
+    assert cfg.app_dir.parent == cfg.public_dir
+    # a section that says nothing changes nothing
+    assert parse_config({"rastarewind": {"data_dir": DATA}, "app": {}}).app == App()
+
+
+def test_values_of_the_app_are_taken_over():
+    cfg = parse_config(
+        {
+            "rastarewind": {"data_dir": DATA},
+            "app": {
+                "enabled": True,
+                "name": " Example Radio ",
+                "icon": " " + DATA + "/theme/App.PNG ",
+                "colour": " #0F766E ",
+                "layout": " List ",
+            },
+        }
+    )
+    assert cfg.app == App(
+        enabled=True,
+        name="Example Radio",
+        icon=Path(DATA + "/theme/App.PNG"),
+        colour="#0f766e",
+        layout="list",
+    )
+    # how the app lays itself out is not how the page does
+    assert cfg.layout == "schedule"
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        {"enabled": "yes"},
+        {"enabled": 1},
+        {"name": 5},
+        {"name": "x" * 46},
+        {"name": "two\nlines"},
+        {"icon": "icon.png"},
+        {"icon": 5},
+        {"icon": DATA + "/icon.svg"},
+        {"icon": DATA + "/icon"},
+        {"colour": "teal"},
+        {"colour": "#fff"},
+        {"colour": "0f766e"},
+        {"colour": "#0f766e80"},
+        {"colour": 5},
+        {"layout": "tiles"},
+        {"layout": 1},
+        {"color": "#0f766e"},
+        {"push": True},
+        ["enabled"],
+    ],
+)
+def test_wrong_values_of_the_app_are_refused(table):
+    with pytest.raises(ConfigError):
+        parse_config({"rastarewind": {"data_dir": DATA}, "app": table})
+
+
 def test_data_dir_is_required():
     with pytest.raises(ConfigError):
         parse_config({"rastarewind": {}})
@@ -169,6 +233,7 @@ def test_example_file_is_valid_and_switched_off():
     assert (cfg.language, cfg.theme_css) == ("en", None)
     assert (cfg.layout, cfg.scheme) == ("schedule", "light")
     assert cfg.station_logo is None
+    assert cfg.app == App()
 
 
 def test_missing_or_broken_file(tmp_path):

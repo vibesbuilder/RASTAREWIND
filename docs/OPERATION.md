@@ -81,6 +81,7 @@ In `rastarewind.toml`:
 | `raw_retention_days` | how long the recordings are kept (10 unless changed, 90 at the most): two days more than `publish_days` or longer, so that whatever is online can be cut again |
 | `[notify]` | who is told when something is wrong, and how (section 9); nobody, until a way is set up |
 | `[stats]` | `access_log`: the access log of the web server, to count who listened (section 6); nothing is counted until it is set |
+| `[app]` | the player as an app on the home screen of a phone, with favourites (below); off until it is switched on |
 
 The file is read at the start of every run; a change takes effect with the
 next run and needs no restart. A key the program does not know is an error
@@ -93,6 +94,8 @@ first run. Once RASTATIME delivers pictures of shows, two more appear:
 picture that is not what its name says, or that cannot be made smaller, is
 refused like any other delivered file (section 9). `public\img\` also
 appears with a logo of the station set in the configuration (below).
+With the player as an app (below) the run adds `public\manifest.json`
+and `public\app\` with the symbols.
 
 ### The looks of the station
 
@@ -169,6 +172,89 @@ chosen; the other two layouts show nothing of the player until then.
   it is put right (result 1, and a line in the log); the logo from before
   stays online meanwhile.
 - With no logo at all, a show without a picture has none, as before.
+
+### The player as an app
+
+A phone can put the page of the player on its home screen. Opened from
+there it fills the screen like an app, without the bars of a browser - it
+is the same page, and needs a connection as the page does. With it the
+page of the player keeps the favourite shows of its listener. Off until it
+is switched on, in a section of its own in `rastarewind.toml`:
+
+```toml
+[app]
+enabled = true
+name = ""
+icon = ""
+colour = "#ffffff"
+layout = "stage"
+```
+
+| Setting | What it is |
+|---|---|
+| `enabled` | `true` switches it on: manifest, symbols, the entry to install, the favourites |
+| `name` | the name below the symbol, 45 characters at most - a home screen shows about twelve. Empty: the name of the station as RASTATIME gives it |
+| `icon` | a picture of one's own for the symbol. Empty: the logo of the station |
+| `colour` | behind the symbol, and of the bars of the app and its screen while it starts: `"#rrggbb"`, white unless set |
+| `layout` | how the app lays itself out: `"stage"` unless set. The page and the website keep their layout |
+
+**The symbol.** Every run looks whether the symbols in `public\app\` are
+still made from what the configuration names, and makes them anew if not.
+They are never seen through: a home screen puts a colour of its own behind
+what lets it through.
+
+- From the logo of the station, with `icon` empty: the logo stands whole
+  in the middle of a square of `colour`, with room around it. Choose a
+  colour the logo stands well on - for a logo one can see through, this
+  colour is its background.
+- From a picture of one's own: a PNG, JPEG or WebP file, 2 MB at most,
+  512 pixels a side or more (192 at the least). It fills the symbol as it
+  is; one that is no square stands whole on the colour. Phones round the
+  corners or cut a circle: keep what matters away from the edges.
+- With neither a picture nor a logo every run says so (result 1), and a
+  phone makes a symbol of its own, mostly of the first letter.
+- A file that cannot be read or is no picture is said by every run until
+  it is put right; the symbols from before stay meanwhile.
+
+**The web server** needs nothing new if it is set up as in section 6: the
+manifest is a `.json` file and the symbols are `.png` files in the folder
+of the player, and HTTPS is asked for there already.
+
+**Installing**, as a listener does it:
+
+- Android (Chrome, Edge and others): the entry "Install as app" on the
+  page of the player, or "Install app" / "Add to Home screen" in the menu
+  of the browser.
+- iPhone and iPad: in Safari the share button, then "Add to Home Screen".
+  The entry on the page says so; it cannot do it.
+- Chrome and Edge on a computer: the entry on the page, where the browser
+  offers it, or the sign in the address bar.
+
+The entry is shown on the page of the player only, and not inside the app.
+The player on the website (section 8) shows a link "Open as app" instead:
+it opens the page of the player, where the entry is. Tell the listeners
+the address of the player, or show the link.
+
+**Favourites.** With the app switched on, an opened episode has a star for
+its show, and a button "Favourites" shows the episodes of the marked shows
+alone, from every day that is online. This is on the page of the player
+and in the app - not in the player on the website.
+
+What is kept, for a station that tells its listeners what is kept on their
+devices: the numbers of the marked shows, in the storage a browser has for
+the address of the player (local storage, one entry). Nothing of what was
+heard. It is not sent to the server; nobody but the listener sees it, and
+nothing is counted. It goes when the listener takes the stars away or
+clears what the browser keeps for the address. A browser may clear it by
+itself after a time without a visit.
+
+**Changing and switching off.** A changed name, colour or symbol is in the
+manifest with the next run. A phone that has the app takes it over when it
+reads the manifest again - with some that is days later, with others only
+when the app is put on the home screen anew. With `enabled = false` the
+next run removes the manifest and the symbols, and the page offers nothing
+any more; an app that is on a home screen stays there until its owner
+removes it, and what a browser kept stays until it is cleared there.
 
 ## 4. The inbox
 
@@ -475,7 +561,8 @@ Two things to know:
 
 ### The access log
 
-The player counts nothing and keeps nothing in the browser. The log of the
+The player counts nothing, and what it keeps in a browser - the favourite
+shows, where the app is switched on (section 3) - stays there. The log of the
 web server is the only record of who listened to what, and what it keeps is
 a decision of the station. A new host name is found by strangers within
 minutes of its certificate being issued, so most of the first lines are
@@ -680,6 +767,11 @@ What has to be right for it:
 The web server of the player is told by the browser from which website it
 was asked - the address of the website, not the page, unless the website
 has decided otherwise. The counting of who listened does not read it.
+
+Where the player is offered as an app (section 3), the player on the
+website ends with a link "Open as app" - by a script and in a frame
+alike. It opens the page of the player in a new window. The website
+itself gets no star and keeps nothing in the browser of its visitors.
 
 Not for this way: an element that a website puts into the page after it
 has been read; a bar that the website keeps at the upper edge of the

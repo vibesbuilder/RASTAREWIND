@@ -24,6 +24,8 @@
   var VERSION = "__VERSION__";
   var LAYOUT = "__LAYOUT__";
   var SCHEME = "__SCHEME__";
+  /** where the app of the station starts, seen from the folder of the player; "" without one */
+  var APP = "__APP__";
 
   var own = document.currentScript;
   if (!own || !own.src) {
@@ -86,6 +88,7 @@
     root.setAttribute("data-programme", folder + "programme.json");
     root.setAttribute("data-layout", host.getAttribute("data-layout") || LAYOUT);
     root.setAttribute("data-scheme", host.getAttribute("data-scheme") || SCHEME);
+    root.setAttribute("data-app", APP);
     if (host.getAttribute("data-lang")) {
       root.setAttribute("data-lang", host.getAttribute("data-lang"));
     }

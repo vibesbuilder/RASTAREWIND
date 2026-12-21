@@ -95,7 +95,17 @@
       choose: "Choose an episode",
       choose_hint: "The days and their episodes are in the list below.",
       seconds: "{n} seconds",
-      minutes: "{n} minutes"
+      minutes: "{n} minutes",
+      favourites: "Favourites",
+      favourite: "Favourite",
+      favourite_add: "Add this show to your favourites",
+      favourite_remove: "Take this show out of your favourites",
+      favourites_none: "No favourites yet. Choose an episode, then the star.",
+      favourites_nothing: "Nothing of your favourite shows is online at the moment.",
+      install: "Install as app",
+      install_ios: "Tap the share button of the browser, then “Add to Home Screen”.",
+      install_menu: "In the menu of the browser: “Install app” or “Add to Home screen”.",
+      open_app: "Open as app"
     },
     de: {
       title: "Nachhören",
@@ -149,7 +159,17 @@
       choose: "Wähle eine Episode",
       choose_hint: "Die Tage und ihre Episoden stehen in der Liste darunter.",
       seconds: "{n} Sekunden",
-      minutes: "{n} Minuten"
+      minutes: "{n} Minuten",
+      favourites: "Favoriten",
+      favourite: "Favorit",
+      favourite_add: "Diese Sendung zu den Favoriten nehmen",
+      favourite_remove: "Diese Sendung aus den Favoriten nehmen",
+      favourites_none: "Noch keine Favoriten. Wähle eine Episode und dann den Stern.",
+      favourites_nothing: "Von deinen Favoriten ist zurzeit nichts online.",
+      install: "Als App installieren",
+      install_ios: "Tippe im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.",
+      install_menu: "Im Browser-Menü: „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
+      open_app: "Als App öffnen"
     }
   };
 
@@ -564,6 +584,56 @@
     return found;
   }
 
+  /** so many shows a listener may mark: what a browser keeps has an end */
+  var MOST_FAVOURITES = 500;
+
+  /**
+   * The shows a listener has marked, from what the browser kept for the
+   * page: their numbers, each once.  Anything else that lies there - of an
+   * older player, or written by hand - is no list and counts as none.
+   */
+  function favouritesFrom(kept) {
+    var found = [];
+    var shows = [];
+    try {
+      var read = JSON.parse(String(kept || ""));
+      shows = read && read.v === 1 && Array.isArray(read.shows) ? read.shows : [];
+    } catch (error) {
+      shows = [];
+    }
+    shows.forEach(function (id) {
+      var whole = typeof id === "number" && isFinite(id) && Math.floor(id) === id && id >= 0;
+      if (whole && found.indexOf(id) < 0 && found.length < MOST_FAVOURITES) {
+        found.push(id);
+      }
+    });
+    return found;
+  }
+
+  /** What the browser keeps for the page: the marked shows and nothing else. */
+  function favouritesText(shows) {
+    return JSON.stringify({ v: 1, shows: shows });
+  }
+
+  /** The marked shows with one more, or with one less if it was among them. */
+  function favouritesWith(shows, id) {
+    var at = shows.indexOf(id);
+    if (at >= 0) {
+      return shows.slice(0, at).concat(shows.slice(at + 1));
+    }
+    return shows.length < MOST_FAVOURITES ? shows.concat([id]) : shows;
+  }
+
+  /**
+   * Where the app of the station starts, from what the page says of it:
+   * only what this program writes there, seen from the folder of the
+   * player.  "" where the station offers no app.
+   */
+  function appStartOf(value) {
+    var asked = String(value || "");
+    return /^\.\/\?layout=[a-z]+$/.test(asked) ? asked : "";
+  }
+
   /**
    * The stretches of the episode a file holds, for drawing: pieces that
    * follow each other without a hole worth telling are one stretch.
@@ -598,6 +668,10 @@
     colourOf: colourOf,
     pictureOf: pictureOf,
     picturesOf: picturesOf,
+    favouritesFrom: favouritesFrom,
+    favouritesText: favouritesText,
+    favouritesWith: favouritesWith,
+    appStartOf: appStartOf,
     layouts: LAYOUTS,
     schemes: SCHEMES,
     byLink: byLink,
@@ -631,6 +705,8 @@
       "4.5 0 0 1 6.3 6.3l-4.3 4.3a3 3 0 0 1-4.2 0zM13.4 10.6a1 1 0 0 0-1.4 0l-4.3 4.3a2.5 2.5 0 " +
       "0 0 3.5 3.5l1.5-1.5 1.4 1.4-1.5 1.5a4.5 4.5 0 0 1-6.3-6.3l4.3-4.3a3 3 0 0 1 4.2 0z",
     window: "M5 5h6v2H7v10h10v-4h2v6H5zM13 5h6v6h-2V8.4l-5.3 5.3-1.4-1.4L15.6 7H13z",
+    // an area where the show is a favourite, a line where it is not
+    star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z",
     // drawn as lines, not as areas
     left: "M15 5l-7 7 7 7",
     right: "M9 5l7 7-7 7",
@@ -693,6 +769,37 @@
     } catch (error) {
       embedded = true;
     }
+
+    // The station offers its player as an app: this is where the app
+    // starts.  On the page of the player itself - not as a part of another
+    // page - it can be installed from here, and there the favourites live.
+    var appStart = appStartOf(root.getAttribute("data-app"));
+    var appUrl = appStart ? new URL(appStart, programmeUrl).href : "";
+    var alone = !inPage && !embedded;
+    // Favourites: the shows a listener has marked, kept by the browser on
+    // this device and sent nowhere.  A part of another website keeps
+    // nothing in the browser of the visitors of that website.
+    var kept = null;
+    var keptAs = "rastarewind:" + new URL(".", programmeUrl).pathname + ":favourites";
+    if (alone && appUrl) {
+      try {
+        kept = window.localStorage;
+        kept.getItem(keptAs);
+      } catch (error) {
+        // a browser that keeps nothing for this page: no favourites there
+        kept = null;
+      }
+    }
+    // how this device puts a page on its home screen, where the browser
+    // does not say so itself: by its share button, or by its menu
+    var agent = String(navigator.userAgent || "");
+    var handheld = /iPad|iPhone|iPod/.test(agent)
+      ? "ios"
+      : navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1
+        ? "ios"
+        : /Android/.test(agent)
+          ? "android"
+          : "";
 
     // Layout and colours: the address first (a page that embeds the player
     // asks there), then the element (the configuration of the station).
@@ -773,7 +880,16 @@
       afresh: null,
       /** stage: the pictures beside what plays were chosen from, and those still to be tried */
       art: "",
-      artLeft: []
+      artLeft: [],
+      /** the shows the listener has marked, and whether the list shows only theirs */
+      favourites: kept ? favouritesFrom(kept.getItem(keptAs)) : [],
+      favouritesOnly: false,
+      /** what the browser handed over to ask whether the page shall be installed */
+      installer: null,
+      /** how to install the page where the browser does not ask */
+      hint: "",
+      /** the browser said the page was installed, while it was open */
+      installedNow: false
     };
 
     // ---- skeleton ----------------------------------------------------------
@@ -839,6 +955,32 @@
         // a tile says the day of the week and of the month; this line, the rest
         date.appendChild(dayname);
       }
+    }
+    // The app.  On the page of the player: the favourites, and the way to
+    // put the page on a home screen.  As a part of another page: a link
+    // to that page, nothing more.
+    var appBar = element("div", "rr-app");
+    var favs = element("button", "rr-chip rr-favs");
+    favs.type = "button";
+    favs.appendChild(icon("star"));
+    var favsLabel = element("span");
+    favs.appendChild(favsLabel);
+    favs.hidden = !kept;
+    var install = element("button", "rr-chip rr-install");
+    install.type = "button";
+    install.hidden = true;
+    var open = element("a", "rr-open");
+    open.target = "_blank";
+    open.rel = "noopener";
+    var hint = element("p", "rr-hint");
+    hint.setAttribute("role", "status");
+    hint.hidden = true;
+    if (alone) {
+      appBar.appendChild(favs);
+      appBar.appendChild(install);
+    } else if (appUrl) {
+      open.href = appUrl;
+      appBar.appendChild(open);
     }
     var list = element("ol", "rr-list");
     var message = element("div", "rr-message");
@@ -954,11 +1096,16 @@
     parts.forEach(function (part) {
       player.appendChild(part);
     });
-    (stage ? [player, days, date, message, list] : [days, message, list, player]).forEach(
-      function (part) {
-        inner.appendChild(part);
-      }
-    );
+    var order = stage ? [player, days, date, message, list] : [days, message, list, player];
+    if (appUrl && alone) {
+      // above the days: the favourites are another way through the same episodes
+      order.splice(order.indexOf(days), 0, appBar, hint);
+    } else if (appUrl) {
+      order.splice(order.indexOf(list) + 1, 0, appBar);
+    }
+    order.forEach(function (part) {
+      inner.appendChild(part);
+    });
     root.appendChild(inner);
 
     // ---- small helpers -----------------------------------------------------
@@ -1075,6 +1222,35 @@
       image.src = new URL(picture.path, programmeUrl).href;
     }
 
+    function isFavourite(show) {
+      return state.favourites.indexOf(Number(show)) >= 0;
+    }
+
+    /** The episodes of the marked shows that are online, the newest first. */
+    function favouriteEpisodes() {
+      if (!state.programme) {
+        return [];
+      }
+      return state.programme.episodes
+        .filter(function (episode) {
+          return state.byId[episode.id] && isFavourite(episode.show);
+        })
+        .sort(function (a, b) {
+          return startsMs(b) - startsMs(a);
+        });
+    }
+
+    /** Opened from a home screen, as an app: there is nothing to install. */
+    function installed() {
+      if (navigator.standalone === true) {
+        return true;
+      }
+      return (
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(display-mode: standalone)").matches
+      );
+    }
+
     /** How the browser says this page was opened; "navigate" where it does not say. */
     function openedHow() {
       try {
@@ -1140,6 +1316,59 @@
       copy.title = text.copy_link;
       own.setAttribute("aria-label", text.own_window);
       own.title = text.own_window;
+      renderApp();
+    }
+
+    /** The star of a show: an area where the show is a favourite. */
+    function wearStar(button, show) {
+      var on = isFavourite(show);
+      var says = on ? state.text.favourite_remove : state.text.favourite_add;
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+      button.setAttribute("aria-label", says);
+      button.title = says;
+    }
+
+    function renderApp() {
+      if (!appUrl) {
+        return;
+      }
+      var text = state.text;
+      open.textContent = text.open_app;
+      favsLabel.textContent = text.favourites;
+      favs.setAttribute("aria-pressed", state.favouritesOnly ? "true" : "false");
+      install.textContent = text.install;
+      // Offered where the browser says it can install the page, and on a
+      // phone, where its menu can.  Not inside the app.
+      install.hidden =
+        !alone || state.installedNow || installed() || !(state.installer || handheld);
+      hint.textContent = state.hint;
+      hint.hidden = !state.hint;
+      appBar.hidden = alone && favs.hidden && install.hidden;
+    }
+
+    /** Mark a show, or take the mark away; the browser keeps what is marked. */
+    function toggleFavourite(show) {
+      var id = Number(show);
+      state.favourites = favouritesWith(state.favourites, id);
+      try {
+        kept.setItem(keptAs, favouritesText(state.favourites));
+      } catch (error) {
+        // the browser keeps no more: the mark holds as long as the page is open
+      }
+      // The list is not made anew: the listener is on the star.  An
+      // episode whose show lost its mark stays in the list of the
+      // favourites until that list is opened again.
+      Array.prototype.forEach.call(list.children, function (item) {
+        if (item.getAttribute("data-show") !== String(id)) {
+          return;
+        }
+        item.setAttribute("data-favourite", isFavourite(id) ? "true" : "false");
+        var star = item.querySelector(".rr-fav");
+        if (star) {
+          wearStar(star, id);
+        }
+      });
+      renderMessage();
     }
 
     function renderControls() {
@@ -1163,6 +1392,10 @@
         text = state.text.nothing;
       } else if (state.notice) {
         text = state.notice;
+      } else if (state.favouritesOnly && !favouriteEpisodes().length) {
+        text = state.favourites.length
+          ? state.text.favourites_nothing
+          : state.text.favourites_none;
       }
       message.hidden = !text;
       if (!text) {
@@ -1410,7 +1643,8 @@
     }
 
     function renderDays() {
-      days.hidden = state.days.length < 1;
+      // the favourites come from every day: there is no day to choose
+      days.hidden = state.days.length < 1 || state.favouritesOnly;
       var at = state.days.indexOf(state.day);
       var many = manyDays();
       renderWeekArrows();
@@ -1474,7 +1708,7 @@
         }
       });
       if (stage) {
-        date.hidden = !state.day;
+        date.hidden = !state.day || state.favouritesOnly;
         dayname.textContent = state.day ? labelOfDay(state.day, true) : "";
       }
     }
@@ -1543,6 +1777,20 @@
         )
       );
       about.appendChild(line);
+      if (kept) {
+        // the star of the show: the way into the favourites, and out of them
+        var star = element("button", "rr-chip rr-fav");
+        star.type = "button";
+        star.appendChild(icon("star"));
+        star.appendChild(element("span", null, state.text.favourite));
+        wearStar(star, episode.show);
+        star.addEventListener("click", function () {
+          toggleFavourite(episode.show);
+        });
+        var marking = element("p", "rr-marking");
+        marking.appendChild(star);
+        about.appendChild(marking);
+      }
       item.appendChild(about);
     }
 
@@ -1553,12 +1801,29 @@
       var focused = scope.activeElement;
       var held = focused && list.contains(focused) ? focused.getAttribute("data-episode") : null;
       clear(list);
+      if (!state.programme) {
+        return;
+      }
+      // one day - or, for the favourites, the marked shows of every day
+      var shown = state.favouritesOnly
+        ? favouriteEpisodes()
+        : state.programme.episodes.filter(function (episode) {
+            return episode.day === state.day && state.byId[episode.id];
+          });
       var part = "";
-      state.programme.episodes.forEach(function (episode) {
-        if (episode.day !== state.day || !state.byId[episode.id]) {
-          return;
-        }
-        if (schedule) {
+      shown.forEach(function (episode) {
+        if (state.favouritesOnly) {
+          // a heading where the next day begins
+          if (episode.day !== part) {
+            part = episode.day;
+            var day = element("li", schedule ? "rr-part rr-dayhead" : "rr-dayhead");
+            var said = relOf(episode.day);
+            day.appendChild(
+              element("span", null, (said ? said + ", " : "") + labelOfDay(episode.day, true))
+            );
+            list.appendChild(day);
+          }
+        } else if (schedule) {
           // a heading where the next part of the day begins
           var name = partOfDay(clockAt(episode, 0).hour);
           if (name !== part) {
@@ -1573,6 +1838,8 @@
         var item = element("li", "rr-item");
         var chosen = episode.id === state.currentId;
         item.setAttribute("data-current", chosen ? "true" : "false");
+        item.setAttribute("data-show", String(episode.show));
+        item.setAttribute("data-favourite", isFavourite(episode.show) ? "true" : "false");
         // an episode wears the colour its show has in the calendar of the
         // station: the stripe of a card or of a row, the mark on the rail
         var colour = colourOf(show.colour);
@@ -2387,6 +2654,57 @@
         stopPlaying();
       }
     });
+    favs.addEventListener("click", function () {
+      state.favouritesOnly = !state.favouritesOnly;
+      renderApp();
+      renderMessage();
+      renderDays();
+      renderList();
+    });
+    install.addEventListener("click", function () {
+      var asking = state.installer;
+      if (asking) {
+        // the browser asks; what it was handed for that serves once
+        state.installer = null;
+        state.hint = "";
+        asking.prompt();
+        if (asking.userChoice && typeof asking.userChoice.then === "function") {
+          asking.userChoice.then(renderApp, renderApp);
+        }
+        renderApp();
+        return;
+      }
+      // no question the browser could ask: say where its own way is
+      var way = handheld === "ios" ? state.text.install_ios : state.text.install_menu;
+      state.hint = state.hint ? "" : way;
+      renderApp();
+    });
+    if (appUrl && alone) {
+      window.addEventListener("beforeinstallprompt", function (event) {
+        // the question waits until the listener asks for it
+        event.preventDefault();
+        state.installer = event;
+        state.hint = "";
+        renderApp();
+      });
+      window.addEventListener("appinstalled", function () {
+        state.installedNow = true;
+        state.installer = null;
+        state.hint = "";
+        renderApp();
+      });
+    }
+    if (kept) {
+      // marked in another window of this browser: the same list here
+      window.addEventListener("storage", function (event) {
+        if (event.key !== keptAs) {
+          return;
+        }
+        state.favourites = favouritesFrom(event.newValue);
+        renderMessage();
+        renderList();
+      });
+    }
     window.addEventListener("hashchange", function () {
       var asked = parseHash(window.location.hash);
       if (asked.episode === null || !state.loaded) {
@@ -2394,6 +2712,12 @@
       }
       // somebody followed a link in the open page: that is a wish to listen
       if (asked.episode !== state.currentId) {
+        var wanted = state.byId[asked.episode];
+        if (state.favouritesOnly && wanted && !isFavourite(wanted.show)) {
+          // not among the favourites: back to the days, where it can be seen
+          state.favouritesOnly = false;
+          renderApp();
+        }
         select(asked.episode, asked.t || 0, leads);
       } else {
         if (asked.t !== null && Math.abs(asked.t - momentNow()) > 2) {

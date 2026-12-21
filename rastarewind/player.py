@@ -4,7 +4,9 @@ What the player needs, written into the public folder by every run:
 * the player itself - ``index.html``, ``player.js``, ``player.css`` from the
   folder ``web`` of this package, ``theme.css`` for the looks of the station
   and the font files that lie next to the station's style sheet;
-* ``programme.json`` - the episodes that are online, with their shows.
+* ``programme.json`` - the episodes that are online, with their shows;
+* ``manifest.json`` - what a phone needs to put the page on its home
+  screen, where the configuration asks for the app (``app.py``).
 
 The player is static: a web server only hands out files.  The page asks for
 ``programme.json`` and plays the files it names; nothing on the server
@@ -30,7 +32,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from . import pictures
+from . import app, pictures
 from .config import Config
 from .store import STATION_NAME, STATION_TIMEZONE, Store
 from .timeutil import from_iso, to_iso
@@ -52,6 +54,11 @@ VERSION_MARK = "__VERSION__"
 #: in those two: the layout and the colours the configuration asks for
 LAYOUT_MARK = "__LAYOUT__"
 SCHEME_MARK = "__SCHEME__"
+#: in those two: where the app starts, seen from the folder of the player;
+#: nothing where the configuration asks for no app
+APP_MARK = "__APP__"
+#: in the page: what its head says for the app
+APP_HEAD_MARK = "<!-- __APP_HEAD__ -->\n"
 #: font files a station may put next to its style sheet; they are served
 #: under their own names, so the name has to be a plain one
 FONT_SUFFIXES = (".woff2", ".woff")
@@ -221,6 +228,22 @@ def write_programme(cfg: Config, store: Store, now: datetime, listed: list) -> b
     return _put(cfg, PROGRAMME_NAME, content.encode("utf-8"))
 
 
+def write_manifest(cfg: Config, store: Store) -> bool:
+    """
+    Write the manifest of the app when what it says has changed, and take
+    it away where the configuration asks for no app.  True when written.
+    """
+    target = cfg.public_dir / app.MANIFEST_NAME
+    if not cfg.app.enabled:
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass  # being sent at this moment: the next run
+        return False
+    content = json.dumps(app.manifest(cfg, store), ensure_ascii=False, indent=1)
+    return _put(cfg, app.MANIFEST_NAME, content.encode("utf-8"))
+
+
 # ---------------------------------------------------------------------------
 # the player's own files
 # ---------------------------------------------------------------------------
@@ -301,7 +324,9 @@ def install(cfg: Config) -> list[str]:
     for name in TOLD_FILES:
         told = contents[name].replace(VERSION_MARK.encode(), version)
         told = told.replace(LAYOUT_MARK.encode(), cfg.layout.encode())
-        contents[name] = told.replace(SCHEME_MARK.encode(), cfg.scheme.encode())
+        told = told.replace(SCHEME_MARK.encode(), cfg.scheme.encode())
+        told = told.replace(APP_HEAD_MARK.encode(), app.head(cfg).encode())
+        contents[name] = told.replace(APP_MARK.encode(), app.start_path(cfg).encode())
 
     for name, content in contents.items():
         try:

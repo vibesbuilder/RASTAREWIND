@@ -90,6 +90,36 @@ min_audio_seconds = 60
 # At most this many episodes are cut in one run.
 max_episodes_per_run = 5
 
+[app]
+
+# The player as an app: a phone can put the page of the player on its home
+# screen and open it from there without the bars of a browser.  The run
+# then writes a manifest and symbols into public\, the page offers to be
+# installed, and it keeps the favourite shows of its listener - in the
+# browser, on the device, and only on the page of the player itself, never
+# as a part of another website.  Without it the player keeps nothing in a
+# browser at all.
+enabled = false
+
+# The name below the symbol, 45 characters at most; a home screen shows
+# about twelve.  Empty: the name of the station as RASTATIME gives it.
+name = ""
+
+# A picture of one's own for the symbol: a square PNG, JPEG or WebP file,
+# 512 pixels a side or more, 2 MB at most.  It fills the symbol.  Empty:
+# the logo of the station, whole, in the middle of a square of the colour
+# below.
+# icon = "C:/rastarewind-data/theme/app.png"
+icon = ""
+
+# The colour behind the symbol, of the bars of the app and of its screen
+# while it starts: "#rrggbb".
+colour = "#ffffff"
+
+# How the app lays itself out: "schedule", "list" or "stage".  The page and
+# the website keep the layout set above.
+layout = "stage"
+
 [exclude]
 
 # Shows that are never published - by their id in RASTATIME and/or by their

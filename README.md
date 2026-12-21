@@ -46,6 +46,10 @@ Version 0.1.0 - what changed is in the [changelog](CHANGELOG.md).
   chosen.
 - With more than eight days online: steps of a week and a calendar of the
   days.
+- As an app, where a station switches it on: a phone puts the page of
+  the player on its home screen and opens it without the bars of a
+  browser, and the page keeps the favourite shows of its listener on
+  the device.
 - English and German, chosen by the browser of the listener.
 - One plain script: no library, no build step, nothing loaded from
   elsewhere, no cookies.
@@ -204,8 +208,11 @@ station can use a font of its own without a third party.
 
 RASTAREWIND is built to know as little about listeners as it can:
 
-- **The player keeps nothing in the browser.** No cookies, no local
-  storage, no counting script.
+- **The player keeps nothing in the browser** - no cookies, no counting
+  script. One thing a station can switch on: with the player as an app,
+  the page of the player keeps the favourite shows of its listener on
+  the device. The numbers of the shows and nothing of what was heard,
+  sent nowhere, and never as a part of another website.
 - **Nothing comes from a third party.** Script, style sheet, fonts,
   pictures and audio all come from the address of the player.
 - **Listening figures are sums.** They are read from the access log of the

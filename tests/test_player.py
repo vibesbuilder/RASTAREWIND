@@ -327,8 +327,11 @@ def test_player_is_installed_even_while_switched_off(world):
     embed = (public / "embed.js").read_text(encoding="utf-8")
     assert f'var VERSION = "{version_of(world)}";' in embed
     assert 'var LAYOUT = "schedule";' in embed and 'var SCHEME = "light";' in embed
-    for mark in (player.VERSION_MARK, player.LAYOUT_MARK, player.SCHEME_MARK):
-        assert mark not in embed
+    for mark in (player.VERSION_MARK, player.LAYOUT_MARK, player.SCHEME_MARK, player.APP_MARK):
+        assert mark not in embed and mark not in page
+    # no app unless the configuration asks for one
+    assert 'var APP = "";' in embed and 'data-app=""' in page
+    assert "__APP_HEAD__" not in page and 'rel="manifest"' not in page
 
 
 def test_player_files_are_left_alone_when_they_are_right(world):
@@ -520,6 +523,8 @@ def test_page_loads_nothing_from_elsewhere_and_runs_no_inline_code():
     page = web("index.html")
     assert "Content-Security-Policy" in page
     assert "default-src 'none'" in page
+    # the manifest of the app comes from the folder of the player like everything else
+    assert "manifest-src 'self'" in page
     # the policy forbids it, and so nothing of the kind may be in the page
     assert not re.search(r"<script(?![^>]*\bsrc=)", page)
     assert "<style" not in page
@@ -531,7 +536,7 @@ def test_page_loads_nothing_from_elsewhere_and_runs_no_inline_code():
 
 
 @pytest.mark.parametrize("name", ["player.js", "embed.js"])
-def test_script_sets_text_never_markup_and_keeps_nothing_in_the_browser(name):
+def test_script_sets_text_never_markup_and_runs_nothing_in_the_background(name):
     script = web(name)
     for word in (
         "innerHTML",
@@ -540,12 +545,74 @@ def test_script_sets_text_never_markup_and_keeps_nothing_in_the_browser(name):
         "document.write",
         "eval(",
         "new Function",
-        "localStorage",
         "sessionStorage",
         "document.cookie",
         "indexedDB",
+        "serviceWorker",
+        "caches.",
+        "Notification",
+        "sendBeacon",
     ):
         assert word not in script, word
+
+
+def test_the_browser_keeps_the_favourites_and_nothing_else():
+    """And only on the page of the player itself, where the station offers its app."""
+    assert "localStorage" not in web("embed.js")
+    script = web("player.js")
+    # asked for in one place: not as a part of another page, and not without an app
+    assert script.count("localStorage") == 1
+    assert "var alone = !inPage && !embedded;" in script
+    asked = script[script.index("var kept = null;") : script.index("kept = window.localStorage;")]
+    assert "if (alone && appUrl) {" in asked
+    # one entry, named after the folder of the player
+    assert script.count("keptAs =") == 1
+    assert '"rastarewind:" + new URL(".", programmeUrl).pathname + ":favourites"' in script
+    # written in one place: the numbers of the marked shows, nothing of what was heard
+    assert script.count(".setItem(") == 1
+    assert "kept.setItem(keptAs, favouritesText(state.favourites));" in script
+    assert "return JSON.stringify({ v: 1, shows: shows });" in script
+    # read when the page opens, and when another window of the browser has written
+    assert script.count(".getItem(") == 2
+    assert script.count('addEventListener("storage"') == 1
+    # the star and the list of the favourites are there only where something is kept
+    assert "favs.hidden = !kept;" in script
+    about = script[script.index("function renderAbout(") :]
+    about = about[: about.index("\n    function ", 10)]
+    assert "if (kept) {" in about and "toggleFavourite(episode.show);" in about
+
+
+def test_as_a_part_of_another_page_the_app_is_one_link():
+    script = web("player.js")
+    assert 'var appStart = appStartOf(root.getAttribute("data-app"));' in script
+    built = script[script.index('var appBar = element("div", "rr-app");') :]
+    built = built[: built.index('var list = element("ol", "rr-list");')]
+    alone, part = built.split("if (alone) {")[1].split("} else if (appUrl) {")
+    assert "appBar.appendChild(favs);" in alone and "appBar.appendChild(install);" in alone
+    assert "open.href = appUrl;" in part and "appBar.appendChild(open);" in part
+    assert "favs" not in part and "install" not in part
+    # a new window, which knows nothing of the page it was opened from
+    assert 'open.target = "_blank";' in built and 'open.rel = "noopener";' in built
+    # the script for another website passes on where the app starts
+    assert 'root.setAttribute("data-app", APP);' in web("embed.js")
+
+
+def test_installing_is_offered_where_it_can_be_done_and_not_inside_the_app():
+    script = web("player.js")
+    assert (
+        "!alone || state.installedNow || installed() || !(state.installer || handheld);"
+        in script
+    )
+    assert 'window.matchMedia("(display-mode: standalone)").matches' in script
+    assert "navigator.standalone === true" in script
+    # the question of the browser waits until the listener asks for it
+    asked = script[script.index('addEventListener("beforeinstallprompt"') :]
+    asked = asked[: asked.index('addEventListener("appinstalled"')]
+    assert "event.preventDefault();" in asked and "state.installer = event;" in asked
+    assert script.count(".prompt()") == 1
+    sheet = web("player.css")
+    for rule in (".rr-app {", ".rr .rr-chip {", ".rr-hint {", ".rr-open {", ".rr-dayhead {"):
+        assert rule in sheet, rule
 
 
 def test_in_a_page_of_another_website_the_player_leaves_that_page_alone():

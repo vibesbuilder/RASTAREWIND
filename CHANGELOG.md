@@ -12,6 +12,17 @@
 - `docs/DELIVERY.md`: delivering without RASTATIME - what a sender of
   another automation system has to send at least, in which order, and
   what may be left out.
+- The player as an app, switched on by a new section `[app]` of the
+  configuration (off unless set). The run writes a manifest and symbols
+  for the home screen of a phone - from a picture named there or from
+  the logo of the station, on a square of a colour that can be set -,
+  and the app starts in a layout of its own (`stage` unless set). The
+  page of the player offers to be installed where a browser can do it;
+  the player on a website shows a link to the app instead.
+- Favourites, with the app switched on: a listener marks shows with a
+  star, and the list can show the episodes of the marked shows alone,
+  from every day that is online. They are kept in the browser, on the
+  device, and only on the page of the player itself.
 
 ### Changed
 
@@ -21,6 +32,9 @@
   does not load. A logo is shown whole, never cut to a square.
 - In the stage layout the logo of the station also stands in the stage
   before an episode is chosen.
+- The player no longer keeps nothing at all in the browser, where a
+  station switches the app on: the favourite shows are kept there. With
+  the app off - as it is unless set - nothing has changed.
 
 ## 0.1.0 - 2026-12-18
 

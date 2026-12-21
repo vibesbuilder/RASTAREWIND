@@ -632,6 +632,107 @@ body > .rr > .rr-inner {
   color: var(--rr-fg);
 }
 
+/* -- the app: the favourites, and the way to a home screen -------------------- */
+
+/*
+ * On the page of the player, where the station offers it as an app: above
+ * the days.  As a part of another page: one small link below the episodes.
+ */
+.rr-app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rr-space);
+  padding: calc(var(--rr-space) * 1.25) var(--rr-pad) 0;
+}
+
+/* a small button: a word, with a sign before it where it has one */
+.rr .rr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--rr-space) * 0.75);
+  min-height: calc(var(--rr-button-size) * 0.82);
+  padding: 0 calc(var(--rr-space) * 1.5);
+  border: var(--rr-line-width) solid var(--rr-line);
+  border-radius: calc(var(--rr-radius) * 3);
+  font-size: 0.9375em;
+  color: var(--rr-fg);
+}
+
+.rr .rr-chip:hover {
+  background: var(--rr-surface);
+}
+
+.rr .rr-chip svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+/* the star: a line, and an area where it is on */
+.rr .rr-favs svg,
+.rr .rr-fav svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.rr .rr-favs[aria-pressed="true"] svg,
+.rr .rr-fav[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.rr .rr-fav[aria-pressed="true"] svg {
+  color: var(--rr-mark);
+}
+
+/* the list shows the favourites and nothing else */
+.rr .rr-favs[aria-pressed="true"] {
+  background: var(--rr-accent);
+  border-color: var(--rr-accent);
+  color: var(--rr-on-accent);
+  font-weight: var(--rr-weight-strong);
+}
+
+/* installing is the lesser of the two: at the far end */
+.rr .rr-install {
+  margin-left: auto;
+}
+
+/* how to install where the browser does not ask */
+.rr-hint {
+  margin: 0;
+  padding: var(--rr-space) var(--rr-pad) 0;
+  font-size: 0.9375em;
+  color: var(--rr-muted);
+}
+
+.rr-open {
+  margin-left: auto;
+  padding: calc(var(--rr-space) * 0.25) 0 var(--rr-space);
+  font-size: 0.875em;
+  color: var(--rr-link);
+}
+
+/* the star of the show, below what is said about the episode */
+.rr-about .rr-marking {
+  margin: calc(var(--rr-space) * 1.25) 0 calc(var(--rr-space) * 0.5);
+  white-space: normal;
+}
+
+/* a row of a marked show says so after the name */
+.rr-item[data-favourite="true"] .rr-name::after {
+  content: "\2605";
+  margin-left: 0.4em;
+  font-size: 0.8em;
+  color: var(--rr-mark);
+}
+
+/* favourites: the episodes of many days in one list, a heading where a day begins */
+.rr-dayhead {
+  padding: calc(var(--rr-space) * 1.75) var(--rr-pad) calc(var(--rr-space) * 0.5);
+}
+
 /* -- episodes: list ---------------------------------------------------------- */
 
 .rr[data-layout="list"] {
@@ -735,7 +836,8 @@ body > .rr > .rr-inner {
   padding: calc(var(--rr-space) * 1.75) 0 calc(var(--rr-space) * 0.5) calc(3.4em + 1.75em);
 }
 
-.rr-part span {
+.rr-part span,
+.rr-dayhead span {
   font-size: 0.75em;
   font-weight: var(--rr-weight-strong);
   letter-spacing: 0.1em;
@@ -875,6 +977,12 @@ body > .rr > .rr-inner {
   margin: 0.05em 0 0.1em;
   font-size: 1.19em;
   line-height: 1.25;
+}
+
+/* the cards have their room already */
+.rr[data-layout="stage"] .rr-dayhead {
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* a card says when and what; how long it is and what it is about open

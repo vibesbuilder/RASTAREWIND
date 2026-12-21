@@ -7,6 +7,7 @@ list would otherwise publish a show that must stay offline.
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,6 +45,7 @@ _MAIN_KEYS = {
 }
 _EXCLUDE_KEYS = {"show_ids", "show_names"}
 _STATS_KEYS = {"access_log", "keep_days", "studio_file"}
+_APP_KEYS = {"enabled", "name", "icon", "colour", "layout"}
 _NOTIFY_KEYS = {"silence_minutes", "min_free_gb", "repeat_hours", "telegram", "email"}
 _TELEGRAM_KEYS = {"token_file", "chat_id", "api_url"}
 _EMAIL_KEYS = {"host", "port", "security", "user", "password_file", "sender", "recipients"}
@@ -51,6 +53,9 @@ _EMAIL_KEYS = {"host", "port", "security", "user", "password_file", "sender", "r
 MAIL_SECURITY = ("starttls", "ssl", "none")
 #: what the file of the logo of the station may be, and what its content is then
 LOGO_SUFFIXES = {".jpg": "jpg", ".jpeg": "jpg", ".png": "png", ".webp": "webp"}
+#: the longest name an app may have: below a symbol there is room for less
+APP_NAME_MAX = 45
+_COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 #: where the Bot API of Telegram lives
 TELEGRAM_API = "https://api.telegram.org"
 #: names of this machine: the only ones that may be spoken to unencrypted
@@ -67,6 +72,24 @@ class Stats:
     keep_days: int = 400
     #: the sums also go into the inbox, as a file the studio may fetch
     studio_file: bool = True
+
+
+@dataclass(frozen=True)
+class App:
+    """
+    The player as an app: a phone can put its page on the home screen, and
+    that page keeps the favourite shows of its listener on the device.
+    """
+
+    enabled: bool = False
+    #: the name below the symbol; empty = the name of the station
+    name: str = ""
+    #: a square picture for the symbol; None = the logo of the station on a square
+    icon: Optional[Path] = None
+    #: the colour behind the symbol and of the bars of the app
+    colour: str = "#ffffff"
+    #: how the app lays itself out
+    layout: str = "stage"
 
 
 @dataclass(frozen=True)
@@ -150,6 +173,8 @@ class Config:
     notify: Notify = field(default_factory=Notify)
     #: who listened to what, counted from the log of the web server
     stats: Stats = field(default_factory=Stats)
+    #: the player as an app on the home screen, with favourites
+    app: App = field(default_factory=App)
 
     @property
     def inbox_dir(self) -> Path:
@@ -194,6 +219,11 @@ class Config:
     def public_pictures_dir(self) -> Path:
         """The pictures this program made for the player."""
         return self.public_dir / "img"
+
+    @property
+    def app_dir(self) -> Path:
+        """The symbols of the app, made by this program."""
+        return self.public_dir / "app"
 
     @property
     def outbox_dir(self) -> Path:
@@ -338,6 +368,30 @@ def _stats(data: dict) -> Stats:
     )
 
 
+def _app(data: dict) -> App:
+    where = "app"
+    table = _table(data, "app", _APP_KEYS, where)
+    name = _text(table, "name", where)
+    if len(name) > APP_NAME_MAX or any(ord(c) < 32 for c in name):
+        raise ConfigError(f"{where}.name must be one line of {APP_NAME_MAX} characters at most")
+    icon = _file(table, "icon", where)
+    if icon and icon.suffix.lower() not in LOGO_SUFFIXES:
+        raise ConfigError(f"{where}.icon must be a .jpg, .png or .webp file")
+    colour = _text(table, "colour", where).lower() or "#ffffff"
+    if not _COLOUR.match(colour):
+        raise ConfigError(f"{where}.colour must be a colour like \"#1a2b3c\"")
+    layout = _text(table, "layout", where).lower() or "stage"
+    if layout not in LAYOUTS:
+        raise ConfigError(f"{where}.layout must be one of: {', '.join(LAYOUTS)}")
+    return App(
+        enabled=_flag(table, "enabled", False, where),
+        name=name,
+        icon=icon,
+        colour=colour,
+        layout=layout,
+    )
+
+
 def _notify(data: dict) -> Notify:
     table = _table(data, "notify", _NOTIFY_KEYS, "notify")
     return Notify(
@@ -350,7 +404,7 @@ def _notify(data: dict) -> Notify:
 
 
 def parse_config(data: dict) -> Config:
-    unknown = set(data) - {"rastarewind", "exclude", "notify", "stats"}
+    unknown = set(data) - {"rastarewind", "exclude", "notify", "stats", "app"}
     if unknown:
         raise ConfigError(f"unknown section: {', '.join(sorted(unknown))}")
     main = data.get("rastarewind") or {}
@@ -433,6 +487,7 @@ def parse_config(data: dict) -> Config:
         exclude_show_names=frozenset(n.strip().casefold() for n in show_names if n.strip()),
         notify=_notify(data),
         stats=_stats(data),
+        app=_app(data),
     )
 
 
