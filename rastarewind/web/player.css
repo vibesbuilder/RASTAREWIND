@@ -637,6 +637,7 @@ body > .rr > .rr-inner {
 /*
  * On the page of the player, where the station offers it as an app: above
  * the days.  As a part of another page: one small link below the episodes.
+ * The stage has all of it among its buttons instead (further down).
  */
 .rr-app {
   display: flex;
@@ -714,7 +715,7 @@ body > .rr > .rr-inner {
   color: var(--rr-link);
 }
 
-/* the star of the show, below what is said about the episode */
+/* the star of the show, below what is said about the episode (list, schedule) */
 .rr-about .rr-marking {
   margin: calc(var(--rr-space) * 1.25) 0 calc(var(--rr-space) * 0.5);
   white-space: normal;
@@ -998,6 +999,12 @@ body > .rr > .rr-inner {
 
 .rr[data-layout="stage"] .rr-about .rr-length {
   display: block;
+}
+
+/* ... and beside how long it is stands the star of the show */
+.rr[data-layout="stage"] .rr-length .rr-fav {
+  margin-left: calc(var(--rr-space) * 1.5);
+  vertical-align: middle;
 }
 
 /* -- the player: what the layouts share --------------------------------------- */
@@ -1502,6 +1509,51 @@ body > .rr > .rr-inner {
   border-color: var(--rr-accent);
 }
 
+/*
+ * The app among the buttons of the stage, before the one for the link: the
+ * list of the favourites, and the way to the app - the one button that is
+ * to be seen among the others.
+ */
+.rr[data-layout="stage"] .rr-favs {
+  gap: calc(var(--rr-space) * 0.75);
+}
+
+.rr[data-layout="stage"] .rr-favs svg {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.rr[data-layout="stage"] .rr-favs[aria-pressed="true"] {
+  border-color: var(--rr-accent);
+  background: var(--rr-accent);
+}
+
+.rr[data-layout="stage"] .rr-get,
+.rr[data-layout="stage"] .rr-get:hover {
+  width: var(--rr-button-size);
+  margin: 0;
+  padding: 0;
+  border-color: var(--rr-accent);
+  background: var(--rr-accent);
+  color: var(--rr-on-accent);
+  text-decoration: none;
+}
+
+.rr[data-layout="stage"] .rr-get:hover {
+  filter: brightness(1.1);
+}
+
+/* a phone, drawn as lines - and large enough to be one */
+.rr .rr-get svg {
+  width: 1.75em;
+  height: 1.75em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .rr-player[data-empty="true"] .rr-bubble,
 .rr-player[data-empty="true"] .rr-range {
   visibility: hidden;
@@ -1649,6 +1701,11 @@ body > .rr > .rr-inner {
   /* no line about the episode, and no volume: the device has one of its own */
   .rr[data-layout="stage"] .rr-sub,
   .rr[data-layout="stage"] .rr-volume {
+    display: none;
+  }
+
+  /* of the favourites the star alone */
+  .rr[data-layout="stage"] .rr-favs span {
     display: none;
   }
 
@@ -1873,6 +1930,11 @@ body > .rr > .rr-inner {
     /* no line about the episode, and no volume: the device has one of its own */
     .rr[data-layout="stage"] .rr-sub,
     .rr[data-layout="stage"] .rr-volume {
+      display: none;
+    }
+
+    /* of the favourites the star alone */
+    .rr[data-layout="stage"] .rr-favs span {
       display: none;
     }
 

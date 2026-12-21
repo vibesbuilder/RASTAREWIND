@@ -588,8 +588,9 @@ def test_as_a_part_of_another_page_the_app_is_one_link():
     built = script[script.index('var appBar = element("div", "rr-app");') :]
     built = built[: built.index('var list = element("ol", "rr-list");')]
     alone, part = built.split("if (alone) {")[1].split("} else if (appUrl) {")
-    assert "appBar.appendChild(favs);" in alone and "appBar.appendChild(install);" in alone
-    assert "open.href = appUrl;" in part and "appBar.appendChild(open);" in part
+    assert "ofApp = [favs, install];" in alone
+    part = part[: part.index("}")]
+    assert "open.href = appUrl;" in part and "ofApp = [open];" in part
     assert "favs" not in part and "install" not in part
     # a new window, which knows nothing of the page it was opened from
     assert 'open.target = "_blank";' in built and 'open.rel = "noopener";' in built
@@ -613,6 +614,79 @@ def test_installing_is_offered_where_it_can_be_done_and_not_inside_the_app():
     sheet = web("player.css")
     for rule in (".rr-app {", ".rr .rr-chip {", ".rr-hint {", ".rr-open {", ".rr-dayhead {"):
         assert rule in sheet, rule
+
+
+def test_the_stage_has_the_app_among_its_buttons():
+    """Before the button for the link; the other layouts keep a row for it."""
+    sheet, script = web("player.css"), web("player.js")
+    stage = '.rr[data-layout="stage"] '
+    # after the volume and before the link - and only where there is an app
+    assert (
+        "row = [back, forward, status, spacer, volume].concat(appUrl ? ofApp : [], [copy, own]);"
+        in script
+    )
+    assert 'element("button", stage ? "rr-button rr-favs" : "rr-chip rr-favs")' in script
+    assert (
+        'element("button", stage ? "rr-button rr-get rr-install" : "rr-chip rr-install")'
+        in script
+    )
+    assert 'element("a", stage ? "rr-button rr-get rr-open" : "rr-open")' in script
+    # the other layouts have no player before an episode is chosen: a row of its own
+    built = script[script.index("var ofApp = [];") : script.index('var list = element("ol"')]
+    assert "if (!stage) {" in built and "appBar.appendChild(part);" in built
+    placed = script[script.index("var order = stage ?") :]
+    placed = placed[: placed.index("order.forEach(")]
+    assert "(stage ? [hint] : [appBar, hint]).forEach(" in placed
+    assert "} else if (appUrl && !stage) {" in placed
+    # a sign alone says nothing to a screen reader: the words are there for it
+    told = script[script.index("function renderApp()") :]
+    told = told[: told.index("\n    function ", 10)]
+    for line in (
+        'favs.setAttribute("aria-label", text.favourites);',
+        'open.setAttribute("aria-label", text.open_app);',
+        'install.setAttribute("aria-label", text.install);',
+    ):
+        assert line in told, line
+    assert script.count('icon("phone")') == 2
+    # the way to the app is the one button in the colour of the player
+    rule = block(sheet, f"{stage}.rr-get,\n{stage}.rr-get:hover")
+    assert "background: var(--rr-accent);" in rule and "color: var(--rr-on-accent);" in rule
+    assert sheet.index(f"{stage}.rr-get,") > sheet.index(f"{stage}.rr-button {{")
+    assert "stroke: currentColor" in block(sheet, ".rr .rr-get svg")
+    # narrow, the star stands for the favourites alone
+    assert "display: none" in block(narrow_rules(sheet), stage + ".rr-favs span")
+    # ... and only there: once for each way of asking how wide the player is
+    assert sheet.count("rr-favs span") == 2
+
+
+def test_on_the_stage_the_star_of_a_show_stands_beside_how_long_it_is():
+    sheet, script = web("player.css"), web("player.js")
+    about = script[script.index("function renderAbout(") :]
+    about = about[: about.index("\n    function ", 10)]
+    marked = about[about.index("if (kept) {") :]
+    assert marked.index("if (stage) {") < marked.index("length.appendChild(star);")
+    assert marked.index("length.appendChild(star);") < marked.index('"rr-marking"')
+    rule = block(sheet, '.rr[data-layout="stage"] .rr-length .rr-fav')
+    assert "vertical-align: middle" in rule and "margin-left:" in rule
+
+
+def test_the_bars_of_the_app_go_with_the_page_where_it_says_so():
+    """What stands at the upper edge of the page, in the colours the page wears."""
+    script = web("player.js")
+    assert script.count("theme-color") == 1
+    found = "bars = document.querySelector('meta[name=\"theme-color\"][data-follow]');"
+    assert found in script
+    # never in a page of another website
+    before = script[: script.index(found)]
+    assert before.rstrip().endswith("has its own bars") and "if (!inPage) {" in before[-200:]
+    worn = script[script.index("function wearBars()") : script.index("function wearScheme()")]
+    assert "window.getComputedStyle(stage ? player : root).backgroundColor" in worn
+    assert 'bars.setAttribute("content", colour);' in worn
+    # when the page opens, and when the device changes between light and dark
+    scheme = script[script.index("function wearScheme()") :]
+    assert "wearBars();" in scheme[: scheme.index("root.setAttribute(\"data-layout\"")]
+    assert script.count("wearBars();") == 2
+    assert "theme-color" not in web("embed.js")
 
 
 def test_in_a_page_of_another_website_the_player_leaves_that_page_alone():
@@ -865,7 +939,8 @@ def test_a_card_of_the_stage_says_when_and_what():
     stage = '.rr[data-layout="stage"] '
     assert f"{stage}.rr-dur,\n{stage}.rr-desc {{\n  display: none;\n}}" in sheet
     # every layout gets the line; the stage shows it, above what is said about the episode
-    assert 'about.appendChild(element("p", "rr-length", spanLabel(episode)));' in script
+    assert 'var length = element("p", "rr-length", spanLabel(episode));' in script
+    assert "about.appendChild(length);" in script
     assert script.index('"rr-length"') < script.index("if (episode.description) {")
     assert "display: none" in block(sheet, ".rr-about .rr-length")
     assert "display: block" in block(sheet, stage + ".rr-about .rr-length")
@@ -889,7 +964,7 @@ def test_the_word_to_the_listener_stands_among_the_buttons():
     """List and stage keep no line free for it; narrow, it takes one while there is a word."""
     sheet, script = web("player.css"), web("player.js")
     assert "var row = [back, play, forward, status, spacer, volume, copy, own];" in script
-    assert "row = [back, forward, status, spacer, volume, copy, own];" in script
+    assert "row = [back, forward, status, spacer, volume].concat(" in script
     # the schedule keeps it below its buttons, and no room for it while there is none
     assert "parts = [seek, controls, status];" in script
     assert "display: none" in block(sheet, '.rr[data-layout="schedule"] .rr-status:empty')

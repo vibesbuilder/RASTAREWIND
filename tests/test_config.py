@@ -30,6 +30,7 @@ def test_defaults_are_safe():
     assert (cfg.language, cfg.theme_css) == ("en", None)
     assert (cfg.layout, cfg.scheme) == ("schedule", "light")
     assert cfg.station_logo is None
+    assert cfg.favicon is None
 
 
 def test_folders_live_below_the_data_folder():
@@ -54,6 +55,7 @@ def test_values_are_taken_over():
             "scheme": "AUTO",
             "theme_css": DATA + "/station.css",
             "station_logo": " " + DATA + "/theme/Logo.PNG ",
+            "favicon": " " + DATA + "/theme/Tab.WebP ",
         },
         {"show_ids": [3, 7], "show_names": ["Morning Show"]},
     )
@@ -65,6 +67,7 @@ def test_values_are_taken_over():
     assert (cfg.language, cfg.theme_css) == ("de", Path(DATA + "/station.css"))
     assert (cfg.layout, cfg.scheme) == ("list", "auto")
     assert cfg.station_logo == Path(DATA + "/theme/Logo.PNG")
+    assert cfg.favicon == Path(DATA + "/theme/Tab.WebP")
 
 
 def test_exclusion_by_id_and_by_name():
@@ -131,6 +134,10 @@ def test_unknown_keys_are_refused(data):
         # a drawing in lines is no picture ffmpeg makes smaller
         {"station_logo": DATA + "/logo.svg"},
         {"station_logo": DATA + "/logo"},
+        {"favicon": "favicon.png"},
+        {"favicon": 5},
+        {"favicon": DATA + "/favicon.ico"},
+        {"favicon": DATA + "/favicon.svg"},
     ],
 )
 def test_wrong_values_are_refused(main):
@@ -143,7 +150,7 @@ def test_the_app_is_off_unless_it_is_asked_for():
     assert cfg.app == App()
     assert cfg.app.enabled is False
     assert (cfg.app.name, cfg.app.icon) == ("", None)
-    assert (cfg.app.colour, cfg.app.layout) == ("#ffffff", "stage")
+    assert (cfg.app.colour, cfg.app.bars, cfg.app.layout) == ("#ffffff", "", "stage")
     assert cfg.app_dir.parent == cfg.public_dir
     # a section that says nothing changes nothing
     assert parse_config({"rastarewind": {"data_dir": DATA}, "app": {}}).app == App()
@@ -158,6 +165,7 @@ def test_values_of_the_app_are_taken_over():
                 "name": " Example Radio ",
                 "icon": " " + DATA + "/theme/App.PNG ",
                 "colour": " #0F766E ",
+                "bars": " #000000 ",
                 "layout": " List ",
             },
         }
@@ -167,6 +175,7 @@ def test_values_of_the_app_are_taken_over():
         name="Example Radio",
         icon=Path(DATA + "/theme/App.PNG"),
         colour="#0f766e",
+        bars="#000000",
         layout="list",
     )
     # how the app lays itself out is not how the page does
@@ -190,6 +199,9 @@ def test_values_of_the_app_are_taken_over():
         {"colour": "0f766e"},
         {"colour": "#0f766e80"},
         {"colour": 5},
+        {"bars": "black"},
+        {"bars": "#000"},
+        {"bars": 0},
         {"layout": "tiles"},
         {"layout": 1},
         {"color": "#0f766e"},
@@ -233,6 +245,7 @@ def test_example_file_is_valid_and_switched_off():
     assert (cfg.language, cfg.theme_css) == ("en", None)
     assert (cfg.layout, cfg.scheme) == ("schedule", "light")
     assert cfg.station_logo is None
+    assert cfg.favicon is None
     assert cfg.app == App()
 
 

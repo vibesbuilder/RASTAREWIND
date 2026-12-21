@@ -23,6 +23,11 @@ asks for the app (``[app]``):
 The app is the page: it needs a connection like the page does, and nothing
 is kept on the device for a time without one.  No file here runs in the
 background of a browser.
+
+A browser also shows a small symbol in the tab of the page.  That one is
+made here too, with or without an app: from the picture the configuration
+names (``favicon``) - whole, and seen through around it where the picture
+is - or else it is the symbol of the app.
 """
 
 from __future__ import annotations
@@ -36,7 +41,7 @@ from urllib.parse import urlsplit
 
 from . import cutter, pictures
 from .config import LOGO_SUFFIXES, Config
-from .store import APP_ICON, STATION_NAME, Store
+from .store import APP_ICON, STATION_NAME, TAB_ICON, Store
 
 logger = logging.getLogger("rastarewind")
 
@@ -56,6 +61,11 @@ LOGO_PART = 0.76
 MASKABLE_PART = 0.56
 #: counts in the mark of the symbols: raised when they are made in another way
 RECIPE = 1
+#: the symbol in the tab of a browser: its file in the folder of the player,
+#: its side in pixels, and the smallest side a picture for it may have
+TAB = ("favicon.png", 96)
+TAB_MIN_SIDE = 48
+TAB_RECIPE = 1
 
 
 class _Unusable(Exception):
@@ -67,15 +77,50 @@ def start_path(cfg: Config) -> str:
     return f"./?layout={cfg.app.layout}" if cfg.app.enabled else ""
 
 
-def head(cfg: Config) -> str:
-    """What the page says in its head for the app; nothing without one."""
-    if not cfg.app.enabled:
+def bars(cfg: Config) -> str:
+    """The colour the bars of a phone wear when the app starts."""
+    return cfg.app.bars or cfg.app.colour
+
+
+def tab_symbol(cfg: Config) -> str:
+    """
+    The address of the symbol for the tab of a browser, seen from the folder
+    of the player: what was made from ``favicon``, else the symbol of the
+    app.  With a mark of what the file holds, so a browser takes a new
+    one.  "" where there is no such file (yet).
+    """
+    if cfg.favicon is not None:
+        path, address = cfg.public_dir / TAB[0], TAB[0]
+    elif cfg.app.enabled:
+        path, address = cfg.app_dir / PLAIN[0][0], f"{cfg.app_dir.name}/{PLAIN[0][0]}"
+    else:
         return ""
-    return (
-        f'<link rel="manifest" href="{MANIFEST_NAME}">\n'
-        f'<link rel="apple-touch-icon" href="{cfg.app_dir.name}/{TOUCH[0]}">\n'
-        f'<meta name="theme-color" content="{cfg.app.colour}">\n'
-    )
+    try:
+        mark = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+    except OSError:
+        return ""
+    return f"{address}?v={mark}"
+
+
+def head(cfg: Config) -> str:
+    """
+    What the page says in its head: the symbol for the tab of a browser,
+    and what an app needs.  Nothing where there is neither.
+    """
+    lines = []
+    symbol = tab_symbol(cfg)
+    if symbol:
+        lines.append(f'<link rel="icon" type="image/png" href="{symbol}">')
+    if cfg.app.enabled:
+        # no colour of their own: the bars go with the page, which is the
+        # business of its script once it runs
+        follow = "" if cfg.app.bars else ' data-follow="page"'
+        lines += [
+            f'<link rel="manifest" href="{MANIFEST_NAME}">',
+            f'<link rel="apple-touch-icon" href="{cfg.app_dir.name}/{TOUCH[0]}">',
+            f'<meta name="theme-color" content="{bars(cfg)}"{follow}>',
+        ]
+    return "".join(line + "\n" for line in lines)
 
 
 def names(cfg: Config, store: Store) -> tuple[str, str]:
@@ -111,8 +156,8 @@ def manifest(cfg: Config, store: Store) -> dict:
             "start_url": start_path(cfg),
             "scope": "./",
             "display": "standalone",
-            "background_color": cfg.app.colour,
-            "theme_color": cfg.app.colour,
+            "background_color": bars(cfg),
+            "theme_color": bars(cfg),
         }
     )
     kind, mark = _made(cfg, store)
@@ -277,4 +322,95 @@ def tend(cfg: Config, store: Store) -> Optional[str]:
     store.set_meta(APP_ICON, wanted)
     origin = "picture of the configuration" if kind == "icon" else "logo of the station"
     logger.info("app: symbols made from the %s", origin)
+    return None
+
+
+# ---------------------------------------------------------------------------
+# the symbol in the tab of a browser
+# ---------------------------------------------------------------------------
+
+
+def _tab(source: Path, work: Path, side: int, tools) -> None:
+    """The symbol for a tab: the picture whole on a square, seen through around it."""
+    ffmpeg, ffprobe = tools
+    graph = (
+        f"scale={side}:{side}:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,"
+        f"pad={side}:{side}:(ow-iw)/2:(oh-ih)/2:color=black@0"
+    )
+    result = pictures._run(
+        [
+            ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(source),
+            "-vf", graph, "-frames:v", "1", "-map_metadata", "-1",
+            "-c:v", "png", "-pix_fmt", "rgba", "-f", "image2", str(work),
+        ]
+    )  # fmt: skip
+    if result.returncode != 0 or not work.is_file() or work.stat().st_size == 0:
+        detail = result.stderr.decode("utf-8", "replace").strip().splitlines()
+        reason = detail[-1][:200] if detail else ""
+        raise pictures.PictureError(f"no symbol can be made of it: {reason}")
+    made = pictures.inspect(work, ffprobe)
+    if (made["codec"], made["width"], made["height"]) != ("png", side, side):
+        raise pictures.PictureError("what was made of it is not a symbol")
+
+
+def tend_tab(cfg: Config, store: Store) -> Optional[str]:
+    """
+    Make the symbol for the tab of a browser from the picture the
+    configuration names (``favicon``) when that has changed; where it names
+    none, take away what was made.  Returns what is wrong, as text.  A
+    picture that cannot be used changes nothing: the symbol from before
+    stays.
+    """
+    target = cfg.public_dir / TAB[0]
+    if cfg.favicon is None:
+        if store.get_meta(TAB_ICON) is not None:
+            store.set_meta(TAB_ICON, None)
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass  # being sent at this moment: the next run
+        return None
+    try:
+        if cfg.favicon.stat().st_size > pictures.MAX_BYTES:
+            limit = pictures.MAX_BYTES // (1024 * 1024)
+            return f"favicon: a picture may have {limit} MB at most"
+        content = cfg.favicon.read_bytes()
+    except OSError as exc:
+        return f"favicon cannot be read: {exc}"
+    wanted = hashlib.sha256(f"{TAB_RECIPE}|".encode() + content).hexdigest()[:16]
+    if store.get_meta(TAB_ICON) == wanted and target.is_file():
+        return None
+    try:
+        tools = (
+            cutter.find_tool("ffmpeg", cfg.ffmpeg_dir),
+            cutter.find_tool("ffprobe", cfg.ffmpeg_dir),
+        )
+    except cutter.ToolMissing:
+        return None  # the pass that cuts says so
+    copy = cfg.work_dir / f"tab-source.{LOGO_SUFFIXES[cfg.favicon.suffix.lower()]}"
+    work = cfg.work_dir / f"tab-{TAB[0]}"
+    try:
+        copy.write_bytes(content)
+        pictures.check(copy, copy.name, tools[1])
+        found = pictures.inspect(copy, tools[1])
+        if min(found["width"], found["height"]) < TAB_MIN_SIDE:
+            raise pictures.PictureError(f"a side is shorter than {TAB_MIN_SIDE} pixels")
+        _tab(copy, work, TAB[1], tools)
+        try:
+            os.replace(work, target)
+        except OSError as exc:
+            # over a file that a web server is sending at this moment
+            raise pictures.ToolTrouble(
+                f"the symbol made before cannot be replaced: {type(exc).__name__}"
+            ) from None
+    except pictures.ToolTrouble as exc:
+        logger.warning("favicon: %s; tried again with the next run", exc)
+        return None
+    except (pictures.PictureError, OSError) as exc:
+        return f"favicon: {exc}"
+    finally:
+        copy.unlink(missing_ok=True)
+        work.unlink(missing_ok=True)
+    store.set_meta(TAB_ICON, wanted)
+    logger.info("player: %s made from the picture of the configuration", TAB[0])
     return None

@@ -707,6 +707,10 @@
     window: "M5 5h6v2H7v10h10v-4h2v6H5zM13 5h6v6h-2V8.4l-5.3 5.3-1.4-1.4L15.6 7H13z",
     // an area where the show is a favourite, a line where it is not
     star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z",
+    // the app: a phone, and an arrow that goes onto it - lines, too
+    phone:
+      "M8.5 2.75h7a1.75 1.75 0 0 1 1.75 1.75v15a1.75 1.75 0 0 1-1.75 1.75h-7a1.75 1.75 0 0 " +
+      "1-1.75-1.75v-15A1.75 1.75 0 0 1 8.5 2.75zM12 7.25v7M9.25 11.75L12 14.5l2.75-2.75",
     // drawn as lines, not as areas
     left: "M15 5l-7 7 7 7",
     right: "M9 5l7 7-7 7",
@@ -817,12 +821,28 @@
     if (scheme === "auto" && typeof window.matchMedia === "function") {
       darkDevice = window.matchMedia("(prefers-color-scheme: dark)");
     }
+    // The bars of a phone around the app wear a colour the page names.
+    // Where the page says they go with it, they wear what stands at its
+    // upper edge - the stage, or the ground of the page - in the colours
+    // the page wears.  Found once the parts are there (below).
+    var bars = null;
+    function wearBars() {
+      if (!bars) {
+        return;
+      }
+      var colour = window.getComputedStyle(stage ? player : root).backgroundColor;
+      // a ground that is seen through says nothing: the bars keep what they wear
+      if (colour && colour !== "transparent" && !/^rgba\([^)]*,\s*0(\.0+)?\)$/.test(colour)) {
+        bars.setAttribute("content", colour);
+      }
+    }
     function wearScheme() {
       var worn = scheme;
       if (scheme === "auto") {
         worn = darkDevice && darkDevice.matches ? "dark" : "light";
       }
       root.setAttribute("data-scheme", worn);
+      wearBars();
     }
     root.setAttribute("data-layout", layout);
     wearScheme();
@@ -958,29 +978,42 @@
     }
     // The app.  On the page of the player: the favourites, and the way to
     // put the page on a home screen.  As a part of another page: a link
-    // to that page, nothing more.
+    // to that page, nothing more.  The stage is always there and has them
+    // among its buttons, before the one for the link; the other layouts
+    // have no player until an episode is chosen, so there they stand in a
+    // row of their own.
     var appBar = element("div", "rr-app");
-    var favs = element("button", "rr-chip rr-favs");
+    var favs = element("button", stage ? "rr-button rr-favs" : "rr-chip rr-favs");
     favs.type = "button";
     favs.appendChild(icon("star"));
     var favsLabel = element("span");
     favs.appendChild(favsLabel);
     favs.hidden = !kept;
-    var install = element("button", "rr-chip rr-install");
+    var install = element("button", stage ? "rr-button rr-get rr-install" : "rr-chip rr-install");
     install.type = "button";
     install.hidden = true;
-    var open = element("a", "rr-open");
+    var open = element("a", stage ? "rr-button rr-get rr-open" : "rr-open");
     open.target = "_blank";
     open.rel = "noopener";
+    if (stage) {
+      // a sign says it there, and the one button that is to be seen
+      install.appendChild(icon("phone"));
+      open.appendChild(icon("phone"));
+    }
     var hint = element("p", "rr-hint");
     hint.setAttribute("role", "status");
     hint.hidden = true;
+    var ofApp = [];
     if (alone) {
-      appBar.appendChild(favs);
-      appBar.appendChild(install);
+      ofApp = [favs, install];
     } else if (appUrl) {
       open.href = appUrl;
-      appBar.appendChild(open);
+      ofApp = [open];
+    }
+    if (!stage) {
+      ofApp.forEach(function (part) {
+        appBar.appendChild(part);
+      });
     }
     var list = element("ol", "rr-list");
     var message = element("div", "rr-message");
@@ -1087,7 +1120,7 @@
       top.appendChild(play);
       top.appendChild(now);
       top.appendChild(art);
-      row = [back, forward, status, spacer, volume, copy, own];
+      row = [back, forward, status, spacer, volume].concat(appUrl ? ofApp : [], [copy, own]);
       parts = [top, seek, controls];
     }
     row.forEach(function (part) {
@@ -1098,15 +1131,24 @@
     });
     var order = stage ? [player, days, date, message, list] : [days, message, list, player];
     if (appUrl && alone) {
-      // above the days: the favourites are another way through the same episodes
-      order.splice(order.indexOf(days), 0, appBar, hint);
-    } else if (appUrl) {
+      // above the days: the favourites are another way through the same
+      // episodes.  The stage has the buttons itself; how to install is
+      // said below it, so the stage stays as high as it is.
+      (stage ? [hint] : [appBar, hint]).forEach(function (part) {
+        order.splice(order.indexOf(days), 0, part);
+      });
+    } else if (appUrl && !stage) {
       order.splice(order.indexOf(list) + 1, 0, appBar);
     }
     order.forEach(function (part) {
       inner.appendChild(part);
     });
     root.appendChild(inner);
+    if (!inPage) {
+      // the page of the player itself: a page of another website has its own bars
+      bars = document.querySelector('meta[name="theme-color"][data-follow]');
+      wearBars();
+    }
 
     // ---- small helpers -----------------------------------------------------
 
@@ -1333,10 +1375,21 @@
         return;
       }
       var text = state.text;
-      open.textContent = text.open_app;
       favsLabel.textContent = text.favourites;
+      // narrow, the stage shows the star alone: the name is said all the same
+      favs.setAttribute("aria-label", text.favourites);
+      favs.title = text.favourites;
       favs.setAttribute("aria-pressed", state.favouritesOnly ? "true" : "false");
-      install.textContent = text.install;
+      if (stage) {
+        // a sign alone: what it does is said to a pointer and to a screen reader
+        open.setAttribute("aria-label", text.open_app);
+        open.title = text.open_app;
+        install.setAttribute("aria-label", text.install);
+        install.title = text.install;
+      } else {
+        open.textContent = text.open_app;
+        install.textContent = text.install;
+      }
       // Offered where the browser says it can install the page, and on a
       // phone, where its menu can.  Not inside the app.
       install.hidden =
@@ -1752,7 +1805,8 @@
         about.appendChild(image);
       }
       // how long it is: for a layout that does not say so in the row
-      about.appendChild(element("p", "rr-length", spanLabel(episode)));
+      var length = element("p", "rr-length", spanLabel(episode));
+      about.appendChild(length);
       if (episode.description) {
         about.appendChild(element("p", null, episode.description));
       }
@@ -1787,9 +1841,14 @@
         star.addEventListener("click", function () {
           toggleFavourite(episode.show);
         });
-        var marking = element("p", "rr-marking");
-        marking.appendChild(star);
-        about.appendChild(marking);
+        if (stage) {
+          // at the top of what opens, beside how long the episode is
+          length.appendChild(star);
+        } else {
+          var marking = element("p", "rr-marking");
+          marking.appendChild(star);
+          about.appendChild(marking);
+        }
       }
       item.appendChild(about);
     }

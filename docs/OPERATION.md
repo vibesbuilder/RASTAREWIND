@@ -76,6 +76,7 @@ In `rastarewind.toml`:
 | `scheme` | `"light"`, `"dark"`, or `"auto"` - dark where the device of the listener asks for it |
 | `theme_css` | the style sheet with the looks of the station (below); empty for the looks of the player |
 | `station_logo` | the logo of the station, shown where a show has no picture (below); empty for the one RASTATIME delivers |
+| `favicon` | a picture for the tab of a browser (below); empty for the symbol of the app, where there is one |
 | `ffmpeg_dir` | the folder of `ffmpeg.exe` - a task does not have the search path of a user |
 | `publish_days` | how long an episode stays online: the day of its broadcast and this many days more (7 unless changed, 30 at the most). Not more than the number of days the export of RASTATIME looks back |
 | `raw_retention_days` | how long the recordings are kept (10 unless changed, 90 at the most): two days more than `publish_days` or longer, so that whatever is online can be cut again |
@@ -95,7 +96,8 @@ picture that is not what its name says, or that cannot be made smaller, is
 refused like any other delivered file (section 9). `public\img\` also
 appears with a logo of the station set in the configuration (below).
 With the player as an app (below) the run adds `public\manifest.json`
-and `public\app\` with the symbols.
+and `public\app\` with the symbols. A picture for the tab of a browser
+(below) becomes `public\favicon.png`.
 
 ### The looks of the station
 
@@ -173,6 +175,29 @@ chosen; the other two layouts show nothing of the player until then.
   stays online meanwhile.
 - With no logo at all, a show without a picture has none, as before.
 
+**The symbol in the tab of a browser** (favicon). The page of the player
+names one where there is one:
+
+- With the app switched on (below) it is the symbol of the app, and
+  nothing is to be done.
+- To name another - or one without an app -, put a picture next to the
+  style sheet and name it in `rastarewind.toml`:
+  `favicon = "C:/rastarewind-data/theme/favicon.png"`. It comes before
+  the symbol of the app.
+- A PNG, JPEG or WebP file of 2 MB at most, 48 pixels a side at the
+  least; a square is best. The run makes `public\favicon.png` from it, 96
+  pixels a side: the picture whole, and seen through around it where it
+  is no square. A PNG one can see through stays one. A browser puts the
+  symbol on a light tab and on a dark one: choose a picture that stands
+  on both.
+- The page names the symbol from the run after the one that made it. A
+  browser keeps such a symbol for a long time; the page names it with a
+  mark of its content, so that a new one is taken.
+- A file that cannot be read or is no picture is said by every run until
+  it is put right; the symbol from before stays online meanwhile.
+- It is the symbol of the page of the player. A website that takes the
+  player in (section 8) keeps its own.
+
 ### The player as an app
 
 A phone can put the page of the player on its home screen. Opened from
@@ -187,6 +212,7 @@ enabled = true
 name = ""
 icon = ""
 colour = "#ffffff"
+bars = ""
 layout = "stage"
 ```
 
@@ -195,7 +221,8 @@ layout = "stage"
 | `enabled` | `true` switches it on: manifest, symbols, the entry to install, the favourites |
 | `name` | the name below the symbol, 45 characters at most - a home screen shows about twelve. Empty: the name of the station as RASTATIME gives it |
 | `icon` | a picture of one's own for the symbol. Empty: the logo of the station |
-| `colour` | behind the symbol, and of the bars of the app and its screen while it starts: `"#rrggbb"`, white unless set |
+| `colour` | behind the symbol: `"#rrggbb"`, white unless set |
+| `bars` | the colour of the bars of the phone around the app, and of its screen while it starts: `"#rrggbb"`. Empty: they go with the page (below) |
 | `layout` | how the app lays itself out: `"stage"` unless set. The page and the website keep their layout |
 
 **The symbol.** Every run looks whether the symbols in `public\app\` are
@@ -216,6 +243,25 @@ what lets it through.
 - A file that cannot be read or is no picture is said by every run until
   it is put right; the symbols from before stay meanwhile.
 
+**The bars of the phone.** Above the app a phone shows a bar of its own
+- the time, the battery - and below it, on many, the bar with its
+buttons. On Android they wear a colour the app names.
+
+- With `bars` empty they go with the page: the page names what stands at
+  its upper edge - the stage, or its background - in light and in dark,
+  as it is at that moment. While the app starts and the page is not there
+  yet, they wear `colour`, the one behind the symbol.
+- With a colour in `bars` they wear that one, always, and so does the
+  screen while the app starts: `bars = "#000000"` for black bars, around
+  a light page too.
+- What the lower bar wears is the business of the browser that installed
+  the app, and not the same in every version: some take it from what the
+  app named when it was installed, some from the page. Where it does not
+  go with the page, name a colour in `bars`.
+- A phone that has the app reads its colours again only now and then
+  (below). To see a change at once, remove the app from the home screen
+  and install it anew.
+
 **The web server** needs nothing new if it is set up as in section 6: the
 manifest is a `.json` file and the symbols are `.png` files in the folder
 of the player, and HTTPS is asked for there already.
@@ -235,10 +281,21 @@ The player on the website (section 8) shows a link "Open as app" instead:
 it opens the page of the player, where the entry is. Tell the listeners
 the address of the player, or show the link.
 
+In the stage layout both are a button with the sign of a phone, in the
+colour of the player, among the buttons of the stage and before the one
+for the link; a pointer on it, and a screen reader, are told what it does.
+The other two layouts have no player before an episode is chosen: there
+the entry stands in a row above the days, and the link below the
+episodes.
+
 **Favourites.** With the app switched on, an opened episode has a star for
 its show, and a button "Favourites" shows the episodes of the marked shows
 alone, from every day that is online. This is on the page of the player
-and in the app - not in the player on the website.
+and in the app - not in the player on the website. In the stage layout
+the button stands among the buttons of the stage - a star alone, where
+the player is narrow - and the star of a show beside how long the opened
+episode is. In the other two layouts the button stands above the days,
+and the star below what is said about the episode.
 
 What is kept, for a station that tells its listeners what is kept on their
 devices: the numbers of the marked shows, in the storage a browser has for
@@ -699,6 +756,54 @@ curl.exe -s -o NUL -w "%{http_code}" https://rewind.example.org/raw/            
 ```
 
 The names of the audio files are in `programme.json`.
+
+### Another address for the player
+
+The player can move to another address - to a name of its own, for one.
+Some things belong to the address and do not move with it:
+
+- **An installed app** (section 3) belongs to the address it was installed
+  from. Under the new address it is another app: it is installed anew, and
+  the one from before is removed by its owner.
+- **Favourites** are kept by a browser for the address. They do not come
+  along; a listener marks the shows again.
+- **The lines on the website** (section 8) name the address of the player.
+- **A link** to an episode that somebody copied names the old address.
+
+So move before many listeners have the app, and in this order:
+
+1. The new name gets its record in the DNS, pointing at the web server.
+   Wait until it answers from outside.
+2. The web server serves the folder under both names: in the entry
+   (above) the new name stands beside the old one -
+   `old.example.org, rewind.example.org {` -, checked and loaded as ever.
+   Caddy fetches the certificate for the new name by itself, which it can
+   only do once the name points at it. Nothing else in the entry changes:
+   the lines for the website name the website, not the player.
+3. `public_base_url` in `rastarewind.toml` gets the new address.
+4. The lines on the website get the new address (section 8) - and a
+   content security policy of the website, if it has one.
+5. Tell the listeners. Who has the app installs it anew from the new
+   address.
+6. Once the access log shows nobody asking under the old name any more
+   (`request>host`), let that name lead on to the new one - a site of its
+   own in the entry, in place of the old name beside the new:
+
+   ```
+   old.example.org {
+   	redir https://rewind.example.org{uri} permanent
+   }
+   ```
+
+   Not before step 4: the answer that leads on carries no permission for
+   the website, so the script in its page gets nothing through it. And
+   keep the old name in the DNS as long as anything else needs it - the
+   delivery of the studio, if it names the machine by it.
+
+Both forms were tried with a Caddy started for it on one machine: under
+two names the same files, types and permissions, the page with the sums
+closed under both; then the old name leading on, path and query kept. The
+move of a player that listeners use was not tried.
 
 ## 7. Going online
 

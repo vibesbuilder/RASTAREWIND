@@ -82,7 +82,7 @@ def test_without_the_app_the_page_says_nothing_of_one(box, made):
     assert box.value("app_icon") is None
     page = page_of(box)
     assert 'data-app=""' in page
-    for word in ("manifest", "apple-touch-icon", "theme-color", "__APP"):
+    for word in ("manifest", "apple-touch-icon", "theme-color", 'rel="icon"', "__APP"):
         assert word not in page.replace("manifest-src", ""), word
     embed = (cfg.public_dir / "embed.js").read_text(encoding="utf-8")
     assert 'var APP = "";' in embed
@@ -162,7 +162,7 @@ def test_the_symbols_follow_what_they_are_made_from(box, made, ffmpeg, tmp_path)
     manifest = manifest_of(box)
     assert manifest["theme_color"] == manifest["background_color"] == "#123456"
     assert all(icon["src"].endswith("?v=" + second[5:]) for icon in manifest["icons"])
-    assert '<meta name="theme-color" content="#123456">' in page_of(box)
+    assert '<meta name="theme-color" content="#123456" data-follow="page">' in page_of(box)
 
     # another logo
     shutil.copyfile(made["wide"], logo.with_suffix(".jpg"))
@@ -332,7 +332,8 @@ def test_the_page_names_the_manifest_and_where_the_app_starts(box, made):
     page = page_of(box)
     assert '<link rel="manifest" href="manifest.json">' in page
     assert '<link rel="apple-touch-icon" href="app/icon-180.png">' in page
-    assert f'<meta name="theme-color" content="{TEAL}">' in page
+    # no colour of their own: the bars of a phone go with the page
+    assert f'<meta name="theme-color" content="{TEAL}" data-follow="page">' in page
     assert 'data-app="./?layout=stage"' in page
     assert "__APP" not in page
     embed = (box.cfg().public_dir / "embed.js").read_text(encoding="utf-8")
@@ -349,6 +350,27 @@ def test_the_app_starts_in_the_layout_of_the_configuration(box, layout):
     box.run()
     assert manifest_of(box)["start_url"] == f"./?layout={layout}"
     assert f'data-app="./?layout={layout}"' in page_of(box)
+
+
+def test_bars_of_their_own_colour_stay_as_they_are(box, made, ffmpeg):
+    """Around the app and while it starts; the symbol keeps its own colour."""
+    box.settings["station_logo"] = made["logo"]
+    box.settings["app"] = App(enabled=True, colour=TEAL, bars="#101418")
+    assert box.run().errors == []
+    manifest = manifest_of(box)
+    assert manifest["theme_color"] == manifest["background_color"] == "#101418"
+    page = page_of(box)
+    assert '<meta name="theme-color" content="#101418">' in page
+    assert "data-follow" not in page
+    assert point(box.cfg().app_dir / "icon-512.png", ffmpeg, 0, 0) == TEAL
+    # taken away again, they go with the page and start in the colour of the symbol
+    mark = box.value("app_icon")
+    box.settings["app"] = App(enabled=True, colour=TEAL)
+    assert box.run(LATER + timedelta(minutes=5)).errors == []
+    assert manifest_of(box)["theme_color"] == TEAL
+    assert "data-follow" in page_of(box)
+    # the symbols are none of the bars' business
+    assert box.value("app_icon") == mark
 
 
 def test_the_name_of_the_app(box):
@@ -405,3 +427,134 @@ def test_switched_off_again_the_app_goes(box, made):
     assert 'data-app=""' in page_of(box)
     # the logo of the station is none of the app's
     assert len(list(cfg.public_pictures_dir.iterdir())) == 1
+
+
+# -- the symbol in the tab of a browser -------------------------------------------------------
+
+
+def tab_link(box) -> list[str]:
+    return re.findall(r'<link rel="icon" type="image/png" href="([^"]+)">', page_of(box))
+
+
+def test_the_symbol_of_the_app_stands_in_the_tab_of_a_browser(box, made):
+    box.settings["station_logo"] = made["logo"]
+    assert box.run().errors == []
+    # the page is written before the symbols are made: the run after names it
+    assert tab_link(box) == []
+    assert box.run(LATER + timedelta(minutes=5)).errors == []
+    (address,) = tab_link(box)
+    cfg = box.cfg()
+    assert re.fullmatch(r"app/icon-192\.png\?v=[0-9a-f]{12}", address)
+    assert (cfg.public_dir / address.split("?")[0]).is_file()
+    assert not (cfg.public_dir / app.TAB[0]).exists()
+    # another colour, another symbol: a browser is told so
+    box.settings["app"] = App(enabled=True, colour="#123456")
+    for minutes in (10, 15):
+        assert box.run(LATER + timedelta(minutes=minutes)).errors == []
+    assert tab_link(box) != [address]
+
+
+def test_a_picture_of_ones_own_for_the_tab(box, made, ffmpeg, ffprobe, tmp_path):
+    """With or without an app; whole on a square, and seen through around it."""
+    box.settings["app"] = App()
+    source = tmp_path / "tab.jpg"
+    shutil.copyfile(made["wide"], source)  # three wide, two high
+    box.settings["favicon"] = source
+    assert box.run().errors == []
+    cfg = box.cfg()
+    target = cfg.public_dir / app.TAB[0]
+    found = pictures.inspect(target, ffprobe)
+    assert (found["codec"], found["width"], found["height"]) == ("png", 96, 96)
+    assert found["alpha"] is True
+    raw = subprocess.run(
+        [ffmpeg, "-v", "error", "-i", str(target), "-frames:v", "1",
+         "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
+        check=True, capture_output=True,
+    ).stdout  # fmt: skip
+    through = [raw[(y * 96 + 48) * 4 + 3] for y in (2, 48, 93)]
+    assert through == [0, 255, 0]
+    assert re.fullmatch(r"[0-9a-f]{16}", box.value("tab_icon"))
+    assert [entry.name for entry in cfg.work_dir.iterdir()] == []
+    # the page names it from the next run on, and nothing of an app
+    assert tab_link(box) == []
+    stamp = target.stat().st_mtime_ns
+    assert box.run(LATER + timedelta(minutes=5)).errors == []
+    (address,) = tab_link(box)
+    assert re.fullmatch(r"favicon\.png\?v=[0-9a-f]{12}", address)
+    assert "manifest" not in page_of(box).replace("manifest-src", "")
+    # nothing is made twice
+    assert target.stat().st_mtime_ns == stamp
+
+    # another picture: another symbol, and another address for it
+    shutil.copyfile(made["small"], source)
+    mark = box.value("tab_icon")
+    for minutes in (10, 15):
+        assert box.run(LATER + timedelta(minutes=minutes)).errors == []
+    assert box.value("tab_icon") != mark
+    assert tab_link(box) != [address]
+
+    # it comes before the symbol of the app
+    box.settings["station_logo"] = made["logo"]
+    box.settings["app"] = App(enabled=True)
+    for minutes in (20, 25):
+        assert box.run(LATER + timedelta(minutes=minutes)).errors == []
+    assert tab_link(box)[0].startswith("favicon.png?v=")
+
+    # and without it the symbol of the app stands there again
+    del box.settings["favicon"]
+    for minutes in (30, 35):
+        assert box.run(LATER + timedelta(minutes=minutes)).errors == []
+    assert not target.exists() and box.value("tab_icon") is None
+    assert tab_link(box)[0].startswith("app/icon-192.png?v=")
+
+
+def test_a_picture_for_the_tab_that_cannot_be_used_changes_nothing(box, made, ffmpeg, tmp_path):
+    box.settings["app"] = App()
+    source = tmp_path / "tab.png"
+    shutil.copyfile(made["logo"], source)
+    box.settings["favicon"] = source
+    assert box.run().errors == []
+    cfg = box.cfg()
+    target = cfg.public_dir / app.TAB[0]
+    good, mark = target.read_bytes(), box.value("tab_icon")
+    small = tmp_path / "small.png"
+    subprocess.run(
+        [ffmpeg, "-v", "error", "-y", "-i", str(made["logo"]),
+         "-vf", "scale=47:120", "-frames:v", "1", str(small)],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    cases = [
+        (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "favicon: it is not a picture"),
+        (made["wide"].read_bytes(), "favicon: its content is not png"),
+        (small.read_bytes(), "favicon: a side is shorter than 48 pixels"),
+        (
+            b"\x89PNG\r\n\x1a\n" + b"\x00" * (2 * 1024 * 1024),
+            "favicon: a picture may have 2 MB at most",
+        ),
+    ]
+    later = LATER
+    for content, said in cases:
+        source.write_bytes(content)
+        for _ in range(2):
+            later += timedelta(minutes=5)
+            assert box.run(later).errors == [said]
+        assert (target.read_bytes(), box.value("tab_icon")) == (good, mark)
+        assert [entry.name for entry in cfg.work_dir.iterdir()] == []
+    source.unlink()
+    (error,) = box.run(later + timedelta(minutes=5)).errors
+    assert error.startswith("favicon cannot be read: ")
+    assert target.read_bytes() == good
+    assert len(tab_link(box)) == 1
+
+
+def test_a_tool_that_does_not_answer_is_not_a_bad_picture_for_the_tab(box, made, monkeypatch):
+    def silent(command):
+        raise pictures.ToolTrouble("the tool did not answer: TimeoutExpired")
+
+    monkeypatch.setattr(pictures, "_run", silent)
+    box.settings["app"] = App()
+    box.settings["favicon"] = made["logo"]
+    assert box.run().errors == []
+    assert box.value("tab_icon") is None
+    assert not (box.cfg().public_dir / app.TAB[0]).exists()
+    assert [entry.name for entry in box.cfg().work_dir.iterdir()] == []

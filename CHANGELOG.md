@@ -23,6 +23,15 @@
   star, and the list can show the episodes of the marked shows alone,
   from every day that is online. They are kept in the browser, on the
   device, and only on the page of the player itself.
+- `bars` in `[app]`: the colour of the bars a phone shows around the app
+  and of its screen while it starts. Empty - as it is unless set -, the
+  bars go with the page: its script names what stands at the upper edge
+  of the page, in light and in dark.
+- `favicon`: a picture for the tab of a browser, made into
+  `favicon.png` by the run. Without one, the page names the symbol of
+  the app, where the app is switched on.
+- `docs/OPERATION.md`, section 6: moving the player to another address -
+  what belongs to the address, and the order of the steps.
 
 ### Changed
 
@@ -32,6 +41,16 @@
   does not load. A logo is shown whole, never cut to a square.
 - In the stage layout the logo of the station also stands in the stage
   before an episode is chosen.
+- In the stage layout the app has its place among the buttons of the
+  stage, before the one for the link: the list of the favourites - a
+  star alone where the player is narrow -, the entry to install and, on
+  a website, the link to the app, the last two as a button with the sign
+  of a phone in the colour of the player. The star of a show stands
+  beside how long the opened episode is. The other two layouts are as
+  before.
+- The colour of `[app]` is the colour behind the symbol only; it used to
+  be the colour of the bars of the app as well. An app that is installed
+  shows the change when the phone reads its manifest again.
 - The player no longer keeps nothing at all in the browser, where a
   station switches the app on: the favourite shows are kept there. With
   the app off - as it is unless set - nothing has changed.

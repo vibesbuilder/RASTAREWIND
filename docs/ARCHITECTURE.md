@@ -738,6 +738,7 @@ In `public\`, next to the published episodes:
 | `*.woff2`, `*.woff` | font files of the station, where it has any (section 5.9) |
 | `programme.json` | what is online - written by the run |
 | `manifest.json`, `app\icon-*.png` | the player as an app, where the configuration asks for it (section 5.12) |
+| `favicon.png` | the symbol in the tab of a browser, where the configuration names a picture for it (section 5.12) |
 
 The first four come out of the package (`rastarewind/web/`) and are put
 into `public\` by every run; a file that is already right is not touched.
@@ -1446,8 +1447,8 @@ symbols; the run makes both when the configuration asks for them (`[app]`,
 - **Off unless it is switched on**, because with it the page keeps
   something in the browser (below). A station that switches it on has
   decided that.
-- **The manifest** (`manifest.json`) says the name, the colour of the
-  bars, the symbols and the address the app starts at. The name is the
+- **The manifest** (`manifest.json`) says the name, the colours, the
+  symbols and the address the app starts at. The name is the
   one of the configuration; else the name of the station as RASTATIME
   gives it, with what the page is called; else that alone. `id` is the
   path of `public_base_url`, where that is set: who the app is must not
@@ -1472,6 +1473,29 @@ symbols; the run makes both when the configuration asks for them (`[app]`,
   shape of their own, where only the middle is sure to be seen. For a
   picture of one's own there is no such second file: nobody knows what of
   it may be cut.
+- **The colour of the symbol is not the colour of the bars.** A logo
+  wants a ground it stands well on, often white; the bars of a phone in
+  that colour glare around a dark page. So the bars have a setting of
+  their own (`bars`). Empty, they go with the page: the page names the
+  colour of the symbol in its head, marked `data-follow`, and the script
+  puts in its place what stands at the upper edge of the page - the
+  stage, or the ground of the page - as the browser has worked it out,
+  and again when the device changes between light and dark. The program
+  cannot do that itself: the colours are those of the style sheet of the
+  station, which only a browser reads. The manifest holds one colour for
+  the bars and one for the screen at the start, and cannot tell light
+  from dark; it keeps the colour of the symbol there. With a colour in
+  `bars`, manifest and page name that one and the script leaves it
+  alone. Never in a page of another website: its bars are its own.
+- **The symbol in the tab of a browser** is the 192-pixel symbol of the
+  app - or, with or without an app, made from a picture the
+  configuration names (`favicon`): whole on a square of 96 pixels, seen
+  through around it, as `favicon.png` in the folder of the player. The
+  page names it with a checksum of the file as it lies there. So the
+  line appears with the run after the one that made the file, never
+  before the file is there, and a changed symbol has another address.
+  No `.ico` file: every browser that runs the player takes a PNG, and a
+  web server set up for the pictures sends its type already.
 - **Not in `public\img\`.** That folder holds what the programme names,
   and what nobody names there goes. The symbols keep their names - a
   phone asks for them again -, and the manifest names them with a mark of
@@ -1498,6 +1522,20 @@ in a frame - the player ends with one link, "Open as app", to the address
 the app starts at, in a new window: a part of another page cannot be
 installed, and a frame may not ask.
 
+**Where they stand.** The stage is on the page from the start, so it has
+the app among its buttons, between the volume and the button for the
+link: the list of the favourites, and the entry to install - in a website
+the link in its place. Entry and link are a button with the sign of a
+phone, filled with the colour of the player: the way to the app is to be
+seen among the other buttons, and a word would not fit a narrow stage.
+What it does is said as its name and to a pointer. The button of the
+favourites says its word where there is room, and is a star alone where
+the player is narrow. How to install, where the browser does not ask, is
+said below the stage and not in it: the stage stays as high as it is. The
+other two layouts have no player before an episode is chosen, so there
+the favourites and the entry stand in a row above the days, and the link
+of a website below the episodes.
+
 **Favourites.** A listener marks shows, and the list can show the episodes
 of the marked shows alone: from every day that is online, the newest
 first, with a heading where a day begins.
@@ -1513,8 +1551,10 @@ first, with a heading where a day begins.
   So the player on a website has no star, and its link leads to where
   there is one.
 - **The star stands with the opened episode**, not in every row: a row is
-  a button, and a button inside a button is none. A row of a marked show
-  wears a small star after its name.
+  a button, and a button inside a button is none. In the stage layout it
+  stands at the top of what opens, beside how long the episode is; in the
+  other two, where the row says how long, below what is said about the
+  episode. A row of a marked show wears a small star after its name.
 - **Taking a mark away does not rebuild the list.** The listener is on
   the star at that moment and may put it back. The list of the favourites
   is made anew when it is opened the next time.
@@ -1527,8 +1567,11 @@ first, with a heading where a day begins.
   Favourites are a comfort, not a record; nothing else depends on them.
 
 Tried by hand, in one browser (Chromium engine) at desktop width and at an
-emulated phone width, light and dark, with generated recordings: the bar
-of the app in the three layouts, nothing sticking out at 375 pixels;
+emulated phone width, light and dark, with generated recordings: the
+buttons of the app in the stage and their row in the other two layouts,
+nothing sticking out at 375 pixels, the stage as high as before; the
+colour the page names for the bars, which followed the stage in light
+and in dark and the ground of the page in the other layouts;
 marking a show in the opened episode, the marks there again after loading
 anew; the list of the favourites, its words with no favourite and with
 none online; a link to an episode outside the favourites; a change made in
@@ -1538,17 +1581,23 @@ a browser put on by hand - asked once, then gone -, on the emulated phone
 with its words on where the menu has it, and inside an app, put on by
 hand: no entry. A page with the player by a script and in a frame: the
 link in both, no star and no mark, though favourites were kept for the
-same address. With the app switched off again: no bar, no star, no mark
-and no link, and what the browser had kept was left where it lay, unread.
+same address. With the app switched off again: no button of the app, no
+star, no mark and no link, and what the browser had kept was left where
+it lay, unread.
 The symbols were looked at, and their corners measured: the colour that
 was asked for. The self-test covers reading and writing the
 list (`favouritesFrom`, `favouritesWith`) and the address the app starts
 at (`appStartOf`).
 
-Not tried: installing - on a phone, on an iPhone, in a browser on a
-computer; so neither what a home screen makes of the symbols, nor whether
-a browser hands over its question without a file in the background. A
-browser that refuses to keep anything; Firefox, Safari, a screen reader.
+Installed on one Android phone: the symbol on the home screen, and the
+app without the bars of a browser.
+
+Not tried: installing on an iPhone and in a browser on a computer;
+whether a browser hands over its question without a file in the
+background; what the bars of a phone wear with `bars` empty and with a
+colour in it - only a phone shows that, and the lower bar is not the
+same matter in every browser. A browser that refuses to keep anything;
+Firefox, Safari, a screen reader.
 
 ## 6. Telling somebody
 

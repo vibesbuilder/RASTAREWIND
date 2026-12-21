@@ -57,6 +57,8 @@ STATION_LOGO = "station_logo"
 #: what the symbols of the app were made from: the kind of the picture
 #: ("icon" or "logo") and a mark of its content and the colour
 APP_ICON = "app_icon"
+#: a mark of the picture the symbol for the tab of a browser was made from
+TAB_ICON = "tab_icon"
 
 _COLOUR = re.compile(r"#?([0-9A-Fa-f]{6})$")
 

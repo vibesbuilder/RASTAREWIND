@@ -34,6 +34,7 @@ _MAIN_KEYS = {
     "scheme",
     "theme_css",
     "station_logo",
+    "favicon",
     "data_dir",
     "inbox_dir",
     "publish_days",
@@ -45,7 +46,7 @@ _MAIN_KEYS = {
 }
 _EXCLUDE_KEYS = {"show_ids", "show_names"}
 _STATS_KEYS = {"access_log", "keep_days", "studio_file"}
-_APP_KEYS = {"enabled", "name", "icon", "colour", "layout"}
+_APP_KEYS = {"enabled", "name", "icon", "colour", "bars", "layout"}
 _NOTIFY_KEYS = {"silence_minutes", "min_free_gb", "repeat_hours", "telegram", "email"}
 _TELEGRAM_KEYS = {"token_file", "chat_id", "api_url"}
 _EMAIL_KEYS = {"host", "port", "security", "user", "password_file", "sender", "recipients"}
@@ -86,8 +87,11 @@ class App:
     name: str = ""
     #: a square picture for the symbol; None = the logo of the station on a square
     icon: Optional[Path] = None
-    #: the colour behind the symbol and of the bars of the app
+    #: the colour behind the symbol
     colour: str = "#ffffff"
+    #: the colour of the bars of a phone around the app, and of the screen
+    #: while it starts; empty = they go with the page, and start in ``colour``
+    bars: str = ""
     #: how the app lays itself out
     layout: str = "stage"
 
@@ -166,6 +170,9 @@ class Config:
     #: the logo of the station: a picture that stands where a show has none.
     #: None = the one the studio delivers, if it delivers one
     station_logo: Optional[Path] = None
+    #: a picture for the tab of a browser.  None = the symbol of the app,
+    #: where the station offers one
+    favicon: Optional[Path] = None
     exclude_show_ids: frozenset[int] = field(default_factory=frozenset)
     #: lower-cased names
     exclude_show_names: frozenset[str] = field(default_factory=frozenset)
@@ -380,6 +387,9 @@ def _app(data: dict) -> App:
     colour = _text(table, "colour", where).lower() or "#ffffff"
     if not _COLOUR.match(colour):
         raise ConfigError(f"{where}.colour must be a colour like \"#1a2b3c\"")
+    bars = _text(table, "bars", where).lower()
+    if bars and not _COLOUR.match(bars):
+        raise ConfigError(f"{where}.bars must be a colour like \"#1a2b3c\", or empty")
     layout = _text(table, "layout", where).lower() or "stage"
     if layout not in LAYOUTS:
         raise ConfigError(f"{where}.layout must be one of: {', '.join(LAYOUTS)}")
@@ -388,6 +398,7 @@ def _app(data: dict) -> App:
         name=name,
         icon=icon,
         colour=colour,
+        bars=bars,
         layout=layout,
     )
 
@@ -435,6 +446,7 @@ def parse_config(data: dict) -> Config:
         "scheme",
         "theme_css",
         "station_logo",
+        "favicon",
     ):
         if not isinstance(main.get(key, ""), str):
             raise ConfigError(f"{key} must be text")
@@ -449,6 +461,11 @@ def parse_config(data: dict) -> Config:
         raise ConfigError("station_logo must be an absolute path")
     if station_logo and Path(station_logo).suffix.lower() not in LOGO_SUFFIXES:
         raise ConfigError("station_logo must be a .jpg, .png or .webp file")
+    favicon = main.get("favicon", "").strip()
+    if favicon and not Path(favicon).is_absolute():
+        raise ConfigError("favicon must be an absolute path")
+    if favicon and Path(favicon).suffix.lower() not in LOGO_SUFFIXES:
+        raise ConfigError("favicon must be a .jpg, .png or .webp file")
     language = main.get("language", "en").strip().lower()
     if language not in LANGUAGES:
         raise ConfigError(f"language must be one of: {', '.join(LANGUAGES)}")
@@ -483,6 +500,7 @@ def parse_config(data: dict) -> Config:
         scheme=scheme,
         theme_css=Path(theme_css) if theme_css else None,
         station_logo=Path(station_logo) if station_logo else None,
+        favicon=Path(favicon) if favicon else None,
         exclude_show_ids=frozenset(show_ids),
         exclude_show_names=frozenset(n.strip().casefold() for n in show_names if n.strip()),
         notify=_notify(data),

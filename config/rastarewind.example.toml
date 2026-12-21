@@ -81,6 +81,14 @@ theme_css = ""
 # station_logo = "C:/rastarewind-data/theme/logo.png"
 station_logo = ""
 
+# A picture for the tab of a browser (favicon): a PNG, JPEG or WebP file of
+# 2 MB at most, 48 pixels a side at the least, best a square.  Every run
+# makes public\favicon.png from it and the page names that file.  Empty:
+# the symbol of the app, where the app is switched on ([app] below); with
+# neither, the page names none.
+# favicon = "C:/rastarewind-data/theme/favicon.png"
+favicon = ""
+
 # Folder that holds ffmpeg.exe and ffprobe.exe.  Empty: look on PATH.
 ffmpeg_dir = ""
 
@@ -112,9 +120,14 @@ name = ""
 # icon = "C:/rastarewind-data/theme/app.png"
 icon = ""
 
-# The colour behind the symbol, of the bars of the app and of its screen
-# while it starts: "#rrggbb".
+# The colour behind the symbol: "#rrggbb".
 colour = "#ffffff"
+
+# The colour of the bars a phone shows around the app - above it the one
+# with the time, below it the one with its buttons - and of the screen
+# while the app starts: "#rrggbb", "#000000" for black.  Empty: they go
+# with the page, light or dark as it is, and start in the colour above.
+bars = ""
 
 # How the app lays itself out: "schedule", "list" or "stage".  The page and
 # the website keep the layout set above.

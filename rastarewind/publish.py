@@ -715,13 +715,15 @@ def app_pass(cfg: Config, store: Store, result: RunResult) -> None:
     """
     The player as an app: its symbols and its manifest, or neither where
     the configuration asks for no app.  After the pictures: the logo of
-    the station may be what the symbols are made from.  What is wrong is
-    said with every run, like anything else in the configuration.
+    the station may be what the symbols are made from.  And the symbol for
+    the tab of a browser, where the configuration names a picture for it.
+    What is wrong is said with every run, like anything else in the
+    configuration.
     """
     try:
-        wrong = app.tend(cfg, store)
-        if wrong:
-            result.errors.append(wrong)
+        for wrong in (app.tend(cfg, store), app.tend_tab(cfg, store)):
+            if wrong:
+                result.errors.append(wrong)
         if player.write_manifest(cfg, store):
             logger.info("player: %s written", app.MANIFEST_NAME)
     except OSError as exc:

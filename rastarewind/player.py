@@ -57,7 +57,8 @@ SCHEME_MARK = "__SCHEME__"
 #: in those two: where the app starts, seen from the folder of the player;
 #: nothing where the configuration asks for no app
 APP_MARK = "__APP__"
-#: in the page: what its head says for the app
+#: in the page: what its head says - the symbol for the tab of a browser,
+#: and what an app needs
 APP_HEAD_MARK = "<!-- __APP_HEAD__ -->\n"
 #: font files a station may put next to its style sheet; they are served
 #: under their own names, so the name has to be a plain one
