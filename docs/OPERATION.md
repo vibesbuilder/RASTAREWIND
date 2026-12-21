@@ -170,6 +170,10 @@ of a phone. The same goes for a picture of a show that does not load.
 
 ## 4. The inbox
 
+A station without RASTATIME delivers the same files with a sender of its
+own: [DELIVERY.md](DELIVERY.md) says which, and in which order. The
+account below is the same for it.
+
 The studio delivers by SFTP. How the server is set up for that, and what it
 refuses, is in the architecture notes, section 3.5. What the studio needs
 for the settings of the export in RASTATIME: host, port, account, and the

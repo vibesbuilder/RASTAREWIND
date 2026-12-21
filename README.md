@@ -12,6 +12,9 @@ file per episode out of them, keeps it online for a set number of days and
 deletes it afterwards. The player is a page of static files; a website
 takes it in by a script or in a frame.
 
+A station with another automation system delivers the same files with a
+sender of its own: [docs/DELIVERY.md](docs/DELIVERY.md).
+
 Version 0.1.0 - what changed is in the [changelog](CHANGELOG.md).
 
 ## Features
@@ -94,7 +97,8 @@ The rules it keeps:
 - Windows, Python 3.11 or newer - no further packages at run time
 - ffmpeg and ffprobe
 - RASTATIME 1.16.0 or newer with its export to RASTAREWIND, delivering by
-  SFTP
+  SFTP - or another sender that delivers what
+  [docs/DELIVERY.md](docs/DELIVERY.md) describes
 - a web server that serves a folder over HTTPS - the operation guide has an
   entry for Caddy
 
@@ -239,6 +243,7 @@ In short - the whole of it is in [docs/OPERATION.md](docs/OPERATION.md):
 |---|---|
 | [docs/OPERATION.md](docs/OPERATION.md) | setting it up on a server and keeping it running: folders, configuration, scheduled task, web server, access log, going online, updating |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | what was decided and why |
+| [docs/DELIVERY.md](docs/DELIVERY.md) | delivering without RASTATIME: what a sender of another automation system has to send |
 | [docs/RASTAREWIND_EXPORT.md](docs/RASTAREWIND_EXPORT.md) | the interface contract with RASTATIME |
 | [docs/RASTAREWIND_EXPORT_PICTURES.md](docs/RASTAREWIND_EXPORT_PICTURES.md) | addition to the contract: pictures of shows and tracks |
 | [docs/RASTAREWIND_EXPORT_STATS.md](docs/RASTAREWIND_EXPORT_STATS.md) | addition to the contract: the listening figures RASTATIME may fetch |

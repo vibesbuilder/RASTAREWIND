@@ -9,6 +9,9 @@
   delivered picture and comes before the logo RASTATIME delivers. A file
   that cannot be used is said by every run, and the logo from before
   stays.
+- `docs/DELIVERY.md`: delivering without RASTATIME - what a sender of
+  another automation system has to send at least, in which order, and
+  what may be left out.
 
 ### Changed
 
