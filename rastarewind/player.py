@@ -54,6 +54,9 @@ VERSION_MARK = "__VERSION__"
 #: in those two: the layout and the colours the configuration asks for
 LAYOUT_MARK = "__LAYOUT__"
 SCHEME_MARK = "__SCHEME__"
+#: in those two: for how many hours the player goes on from episode to
+#: episode while nobody touches it
+PLAY_ON_MARK = "__PLAY_ON__"
 #: in those two: where the app starts, seen from the folder of the player;
 #: nothing where the configuration asks for no app
 APP_MARK = "__APP__"
@@ -326,6 +329,7 @@ def install(cfg: Config) -> list[str]:
         told = contents[name].replace(VERSION_MARK.encode(), version)
         told = told.replace(LAYOUT_MARK.encode(), cfg.layout.encode())
         told = told.replace(SCHEME_MARK.encode(), cfg.scheme.encode())
+        told = told.replace(PLAY_ON_MARK.encode(), str(cfg.play_on_hours).encode())
         told = told.replace(APP_HEAD_MARK.encode(), app.head(cfg).encode())
         contents[name] = told.replace(APP_MARK.encode(), app.start_path(cfg).encode())
 

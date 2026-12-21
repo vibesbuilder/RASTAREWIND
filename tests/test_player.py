@@ -327,7 +327,14 @@ def test_player_is_installed_even_while_switched_off(world):
     embed = (public / "embed.js").read_text(encoding="utf-8")
     assert f'var VERSION = "{version_of(world)}";' in embed
     assert 'var LAYOUT = "schedule";' in embed and 'var SCHEME = "light";' in embed
-    for mark in (player.VERSION_MARK, player.LAYOUT_MARK, player.SCHEME_MARK, player.APP_MARK):
+    marks = (
+        player.VERSION_MARK,
+        player.LAYOUT_MARK,
+        player.SCHEME_MARK,
+        player.PLAY_ON_MARK,
+        player.APP_MARK,
+    )
+    for mark in marks:
         assert mark not in embed and mark not in page
     # no app unless the configuration asks for one
     assert 'var APP = "";' in embed and 'data-app=""' in page
@@ -398,6 +405,21 @@ def test_layout_and_colours_of_the_station_are_in_the_page(world):
     assert player.LAYOUT_MARK not in page and player.SCHEME_MARK not in page
     embed = (public / "embed.js").read_text(encoding="utf-8")
     assert 'var LAYOUT = "list";' in embed and 'var SCHEME = "auto";' in embed
+
+
+def test_how_long_the_player_goes_on_by_itself_is_in_the_page(world):
+    public = world.cfg().public_dir
+    world.run()
+    assert 'data-play-on="4"' in (public / "index.html").read_text(encoding="utf-8")
+    assert 'var PLAY_ON = "4";' in (public / "embed.js").read_text(encoding="utf-8")
+    first = version_of(world)
+    world.run(play_on_hours=0)
+    assert 'data-play-on="0"' in (public / "index.html").read_text(encoding="utf-8")
+    assert 'var PLAY_ON = "0";' in (public / "embed.js").read_text(encoding="utf-8")
+    # a setting is no other player: the files of the player keep their mark
+    assert version_of(world) == first
+    # a page of another website hands it on to the player it makes
+    assert 'root.setAttribute("data-play-on", PLAY_ON);' in web("embed.js")
     # the script and the style sheets are the same ones
     assert version_of(world) == first
 
@@ -728,6 +750,63 @@ def test_a_link_that_is_followed_starts_what_it_names():
     refused = script[script.index("function startPlaying()") :]
     refused = refused[: refused.index("function stopPlaying()")]
     assert '"NotAllowedError"' in refused and "state.wantPlay = false;" in refused
+
+
+def part(script: str, start: str, end: str) -> str:
+    found = script[script.index(start) :]
+    return found[: found.index(end)]
+
+
+def test_at_the_end_of_an_episode_the_player_goes_on_with_the_next():
+    script = web("player.js")
+    assert 'var playOnMs = playOnOf(root.getAttribute("data-play-on")) * 3600000;' in script
+    # at once, at the end of a file: a page in the background may get no other moment
+    ended = part(script, 'audio.addEventListener("ended"', "function recover()")
+    assert ended.index("var went = playOn();") < ended.index("refresh().then(")
+    # ... and once more with the programme as it is then, if nothing was known before
+    assert "if (!went && state.source === ended) {" in ended
+    on = part(script, "function playOn() {", 'audio.addEventListener("loadedmetadata"')
+    # switched off, nothing at its end, playing, or being repaired: not then
+    for word in ("!playOnMs", "!state.atEnd", "state.wantPlay", "state.recovering"):
+        assert word in on[: on.index("return false;")], word
+    # more of the same episode comes before the next one
+    assert on.index("coveredOf(episode, newest) >") < on.index("nextEpisode(offered(), episode,")
+    # the next one in the order of the broadcast, whatever list is open
+    assert "favourite" not in on.lower()
+    following = part(script, "function nextEpisode(", "function stretches(")
+    assert "Date.parse(episode.starts)" in following and "playable(episode)" in following
+    # the list follows only where it showed the day of what played
+    assert "select(next.id, 0, true, state.day !== from.day);" in script
+    assert "if (!keepDay) {" in part(script, "function select(", "function startPlaying()")
+    # an episode that waits for its next part goes on too, once the one after it is there
+    waiting = part(script, "function reconcile() {", "function apply(")
+    assert waiting.index("if (state.awaiting) {") < waiting.index("playOn();")
+
+
+def test_the_player_does_not_go_on_for_ever_untouched():
+    script = web("player.js")
+    on = part(script, "function playOn() {", 'audio.addEventListener("loadedmetadata"')
+    assert "if (Date.now() - state.touched >= playOnMs) {" in on
+    held = part(on, "if (Date.now() - state.touched >= playOnMs) {", "goOn(next, episode);")
+    assert "state.held = true;" in held and "state.text.still_there" in held
+    assert "return false;" in held
+    # whatever is done to the player says that somebody is there
+    assert '["pointerdown", "mousedown", "touchstart", "keydown", "click", "input"];' in script
+    assert "root.addEventListener(name, touch, { capture: true, passive: true });" in script
+    keys = part(script, "function tellSystem(", "function drop(")
+    assert keys.count("touch();") == 4
+    # asked whether somebody is there, play is the answer: on with the next episode
+    again = part(script, "function toggle() {", "function touch() {")
+    assert again.index("if (state.held) {") < again.index("goTo(0);")
+    assert "goOn(next, episode);" in again
+    # while it asks, nothing starts by itself - not even more of the same episode
+    waiting = part(script, "function reconcile() {", "function apply(")
+    assert "if (state.atEnd && !state.held) {" in waiting
+    # another episode, or none: the question is gone
+    for name in ("function unload() {", "function use("):
+        assert "state.held = false;" in part(script, name, "function select("), name
+    # ... and so it is when the listener goes back into the episode
+    assert "state.held = false;" in part(script, "function goTo(pos) {", "function seekTo(")
 
 
 def test_script_for_another_website_takes_everything_from_its_own_folder():

@@ -743,7 +743,8 @@ In `public\`, next to the published episodes:
 The first four come out of the package (`rastarewind/web/`) and are put
 into `public\` by every run; a file that is already right is not touched.
 The run writes the layout and the colours of the configuration into the
-page and into `embed.js`. Both name script and style sheets with a short
+page and into `embed.js`, and for how long the player goes on by itself
+(section 5.13). Both name script and style sheets with a short
 checksum of the four files as they come out of the package and of the
 style sheet of the station (`player.js?v=...`), so that a browser never
 runs an old script with a new page. Nothing on the server answers
@@ -896,6 +897,9 @@ the front.
 - **A longer cut is listed** for the episode that plays: what plays is left
   alone. The page changes over at the end of the file, at a jump, while
   paused - and when the file it plays goes.
+- **The file has played to its end** and nothing more of the episode is
+  listed: the page goes on with the episode that was broadcast next
+  (section 5.13).
 - **The file fails.** The browser reports an error, or it does not: asked
   for a part of a file that is gone, a browser may wait for ever without a
   word (seen with the Chromium engine: no error after the server refused the
@@ -1614,6 +1618,88 @@ colour in it - only a phone shows that, and the lower bar is not the
 same matter in every browser. A browser that refuses to keep anything;
 Firefox, Safari, a screen reader.
 
+### 5.13 From one episode to the next
+
+A radio does not stop at the end of a show, and a listener who started an
+episode in the evening expects the next one after it. So at the end of an
+episode the player goes on with the following one by itself. Decided:
+
+- **The following one is the next in the order of the broadcast:** of the
+  episodes that are offered and have a file this browser can play, the
+  one that began first after the one that ended (`nextEpisode`). Not the
+  next row of what the listener looks at: with the list of the favourites
+  open, or another day, the player would otherwise jump about in time, or
+  stop for no reason a listener can see. An episode without a file is
+  passed over, and so is a time nothing was broadcast in; midnight is no
+  border.
+- **Nothing is waited for.** Where no later episode is online - after the
+  newest one - the player stops, as it always did. Going on into what is
+  still on air is another matter (section 4.2). The one exception follows
+  from what was there before: an episode whose file ends before the
+  episode does waits for its next part (section 5.5), and where that part
+  never comes - the end was not recorded - the player goes on as soon as
+  a later episode is listed.
+- **More of the same episode comes first:** where a longer cut is listed
+  at the end of a file, the page changes over to it as before, and goes
+  on to the next episode at the end of that.
+- **Not for ever.** A page that was left playing would draw audio until
+  the newest episode, up to four weeks of it, and be counted as a
+  listener all that time. So the page notes when something was last done
+  to the player - a pointer, a key or a click on it, a button of the
+  device handed over by the browser (play, pause, the two jumps) - and
+  goes on only while that is less than `play_on_hours` ago (4 unless
+  set, 24 at the most). After that it stops at the end of the file, says
+  so, and play goes on with the next episode. A jump back into the
+  episode takes the question away. `0` switches going on off altogether.
+  The run writes the number into the page and into `embed.js`
+  (`data-play-on` on the element); a page that says nothing readable
+  there takes 4.
+- **The same audio element, at once.** The page gives the element the
+  next file in the handler of its `ended` event and starts it there, from
+  the programme it has in memory, and only then reads the programme
+  again. A browser lets a page in the background, or behind a locked
+  screen, start audio only then and there; one more look at the server
+  first could be the end of it. What the programme in memory does not
+  know yet is tried once more when the new one has arrived. The price: a
+  page whose programme is old may go on to an episode that has just gone;
+  it then finds the file missing and says so, as with any episode that
+  goes while it plays (section 5.5).
+- **No second element, nothing fetched ahead.** Between two episodes
+  there is the time a browser needs to get the first part of the next
+  file. A second element that loads ahead would close that gap, at the
+  price of audio fetched for nothing whenever the listener stops before
+  the end - and of a play counted for it (section 7). Two shows are two
+  files with a border anyway; the gap is not inside a broadcast.
+- **The list follows where it was with the episode:** it changes to the
+  day of the next episode only if it showed the day of the one that
+  ended. A listener who looks through another day is left there. The
+  address of the page names the new episode, the lock screen of a phone
+  its show and picture.
+- **A browser that refuses** to start audio without a click leaves the
+  next episode chosen and waiting, like a link that is followed
+  (section 5.4).
+- **For the counting an episode gone on to is a play** like one that was
+  chosen (section 7): the log of the web server cannot tell them apart,
+  and the page tells nobody.
+
+Tried by hand in one browser (Chromium engine), against the development
+server, with generated recordings: the end of an episode in all three
+layouts, the next one playing some hundredths of a second later - on the
+same machine, with no network in between; the list left on another day;
+the list of the favourites open, with the next episode not among them;
+the end of the newest episode; nothing done to the player for longer
+than the setting - the question, no start by a new programme meanwhile,
+then play; an episode whose file ended early, waiting, and going on when
+a later episode was listed; `play_on_hours = 0`; the player in a page of
+another website, by the script. The self-test covers the choice of the
+next episode (`nextEpisode`) and the reading of the number (`playOnOf`).
+
+Not tried: a real phone - above all a locked screen, where it shows
+whether the browser lets the next episode start -, an iPhone, Firefox,
+Safari; a browser that refuses to start audio; the gap over a real
+connection; the buttons of a headset or of a lock screen as a sign that
+somebody is there.
+
 ## 6. Telling somebody
 
 Without it nobody is told when deliveries stop: the log and the result of
@@ -1704,7 +1790,9 @@ web server. Settings stay in the configuration file.
   down before a reading is complete, so a reading that breaks off is
   simply done again.
 - **A play:** the requests of one device for one episode, with no pause
-  longer than 30 minutes, once they amount to 30 seconds of audio. A
+  longer than 30 minutes, once they amount to 30 seconds of audio -
+  whether the listener chose the episode or the player went on to it
+  (section 5.13). A
   browser fetches an episode in a few large requests, and a jump is a new
   request: counting requests would count jumps. Half a minute keeps out
   what only looked at a file; half an hour lets a pause be a pause. Both

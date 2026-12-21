@@ -20,6 +20,8 @@
   var REFRESH_MS = 120000;
   /** ... and while a listener waits for the next part of a running episode */
   var AWAITING_MS = 60000;
+  /** hours the player goes on from episode to episode untouched, where the page does not say */
+  var PLAY_ON_HOURS = 4;
   var BACK_SECONDS = 15;
   var FORWARD_SECONDS = 30;
   /** a hole shorter than this is not worth a word (s) */
@@ -72,6 +74,8 @@
       more_later: "To be continued: the next part follows as soon as it has been recorded.",
       continued: "The next part is here.",
       press_play: "The next part is here. Press play to go on.",
+      next_episode: "On to the next episode.",
+      still_there: "Still listening? Press play to go on.",
       gone: "This episode is no longer available.",
       play_failed: "Playback failed.",
       show_page: "About the show",
@@ -136,6 +140,8 @@
       more_later: "Fortsetzung folgt, sobald der nächste Teil aufgezeichnet ist.",
       continued: "Der nächste Teil ist da.",
       press_play: "Der nächste Teil ist da. Zum Weiterhören auf Abspielen drücken.",
+      next_episode: "Weiter mit der nächsten Episode.",
+      still_there: "Noch da? Zum Weiterhören auf Abspielen drücken.",
       gone: "Diese Episode ist nicht mehr verfügbar.",
       play_failed: "Die Wiedergabe ist fehlgeschlagen.",
       show_page: "Zur Sendung",
@@ -635,6 +641,38 @@
   }
 
   /**
+   * For how many hours the player goes on by itself from one episode to the
+   * next while the listener touches nothing, from what the page says of
+   * it: only what this program writes there.  0: it stops at every end.
+   */
+  function playOnOf(value) {
+    var asked = String(value === null || value === undefined ? "" : value);
+    return /^([0-9]|1[0-9]|2[0-4])$/.test(asked) ? Number(asked) : PLAY_ON_HOURS;
+  }
+
+  /**
+   * The episode that was broadcast next after ``current`` and has
+   * something to play (``playable`` says so), or null: of those that began
+   * later, the one that began first.
+   */
+  function nextEpisode(episodes, current, playable) {
+    var from = Date.parse(current.starts);
+    var next = null;
+    var nextAt = 0;
+    (episodes || []).forEach(function (episode) {
+      var at = Date.parse(episode.starts);
+      if (episode.id === current.id || !(at > from) || !playable(episode)) {
+        return;
+      }
+      if (next === null || at < nextAt) {
+        next = episode;
+        nextAt = at;
+      }
+    });
+    return next;
+  }
+
+  /**
    * The stretches of the episode a file holds, for drawing: pieces that
    * follow each other without a hole worth telling are one stretch.
    */
@@ -672,6 +710,8 @@
     favouritesText: favouritesText,
     favouritesWith: favouritesWith,
     appStartOf: appStartOf,
+    playOnOf: playOnOf,
+    nextEpisode: nextEpisode,
     layouts: LAYOUTS,
     schemes: SCHEMES,
     byLink: byLink,
@@ -817,6 +857,10 @@
       SCHEMES,
       SCHEMES[0]
     );
+    // At the end of an episode the player goes on with the one broadcast
+    // next - as long as the listener has touched it not too long ago: a
+    // page nobody listens to any more shall not play for days.
+    var playOnMs = playOnOf(root.getAttribute("data-play-on")) * 3600000;
     var darkDevice = null;
     if (scheme === "auto" && typeof window.matchMedia === "function") {
       darkDevice = window.matchMedia("(prefers-color-scheme: dark)");
@@ -876,6 +920,10 @@
       atEnd: false,
       /** ... and more of the episode is still to come */
       awaiting: false,
+      /** when the listener last did something to the player */
+      touched: Date.now(),
+      /** at an end, with an episode to go on with: asked whether somebody is there */
+      held: false,
       recovering: false,
       retries: 0,
       lastPos: 0,
@@ -2115,6 +2163,7 @@
       state.wantPlay = false;
       state.atEnd = false;
       state.awaiting = false;
+      state.held = false;
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -2126,6 +2175,7 @@
       state.source = source;
       state.atEnd = false;
       state.awaiting = false;
+      state.held = false;
       state.wantPlay = !!autoplay;
       if (!keepRetries) {
         state.retries = 0;
@@ -2143,13 +2193,15 @@
       }
     }
 
-    function select(id, t, autoplay) {
+    function select(id, t, autoplay, keepDay) {
       var episode = state.byId[id];
       if (!episode) {
         return false;
       }
       state.currentId = id;
-      state.day = episode.day;
+      if (!keepDay) {
+        state.day = episode.day;
+      }
       setStatus("");
       var source = playable(episode);
       state.notice = source ? "" : state.text.pending;
@@ -2199,19 +2251,86 @@
       }
       if (state.atEnd) {
         // from the top again, unless more of the episode has come meanwhile
+        // or the player waits for a word to go on with the next one
         var episode = current();
         var newest = playable(episode);
         if (newest && newest.file !== state.source.file) {
           use(episode, newest, coveredOf(episode, state.source), true);
           return;
         }
+        if (state.held) {
+          state.held = false;
+          var next = nextEpisode(offered(), episode, playable);
+          if (next) {
+            goOn(next, episode);
+            return;
+          }
+        }
         goTo(0);
       }
       startPlaying();
     }
 
+    // ---- from one episode to the next ---------------------------------------
+
+    /** The listener is there: something was done to the player. */
+    function touch() {
+      state.touched = Date.now();
+    }
+
+    /** The episodes that are offered at this moment. */
+    function offered() {
+      return ((state.programme && state.programme.episodes) || []).filter(function (episode) {
+        return state.byId[episode.id];
+      });
+    }
+
+    function goOn(next, from) {
+      // the list follows where it showed the day of what played
+      select(next.id, 0, true, state.day !== from.day);
+      setStatus(state.text.next_episode, true);
+    }
+
+    /**
+     * At the end of what there is of an episode: go on with the episode that
+     * was broadcast next, where one is online.  Not for ever: when nothing
+     * was done to the player for too long, it stops and asks.  Says whether
+     * it went on.
+     */
+    function playOn() {
+      var episode = current();
+      var source = state.source;
+      if (!playOnMs || !episode || !source || !state.atEnd || state.wantPlay || state.recovering) {
+        return false;
+      }
+      // more of this episode has come: that first (reconcile)
+      var newest = playable(episode);
+      if (
+        newest &&
+        newest.file !== source.file &&
+        coveredOf(episode, newest) > coveredOf(episode, source) + 1
+      ) {
+        return false;
+      }
+      var next = nextEpisode(offered(), episode, playable);
+      if (!next) {
+        return false;
+      }
+      if (Date.now() - state.touched >= playOnMs) {
+        if (!state.held) {
+          state.held = true;
+          state.awaiting = false;
+          setStatus(state.text.still_there);
+        }
+        return false;
+      }
+      goOn(next, episode);
+      return true;
+    }
+
     function goTo(pos) {
       state.atEnd = false;
+      state.held = false;
       state.lastPos = pos;
       state.lastPiece = pieceAt(state.source.timeline, pos);
       if (audio.readyState >= 1) {
@@ -2282,12 +2401,24 @@
           ];
         }
         navigator.mediaSession.metadata = new window.MediaMetadata(told);
-        navigator.mediaSession.setActionHandler("play", startPlaying);
-        navigator.mediaSession.setActionHandler("pause", stopPlaying);
+        navigator.mediaSession.setActionHandler("play", function () {
+          touch();
+          if (state.atEnd && state.held) {
+            toggle();
+          } else {
+            startPlaying();
+          }
+        });
+        navigator.mediaSession.setActionHandler("pause", function () {
+          touch();
+          stopPlaying();
+        });
         navigator.mediaSession.setActionHandler("seekbackward", function () {
+          touch();
           skip(-BACK_SECONDS);
         });
         navigator.mediaSession.setActionHandler("seekforward", function () {
+          touch();
           skip(FORWARD_SECONDS);
         });
       } catch (error) {
@@ -2342,13 +2473,16 @@
         return;
       }
       if (newest.file === old.file) {
-        if (state.atEnd && !isWhole(episode, newest) && !state.awaiting) {
+        if (state.awaiting) {
+          // nothing more has come of it, but the episode after it may be there
+          playOn();
+        } else if (state.atEnd && !isWhole(episode, newest) && !state.held) {
           state.awaiting = true;
           setStatus(state.text.more_later);
         }
         return;
       }
-      if (state.atEnd) {
+      if (state.atEnd && !state.held) {
         var from = coveredOf(episode, old);
         if (coveredOf(episode, newest) > from + 1) {
           use(episode, newest, from, true);
@@ -2480,11 +2614,22 @@
     });
 
     audio.addEventListener("ended", function () {
+      var ended = state.source;
       state.atEnd = true;
       state.wantPlay = false;
-      renderControls();
-      rememberInAddress();
-      refresh();
+      // On with the next episode at once, where it is known: a page in the
+      // background may not get another moment to start it.
+      var went = playOn();
+      if (!went) {
+        renderControls();
+        rememberInAddress();
+      }
+      refresh().then(function () {
+        // the programme as it is now may know an episode that followed
+        if (!went && state.source === ended) {
+          playOn();
+        }
+      });
     });
 
     /**
@@ -2629,6 +2774,14 @@
     });
 
     // ---- what the listener does ---------------------------------------------
+
+    // Whatever is done to the player says that somebody is there - also a
+    // click or a new value that came without a pointer or a key, as from a
+    // program that reads the page aloud.
+    var TOUCHES = ["pointerdown", "mousedown", "touchstart", "keydown", "click", "input"];
+    TOUCHES.forEach(function (name) {
+      root.addEventListener(name, touch, { capture: true, passive: true });
+    });
 
     older.addEventListener("click", function () {
       stepDay(1);

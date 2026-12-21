@@ -46,6 +46,8 @@ Version 0.1.0 - what changed is in the [changelog](CHANGELOG.md).
   chosen.
 - With more than eight days online: steps of a week and a calendar of the
   days.
+- At the end of an episode the next one of the broadcast follows by
+  itself - for a set number of hours without a touch, or not at all.
 - As an app, where a station switches it on: a phone puts the page of
   the player on its home screen and opens it without the bars of a
   browser, and the page keeps the favourite shows of its listener on

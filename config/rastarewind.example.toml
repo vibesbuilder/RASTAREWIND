@@ -63,6 +63,14 @@ layout = "schedule"
 # for one: ...?scheme=dark
 scheme = "light"
 
+# At the end of an episode the player goes on with the episode that was
+# broadcast next, without a click - for this many hours while the listener
+# touches nothing.  After that it stops at the end of the episode that
+# plays and asks whether somebody is still listening: a page nobody
+# listens to shall not play for days.  0: the player stops at the end of
+# every episode.  24 at the most.
+play_on_hours = 4
+
 # Style sheet with the looks of the station: colours for light and dark,
 # fonts, sizes, spacing, width.  Template: theme.example.css in this folder.
 # Every run copies it into public\ as theme.css, and with it the font files

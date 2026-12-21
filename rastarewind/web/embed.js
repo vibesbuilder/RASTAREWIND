@@ -24,6 +24,8 @@
   var VERSION = "__VERSION__";
   var LAYOUT = "__LAYOUT__";
   var SCHEME = "__SCHEME__";
+  /** for how many hours the player goes on by itself from episode to episode */
+  var PLAY_ON = "__PLAY_ON__";
   /** where the app of the station starts, seen from the folder of the player; "" without one */
   var APP = "__APP__";
 
@@ -88,6 +90,7 @@
     root.setAttribute("data-programme", folder + "programme.json");
     root.setAttribute("data-layout", host.getAttribute("data-layout") || LAYOUT);
     root.setAttribute("data-scheme", host.getAttribute("data-scheme") || SCHEME);
+    root.setAttribute("data-play-on", PLAY_ON);
     root.setAttribute("data-app", APP);
     if (host.getAttribute("data-lang")) {
       root.setAttribute("data-lang", host.getAttribute("data-lang"));

@@ -55,6 +55,12 @@
 - The player no longer keeps nothing at all in the browser, where a
   station switches the app on: the favourite shows are kept there. With
   the app off - as it is unless set - nothing has changed.
+- At the end of an episode the player no longer stops where a later
+  episode is online: it goes on with the one that was broadcast next,
+  whatever list is open. It does so for `play_on_hours` - a new setting,
+  4 unless set - while the listener touches nothing, then stops at the
+  end of an episode and asks; play goes on. `play_on_hours = 0` keeps
+  the player as it was. An episode gone on to is counted as a play.
 
 ## 0.1.0 - 2026-12-18
 

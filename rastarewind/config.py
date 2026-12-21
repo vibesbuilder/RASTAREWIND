@@ -32,6 +32,7 @@ _MAIN_KEYS = {
     "language",
     "layout",
     "scheme",
+    "play_on_hours",
     "theme_css",
     "station_logo",
     "favicon",
@@ -164,6 +165,10 @@ class Config:
     layout: str = LAYOUTS[0]
     #: which of its two sets of colours the player wears
     scheme: str = SCHEMES[0]
+    #: at the end of an episode the player goes on with the one that was
+    #: broadcast next - for this many hours without a touch of the listener.
+    #: 0 = it stops at the end of every episode
+    play_on_hours: int = 4
     #: style sheet with the looks of the station, served as ``theme.css``; font
     #: files that lie next to it are served as well
     theme_css: Optional[Path] = None
@@ -498,6 +503,7 @@ def parse_config(data: dict) -> Config:
         language=language,
         layout=layout,
         scheme=scheme,
+        play_on_hours=_number(main, "play_on_hours", 4, 0, 24),
         theme_css=Path(theme_css) if theme_css else None,
         station_logo=Path(station_logo) if station_logo else None,
         favicon=Path(favicon) if favicon else None,

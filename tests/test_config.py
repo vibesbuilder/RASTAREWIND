@@ -29,6 +29,7 @@ def test_defaults_are_safe():
     assert cfg.exclude_show_names == frozenset()
     assert (cfg.language, cfg.theme_css) == ("en", None)
     assert (cfg.layout, cfg.scheme) == ("schedule", "light")
+    assert cfg.play_on_hours == 4
     assert cfg.station_logo is None
     assert cfg.favicon is None
 
@@ -53,6 +54,7 @@ def test_values_are_taken_over():
             "language": " DE ",
             "layout": " List ",
             "scheme": "AUTO",
+            "play_on_hours": 0,
             "theme_css": DATA + "/station.css",
             "station_logo": " " + DATA + "/theme/Logo.PNG ",
             "favicon": " " + DATA + "/theme/Tab.WebP ",
@@ -66,6 +68,7 @@ def test_values_are_taken_over():
     assert cfg.exclude_show_ids == {3, 7}
     assert (cfg.language, cfg.theme_css) == ("de", Path(DATA + "/station.css"))
     assert (cfg.layout, cfg.scheme) == ("list", "auto")
+    assert cfg.play_on_hours == 0
     assert cfg.station_logo == Path(DATA + "/theme/Logo.PNG")
     assert cfg.favicon == Path(DATA + "/theme/Tab.WebP")
 
@@ -127,6 +130,11 @@ def test_unknown_keys_are_refused(data):
         {"layout": 1},
         {"scheme": "black"},
         {"scheme": True},
+        {"play_on_hours": -1},
+        {"play_on_hours": 25},
+        {"play_on_hours": 2.5},
+        {"play_on_hours": "4"},
+        {"play_on_hours": True},
         {"theme_css": "station.css"},
         {"theme_css": 5},
         {"station_logo": "logo.png"},
@@ -244,6 +252,7 @@ def test_example_file_is_valid_and_switched_off():
     assert cfg.public_base_url.endswith("/")
     assert (cfg.language, cfg.theme_css) == ("en", None)
     assert (cfg.layout, cfg.scheme) == ("schedule", "light")
+    assert cfg.play_on_hours == 4
     assert cfg.station_logo is None
     assert cfg.favicon is None
     assert cfg.app == App()

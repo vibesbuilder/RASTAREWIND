@@ -74,6 +74,7 @@ In `rastarewind.toml`:
 | `language` | `"en"` or `"de"`: for a browser that asks for neither |
 | `layout` | `"schedule"`, `"list"` or `"stage"`: how the player lays itself out (below) |
 | `scheme` | `"light"`, `"dark"`, or `"auto"` - dark where the device of the listener asks for it |
+| `play_on_hours` | for how many hours the player goes on from episode to episode while nobody touches it (below); `4` unless set, `0` for a player that stops at the end of every episode |
 | `theme_css` | the style sheet with the looks of the station (below); empty for the looks of the player |
 | `station_logo` | the logo of the station, shown where a show has no picture (below); empty for the one RASTATIME delivers |
 | `favicon` | a picture for the tab of a browser (below); empty for one made from the logo of the station, where the app is switched on |
@@ -121,6 +122,28 @@ for it: the colours come with the data extract. After an update of the
 program they appear with the next extract that arrives, not before; a show
 without a colour, or with one that cannot be read, is drawn plain - an
 empty mark, no stripe in the list, a grey one on a card.
+
+At the end of an episode the player goes on with the episode that was
+broadcast next, without a click: the next one in the order of the
+broadcast that is online - whatever day or list the listener looks at,
+and into the next day. It goes on like that while somebody is there.
+`play_on_hours` says for how many hours it does so while the listener
+touches nothing - no click, no key, no button of a headset or a lock
+screen: 4 unless set, 24 at the most. After that it stops at the end of
+the episode that plays and asks whether somebody is still listening;
+play goes on with the next episode. With `0` the player stops at the end
+of every episode.
+
+- After the newest episode that is online there is none to go on with:
+  the player stops there. It does not wait for the one after it.
+- The number bounds what a page that was left playing draws from the web
+  server: the hours of the setting, and what is left of the episode that
+  plays when they are over.
+- The report page (section 6) cannot tell an episode the player went on
+  to from one that was chosen: both are plays. With this switched on, the
+  episodes after much-heard ones count more plays than before.
+- The player on a website follows the same setting. A change is online
+  with the next run; a page that is open keeps what it was loaded with.
 
 Colours, fonts, sizes, spacing and width go into a style sheet of the
 station, in a folder of its own:

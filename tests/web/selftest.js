@@ -236,6 +236,40 @@
     check("app: another address, none", core.appStartOf("//example.org/?layout=stage"), "");
     check("app: a script, none", core.appStartOf("javascript:alert(1)"), "");
     check("app: more than the layout, none", core.appStartOf("./?layout=stage&next=x"), "");
+
+    // -- from one episode to the next -----------------------------------------
+    check("playing on: the hours the page says", core.playOnOf("6"), 6);
+    check("playing on: none at all", core.playOnOf("0"), 0);
+    check("playing on: a whole day at the most", core.playOnOf("24"), 24);
+    check("playing on: nothing said, four", core.playOnOf(null), 4);
+    check("playing on: a mark nobody filled in, four", core.playOnOf("__PLAY_ON__"), 4);
+    check("playing on: more than a day, four", core.playOnOf("25"), 4);
+    check("playing on: no whole number, four", core.playOnOf("2.5"), 4);
+    check("playing on: less than nothing, four", core.playOnOf("-1"), 4);
+    var evening = [
+      { id: 4, starts: "2026-03-02T21:00:00Z", sources: [] },
+      { id: 1, starts: "2026-03-02T18:00:00Z", sources: [1] },
+      { id: 5, starts: "2026-03-03T05:00:00Z", sources: [1] },
+      { id: 3, starts: "2026-03-02T20:00:00Z", sources: [1] },
+      { id: 2, starts: "2026-03-02T19:00:00Z", sources: [1] }
+    ];
+    function heard(episode) {
+      return episode.sources.length > 0;
+    }
+    function idOf(episode) {
+      return episode ? episode.id : null;
+    }
+    check("next: the one broadcast after it", idOf(core.nextEpisode(evening, evening[1], heard)), 2);
+    check("next: whatever the order of the list", idOf(core.nextEpisode(evening, evening[4], heard)), 3);
+    check("next: one without audio is passed", idOf(core.nextEpisode(evening, evening[3], heard)), 5);
+    check("next: the day after, where the day ends", idOf(core.nextEpisode(evening, evening[0], heard)), 5);
+    check("next: none after the newest", idOf(core.nextEpisode(evening, evening[2], heard)), null);
+    function unheard() {
+      return false;
+    }
+    check("next: none where nothing can be played", idOf(core.nextEpisode(evening, evening[1], unheard)), null);
+    check("next: never the same again", idOf(core.nextEpisode([evening[1]], evening[1], heard)), null);
+    check("next: no list, none", idOf(core.nextEpisode(null, evening[1], heard)), null);
     check(
       "pictures: the same file is tried once",
       core.picturesOf({ picture: made }, { picture: made }),
