@@ -547,6 +547,24 @@
   }
 
   /**
+   * The pictures that may stand for a show, in the order they are tried:
+   * its own, then that of the station - its logo.  Each says which of the
+   * two it is: a picture of a show is cut to a square, a logo is not.
+   */
+  function picturesOf(show, station) {
+    var own = pictureOf(show && show.picture);
+    var general = pictureOf(station && station.picture);
+    var found = [];
+    if (own) {
+      found.push({ path: own, station: false });
+    }
+    if (general && general !== own) {
+      found.push({ path: general, station: true });
+    }
+    return found;
+  }
+
+  /**
    * The stretches of the episode a file holds, for drawing: pieces that
    * follow each other without a hole worth telling are one stretch.
    */
@@ -579,6 +597,7 @@
     weekdayLabel: weekdayLabel,
     colourOf: colourOf,
     pictureOf: pictureOf,
+    picturesOf: picturesOf,
     layouts: LAYOUTS,
     schemes: SCHEMES,
     byLink: byLink,
@@ -752,9 +771,9 @@
       stuckRounds: 0,
       /** the file that was loaded afresh because it would not play: once is enough */
       afresh: null,
-      /** stage: the address of the picture beside what plays, and whether it failed to load */
+      /** stage: the pictures beside what plays were chosen from, and those still to be tried */
       art: "",
-      artFailed: false
+      artLeft: []
     };
 
     // ---- skeleton ----------------------------------------------------------
@@ -830,14 +849,19 @@
     var kicker = element("span", "rr-kicker");
     var title = element("span", "rr-title");
     var sub = element("span", "rr-sub");
-    // stage: the picture of the show, where it has one
+    // stage: the picture of the show, or that of the station where it has none
     var art = element("img", "rr-art");
     art.alt = "";
     art.decoding = "async";
     art.hidden = true;
     art.addEventListener("error", function () {
-      state.artFailed = true;
-      art.hidden = true;
+      // the next one stands in; with none left the place stays empty
+      state.artLeft = state.artLeft.slice(1);
+      if (state.artLeft.length) {
+        wear(art, state.artLeft[0]);
+      } else {
+        art.hidden = true;
+      }
     });
     var times = element("span", "rr-times");
     var seek = element("div", "rr-seek");
@@ -1029,6 +1053,25 @@
 
     function showOf(episode) {
       return (state.programme.shows || {})[episode.show] || { name: "" };
+    }
+
+    /** The pictures that may stand for an episode: of its show, then of the station. */
+    function picturesFor(episode) {
+      return picturesOf(showOf(episode), state.programme.station);
+    }
+
+    /**
+     * Put a picture into its element.  A picture of a show is cut to a
+     * square; the logo of the station is shown whole, and the style sheet
+     * has to know which of the two it is.
+     */
+    function wear(image, picture) {
+      if (picture.station) {
+        image.setAttribute("data-station", "");
+      } else {
+        image.removeAttribute("data-station");
+      }
+      image.src = new URL(picture.path, programmeUrl).href;
     }
 
     /** How the browser says this page was opened; "navigate" where it does not say. */
@@ -1454,19 +1497,23 @@
     function renderAbout(item, episode) {
       var about = element("div", "rr-about");
       var show = showOf(episode);
-      var picture = pictureOf(show.picture);
-      if (picture) {
-        // the picture of the show, beside what is said about it; one that
-        // does not load leaves no trace
+      var left = picturesFor(episode);
+      if (left.length) {
+        // the picture of the show, beside what is said about it - or the
+        // logo of the station where the show has none, or where its own
+        // does not load; with none that loads, no trace is left
         var image = element("img", "rr-pic");
         image.alt = "";
         image.decoding = "async";
         image.addEventListener("error", function () {
-          if (image.parentNode) {
+          left = left.slice(1);
+          if (left.length) {
+            wear(image, left[0]);
+          } else if (image.parentNode) {
             image.parentNode.removeChild(image);
           }
         });
-        image.src = new URL(picture, programmeUrl).href;
+        wear(image, left[0]);
         about.appendChild(image);
       }
       // how long it is: for a layout that does not say so in the row
@@ -1588,23 +1635,27 @@
     }
 
     /**
-     * Stage: the picture of the show stands beside what plays, where the
-     * show has one.  One that does not load is not shown, and is not asked
-     * for again until another one is due.
+     * Stage: the picture of the show stands beside what plays - the logo
+     * of the station where the show has none.  One that does not load makes
+     * room for the next, and is not asked for again until others are due.
      */
     function renderArt(episode) {
-      var picture = episode ? pictureOf(showOf(episode).picture) : "";
-      var address = picture ? new URL(picture, programmeUrl).href : "";
-      if (address !== state.art) {
-        state.art = address;
-        state.artFailed = false;
-        if (address) {
-          art.src = address;
+      var wanted = episode ? picturesFor(episode) : [];
+      var chosen = wanted
+        .map(function (picture) {
+          return picture.path;
+        })
+        .join(" ");
+      if (chosen !== state.art) {
+        state.art = chosen;
+        state.artLeft = wanted;
+        if (wanted.length) {
+          wear(art, wanted[0]);
         } else {
           art.removeAttribute("src");
         }
       }
-      art.hidden = !address || state.artFailed;
+      art.hidden = !state.artLeft.length;
     }
 
     function renderPlayer() {
@@ -1891,12 +1942,12 @@
           album: labelOfDay(episode.day) + ", " + rangeOf(episode)
         };
         // on the lock screen: the picture of the show, or that of the station
-        var art = pictureOf(showOf(episode).picture) || pictureOf(station.picture);
-        if (art) {
+        var shown = picturesFor(episode)[0];
+        if (shown) {
           told.artwork = [
             {
-              src: new URL(art, programmeUrl).href,
-              type: /\.png$/.test(art) ? "image/png" : "image/jpeg"
+              src: new URL(shown.path, programmeUrl).href,
+              type: /\.png$/.test(shown.path) ? "image/png" : "image/jpeg"
             }
           ];
         }

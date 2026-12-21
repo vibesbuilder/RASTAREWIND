@@ -435,3 +435,139 @@ def test_what_is_made_holds_nothing_of_what_was_embedded(box, made, tmp_path):
     cfg = box.cfg()
     assert note in (cfg.pictures_dir / name).read_bytes()
     assert note not in (cfg.public_pictures_dir / f"{name[:32]}-512.jpg").read_bytes()
+
+
+# -- the logo of the station ------------------------------------------------------------
+
+
+def logo_name(path: Path, extension: str = "png") -> str:
+    """What the logo of the configuration is called: after its content."""
+    return f"{hashlib.sha256(path.read_bytes()).hexdigest()}.{extension}"
+
+
+def test_the_logo_of_the_configuration_stands_for_the_station(box, made, ffprobe):
+    box.settings["station_logo"] = made["logo"]
+    box.whole_delivery()
+    assert box.run().errors == []
+    cfg = box.cfg()
+    name = logo_name(made["logo"])
+    target = cfg.public_pictures_dir / f"{name[:32]}-512.png"
+    assert made_names(cfg) == [target.name]
+    assert programme_of(box)["station"]["picture"] == f"img/{target.name}"
+    # made like a delivered picture: smaller, and not the bytes that lie there
+    assert size_of(target, ffprobe) == (512, 512)
+    assert target.read_bytes() != made["logo"].read_bytes()
+    # it is no delivery: nothing among the delivered pictures, nothing left behind
+    assert not cfg.pictures_dir.exists()
+    assert [entry.name for entry in cfg.work_dir.iterdir()] == []
+    assert box.value("station_logo") == name
+    # nothing is made twice
+    stamp = target.stat().st_mtime_ns
+    assert box.run(LATER + timedelta(minutes=5)).errors == []
+    assert target.stat().st_mtime_ns == stamp
+
+
+def test_the_logo_of_the_configuration_comes_before_the_delivered_one(box, made):
+    delivered = testdata.deliver_picture(box.inbox, made["small"])
+    box.whole_delivery()
+    station = {"name": "Example Radio", "timezone": "Europe/Berlin", "image": delivered}
+    box.extract(at(13, 4), station=station)
+    assert box.run().errors == []
+    assert programme_of(box)["station"]["picture"] == f"img/{delivered[:32]}-512.jpg"
+    # the station names its own
+    name = logo_name(made["logo"])
+    assert box.run(LATER + timedelta(minutes=5), station_logo=made["logo"]).errors == []
+    cfg = box.cfg()
+    assert programme_of(box)["station"]["picture"] == f"img/{name[:32]}-512.png"
+    # what the studio delivered stays ready
+    assert made_names(cfg) == sorted([f"{delivered[:32]}-512.jpg", f"{name[:32]}-512.png"])
+    # ... and stands for the station again when the configuration names none
+    assert box.run(LATER + timedelta(minutes=10)).errors == []
+    assert programme_of(box)["station"]["picture"] == f"img/{delivered[:32]}-512.jpg"
+    assert made_names(cfg) == [f"{delivered[:32]}-512.jpg"]
+    assert box.value("station_logo") is None
+
+
+def test_a_logo_that_is_replaced_is_made_anew_and_the_old_one_goes(box, made, tmp_path):
+    logo = tmp_path / "logo.jpg"
+    shutil.copyfile(made["wide"], logo)
+    box.settings["station_logo"] = logo
+    box.whole_delivery()
+    assert box.run().errors == []
+    first = logo_name(logo, "jpg")
+    assert made_names(box.cfg()) == [f"{first[:32]}-512.jpg"]
+    shutil.copyfile(made["small"], logo)
+    second = logo_name(logo, "jpg")
+    assert second != first
+    assert box.run(LATER + timedelta(minutes=5)).errors == []
+    assert made_names(box.cfg()) == [f"{second[:32]}-512.jpg"]
+    assert programme_of(box)["station"]["picture"] == f"img/{second[:32]}-512.jpg"
+
+
+def test_a_logo_may_be_called_jpeg(box, made, tmp_path):
+    logo = tmp_path / "Logo.JPEG"
+    shutil.copyfile(made["wide"], logo)
+    assert box.run(station_logo=logo).errors == []
+    name = logo_name(logo, "jpg")
+    assert made_names(box.cfg()) == [f"{name[:32]}-512.jpg"]
+
+
+def test_a_logo_that_cannot_be_used_is_said_with_every_run_and_changes_nothing(
+    box, made, tmp_path
+):
+    logo = tmp_path / "logo.png"
+    shutil.copyfile(made["logo"], logo)
+    box.settings["station_logo"] = logo
+    box.whole_delivery()
+    assert box.run().errors == []
+    good = f"img/{logo_name(logo)[:32]}-512.png"
+    assert programme_of(box)["station"]["picture"] == good
+    cases = [
+        (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "station_logo: it is not a picture"),
+        (made["wide"].read_bytes(), "station_logo: its content is not png"),
+        (
+            b"\x89PNG\r\n\x1a\n" + b"\x00" * (2 * 1024 * 1024),
+            "station_logo: a picture may have 2 MB at most",
+        ),
+    ]
+    later = LATER
+    for content, said in cases:
+        logo.write_bytes(content)
+        for _ in range(2):
+            later += timedelta(minutes=5)
+            assert box.run(later).errors == [said]
+        # the logo from before stays, and nothing is left behind
+        assert programme_of(box)["station"]["picture"] == good
+        assert [entry.name for entry in box.cfg().work_dir.iterdir()] == []
+    # the file is gone: said as well, and still the logo from before
+    logo.unlink()
+    (error,) = box.run(later + timedelta(minutes=5)).errors
+    assert error.startswith("station_logo cannot be read: ")
+    assert programme_of(box)["station"]["picture"] == good
+    assert box.refused() == []
+    # put right, it is right
+    shutil.copyfile(made["small"], logo.with_suffix(".jpg"))
+    box.settings["station_logo"] = logo.with_suffix(".jpg")
+    assert box.run(later + timedelta(minutes=10)).errors == []
+    name = logo_name(logo.with_suffix(".jpg"), "jpg")
+    assert programme_of(box)["station"]["picture"] == f"img/{name[:32]}-512.jpg"
+    assert made_names(box.cfg()) == [f"{name[:32]}-512.jpg"]
+
+
+def test_a_logo_with_a_side_too_long_is_refused(box, made, monkeypatch):
+    monkeypatch.setattr(pictures, "MAX_SIDE", 500)
+    result = box.run(station_logo=made["logo"])
+    assert result.errors == ["station_logo: a side is longer than 500 pixels"]
+    assert not box.cfg().public_pictures_dir.exists()
+
+
+def test_a_tool_that_does_not_answer_is_not_a_bad_logo(box, made, monkeypatch):
+    def silent(command):
+        raise pictures.ToolTrouble("the tool did not answer: TimeoutExpired")
+
+    monkeypatch.setattr(pictures, "_run", silent)
+    assert box.run(station_logo=made["logo"]).errors == []
+    assert box.value("station_logo") is None
+    monkeypatch.undo()
+    assert box.run(LATER + timedelta(minutes=5), station_logo=made["logo"]).errors == []
+    assert box.value("station_logo") == logo_name(made["logo"])

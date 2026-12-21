@@ -508,8 +508,32 @@ tracks are a switch at the studio; here they are kept and not shown yet.
 - **`programme.json` names a picture only when its file is there.** The
   player shows the picture of the show of the chosen episode beside what
   is said about it, cut to a square, and hands it to the lock screen of a
-  phone (the picture of the station where a show has none). A picture
-  that does not load is taken out of the page.
+  phone. A picture that does not load is taken out of the page.
+- **Where a show has no picture, the logo of the station stands in its
+  place** - beside what is said about the episode, in the stage and on
+  the lock screen, and also where the picture of a show does not load.
+  At first it stood on the lock screen only. The script asks in one
+  place which pictures may stand for an episode, in the order they are
+  tried, and each of the three places takes the next one when one
+  fails. A logo is seldom a square and must not lose its edges: it is
+  shown whole in the square of the picture (`object-fit: contain`),
+  without rounded corners, and beside the text it begins at the top.
+  The square stays, so an opened episode is as high with a logo as
+  with a picture. Not chosen: a logo in the head of the player - on a
+  website it would stand below the logo of the website.
+- **The station may name its logo in the configuration**
+  (`station_logo`), and that one comes before the delivered one: a
+  station can choose it here, and one that gets no pictures delivered
+  has a logo all the same. The file goes the way of a delivered
+  picture - checked by ffprobe against its extension, made anew by
+  ffmpeg, called after its content - but it is no delivery: it never
+  lies among the delivered pictures, and one that cannot be used is not
+  moved aside. It is said by every run, like a style sheet that cannot
+  be read, and the logo from before stays. The state keeps the name the
+  content gave it (`station_logo`), next to the name the studio
+  delivered; both made files are kept, so taking the key away brings
+  the delivered logo back with the next run. No SVG: ffmpeg does not
+  draw it, and a browser would run what such a file may carry.
 - **In the stage layout the picture also stands in the stage,** at the
   end of the row with the name: a square as high
   as the name and its lines (4.9 em, 78 px), so the stage is as high with
@@ -545,9 +569,17 @@ that is made anew, and one that cannot be replaced at that moment. A
 generated delivery with pictures (`testdata --inbox --pictures`)
 through a whole run, and the player with it in one browser of the
 Chromium family: the three layouts, wide and at 375 px, and the picture
-in what the page tells the system for the lock screen. **Not tried:** WebP
-(the tests make JPEG and PNG); a cover of a track from RASTATIME; the lock
-screen of a real phone; other browsers.
+in what the page tells the system for the lock screen. The logo of the
+configuration: the tests - made like a delivered picture and never among
+the delivered ones, before the delivered logo and gone again when the key
+goes, replaced, refused for each reason with the logo from before staying
+- and, in the same browser, the same delivery with a logo wider than high
+(900 x 360): a show without a picture showed it whole in the three
+layouts, in the stage layout also at 375 px and in the dark colours, and
+so did a show whose picture had been taken away from the server; a show
+with a picture showed its own. **Not tried:** WebP (the tests make JPEG
+and PNG); a cover of a track from RASTATIME; the lock screen of a real
+phone; other browsers.
 
 **What a real delivery showed:**
 
@@ -794,9 +826,10 @@ one gets the same rules by the width of the window.
   finds none draws the entry plain (section 5.9).
 - `picture` of a show and of the station is the path of a file this
   program made, next to the document like the audio, or `null`: no
-  picture named, not delivered yet, or refused (section 3.8). Added the
-  same way as `colour`. The script takes a value only when it has the
-  form of such a path.
+  picture named, not delivered yet, or refused (section 3.8). That of
+  the station is the logo the configuration names, or else the one the
+  studio delivered. Added the same way as `colour`. The script takes a
+  value only when it has the form of such a path.
 - The file is written under another name and moved into place, and only
   when it says something new (`updated` then tells when). The public folder
   holds nothing that tells more than the page shows.

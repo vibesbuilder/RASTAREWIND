@@ -167,6 +167,35 @@
     check("picture: another folder is none", core.pictureOf("../raw/" + made.slice(4)), "");
     check("picture: more than a name is none", core.pictureOf(made + "?x=1"), "");
 
+    // -- the logo of the station where a show has no picture ------------------------
+    var logo = "img/fedcba9876543210fedcba9876543210-512.png";
+    check(
+      "pictures: of the show, then of the station",
+      core.picturesOf({ picture: made }, { picture: logo }),
+      [{ path: made, station: false }, { path: logo, station: true }]
+    );
+    check(
+      "pictures: a show without one has the logo",
+      core.picturesOf({ picture: null }, { picture: logo }),
+      [{ path: logo, station: true }]
+    );
+    check(
+      "pictures: without a logo only its own",
+      core.picturesOf({ picture: made }, {}),
+      [{ path: made, station: false }]
+    );
+    check("pictures: neither", core.picturesOf({ name: "" }, undefined), []);
+    check(
+      "pictures: the same file is tried once",
+      core.picturesOf({ picture: made }, { picture: made }),
+      [{ path: made, station: false }]
+    );
+    check(
+      "pictures: what is no made file is none",
+      core.picturesOf({ picture: "https://example.org/a.jpg" }, { picture: "logo.png" }),
+      []
+    );
+
     // -- the address ----------------------------------------------------------
     check("hash: episode and moment", core.parseHash("#e=4711&t=754"), { episode: 4711, t: 754 });
     check("hash: without the sign", core.parseHash("e=7"), { episode: 7, t: null });

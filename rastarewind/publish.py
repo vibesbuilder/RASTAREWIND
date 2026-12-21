@@ -686,9 +686,14 @@ def picture_pass(cfg: Config, store: Store, now: datetime, result: RunResult) ->
     """
     Make the pictures the player shows from those that were delivered, and
     remove those nobody names any more.  A picture that cannot be used goes
-    the way of a refused delivery: aside, and said once.
+    the way of a refused delivery: aside, and said once.  The logo the
+    configuration names is made first; one that cannot be used is said
+    with every run, like anything else that is wrong in the configuration.
     """
     try:
+        wrong = pictures.take_logo(cfg, store)
+        if wrong:
+            result.errors.append(wrong)
         made, failed = pictures.tend(cfg, store, now)
     except OSError as exc:
         result.errors.append(f"pictures: {exc}")

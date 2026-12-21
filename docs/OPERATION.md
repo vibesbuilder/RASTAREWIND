@@ -75,6 +75,7 @@ In `rastarewind.toml`:
 | `layout` | `"schedule"`, `"list"` or `"stage"`: how the player lays itself out (below) |
 | `scheme` | `"light"`, `"dark"`, or `"auto"` - dark where the device of the listener asks for it |
 | `theme_css` | the style sheet with the looks of the station (below); empty for the looks of the player |
+| `station_logo` | the logo of the station, shown where a show has no picture (below); empty for the one RASTATIME delivers |
 | `ffmpeg_dir` | the folder of `ffmpeg.exe` - a task does not have the search path of a user |
 | `publish_days` | how long an episode stays online: the day of its broadcast and this many days more (7 unless changed, 30 at the most). Not more than the number of days the export of RASTATIME looks back |
 | `raw_retention_days` | how long the recordings are kept (10 unless changed, 90 at the most): two days more than `publish_days` or longer, so that whatever is online can be cut again |
@@ -90,7 +91,8 @@ first run. Once RASTATIME delivers pictures of shows, two more appear:
 `pictures\` with the pictures as they came - never served - and
 `public\img\` with the files the program made of them for the player. A
 picture that is not what its name says, or that cannot be made smaller, is
-refused like any other delivered file (section 9).
+refused like any other delivered file (section 9). `public\img\` also
+appears with a logo of the station set in the configuration (below).
 
 ### The looks of the station
 
@@ -141,6 +143,30 @@ and in `rastarewind.toml`: `theme_css = "C:/rastarewind-data/theme/station.css"`
   a font may be handed out like this is a matter of its licence.
 - If the style sheet or its folder cannot be read, the run says so (result
   1, and a line in the log) and leaves online what is there.
+
+**The logo of the station.** Where a show has no picture of its own, the
+player shows the logo of the station in its place: beside what is said
+about an episode, in the stage of the stage layout and on the lock screen
+of a phone. The same goes for a picture of a show that does not load.
+
+- Where RASTATIME delivers pictures, the logo set there arrives with them
+  and nothing is to be done.
+- To name one here - another one, or because nothing delivers one -, put
+  the file next to the style sheet and name it in `rastarewind.toml`:
+  `station_logo = "C:/rastarewind-data/theme/logo.png"`. It comes before
+  the delivered one.
+- A PNG, JPEG or WebP file of 2 MB at most; a drawing in lines (SVG) is
+  saved as PNG first. It need not be a square: a logo is shown whole,
+  never cut. A PNG one can see through stays one, so it stands on the
+  background of the player in light and in dark - a logo with a white
+  background is a white field in the dark player.
+- The file is not served as it lies there. Every run makes a file for
+  the player from it, 512 pixels at its longer side, as it does with a
+  delivered picture. A change of the file is online with the next run.
+- A file that cannot be read or is no picture is said by every run until
+  it is put right (result 1, and a line in the log); the logo from before
+  stays online meanwhile.
+- With no logo at all, a show without a picture has none, as before.
 
 ## 4. The inbox
 

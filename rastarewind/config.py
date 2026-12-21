@@ -32,6 +32,7 @@ _MAIN_KEYS = {
     "layout",
     "scheme",
     "theme_css",
+    "station_logo",
     "data_dir",
     "inbox_dir",
     "publish_days",
@@ -48,6 +49,8 @@ _TELEGRAM_KEYS = {"token_file", "chat_id", "api_url"}
 _EMAIL_KEYS = {"host", "port", "security", "user", "password_file", "sender", "recipients"}
 #: how a mail server is spoken to; the first is used when none is named
 MAIL_SECURITY = ("starttls", "ssl", "none")
+#: what the file of the logo of the station may be, and what its content is then
+LOGO_SUFFIXES = {".jpg": "jpg", ".jpeg": "jpg", ".png": "png", ".webp": "webp"}
 #: where the Bot API of Telegram lives
 TELEGRAM_API = "https://api.telegram.org"
 #: names of this machine: the only ones that may be spoken to unencrypted
@@ -137,6 +140,9 @@ class Config:
     #: style sheet with the looks of the station, served as ``theme.css``; font
     #: files that lie next to it are served as well
     theme_css: Optional[Path] = None
+    #: the logo of the station: a picture that stands where a show has none.
+    #: None = the one the studio delivers, if it delivers one
+    station_logo: Optional[Path] = None
     exclude_show_ids: frozenset[int] = field(default_factory=frozenset)
     #: lower-cased names
     exclude_show_names: frozenset[str] = field(default_factory=frozenset)
@@ -374,6 +380,7 @@ def parse_config(data: dict) -> Config:
         "layout",
         "scheme",
         "theme_css",
+        "station_logo",
     ):
         if not isinstance(main.get(key, ""), str):
             raise ConfigError(f"{key} must be text")
@@ -383,6 +390,11 @@ def parse_config(data: dict) -> Config:
     theme_css = main.get("theme_css", "").strip()
     if theme_css and not Path(theme_css).is_absolute():
         raise ConfigError("theme_css must be an absolute path")
+    station_logo = main.get("station_logo", "").strip()
+    if station_logo and not Path(station_logo).is_absolute():
+        raise ConfigError("station_logo must be an absolute path")
+    if station_logo and Path(station_logo).suffix.lower() not in LOGO_SUFFIXES:
+        raise ConfigError("station_logo must be a .jpg, .png or .webp file")
     language = main.get("language", "en").strip().lower()
     if language not in LANGUAGES:
         raise ConfigError(f"language must be one of: {', '.join(LANGUAGES)}")
@@ -416,6 +428,7 @@ def parse_config(data: dict) -> Config:
         layout=layout,
         scheme=scheme,
         theme_css=Path(theme_css) if theme_css else None,
+        station_logo=Path(station_logo) if station_logo else None,
         exclude_show_ids=frozenset(show_ids),
         exclude_show_names=frozenset(n.strip().casefold() for n in show_names if n.strip()),
         notify=_notify(data),

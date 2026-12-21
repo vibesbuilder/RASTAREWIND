@@ -711,12 +711,35 @@ def test_the_stage_has_a_place_for_the_picture_of_the_show():
     assert "grid-column: 3" in rule and "height: 4.9em" in rule and "object-fit: cover" in rule
     assert 'element("img", "rr-art")' in script
     # only what this program writes for a picture becomes an address in the page
-    assert "episode ? pictureOf(showOf(episode).picture)" in script
+    assert "var wanted = episode ? picturesFor(episode) : [];" in script
+    assert "var own = pictureOf(show && show.picture);" in script
     # narrow: as large as the play button there, and not taken away
     small = narrow_rules(sheet)
     stage = '.rr[data-layout="stage"] '
     assert block(small, stage + ".rr-art") == block(small, stage + ".rr-play")
     assert not re.search(r"rr-art[^{}]*\{\s*display: none", small)
+
+
+def test_the_logo_of_the_station_stands_where_a_show_has_no_picture():
+    """Beside what is said about an episode, in the stage and on the lock screen."""
+    sheet, script = web("player.css"), web("player.js")
+    # the logo, too, is only what this program writes for a picture
+    assert "var general = pictureOf(station && station.picture);" in script
+    # asked in one way at each of the three places
+    assert script.count("picturesFor(episode)") == 4
+    assert "pictureOf(showOf(episode).picture)" not in script
+    # a picture that does not load makes room for the next
+    assert script.count("wear(image, left[0]);") == 2
+    assert "wear(art, state.artLeft[0]);" in script
+    # a logo is shown whole; a picture of a show is cut to a square
+    assert 'image.setAttribute("data-station", "");' in script
+    assert 'image.removeAttribute("data-station");' in script
+    found = re.search(
+        r"^\.rr-pic\[data-station\],\n\.rr-art\[data-station\] \{\n(.*?)^\}", sheet, re.S | re.M
+    )
+    assert found and "object-fit: contain" in found.group(1)
+    for place in (".rr-pic", ".rr-art"):
+        assert "object-fit: cover" in block(sheet, place)
 
 
 def test_the_name_on_the_stage_has_room_for_two_lines():

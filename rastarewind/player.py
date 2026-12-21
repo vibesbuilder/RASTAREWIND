@@ -32,7 +32,7 @@ from typing import Optional
 
 from . import pictures
 from .config import Config
-from .store import STATION_NAME, STATION_PICTURE, STATION_TIMEZONE, Store
+from .store import STATION_NAME, STATION_TIMEZONE, Store
 from .timeutil import from_iso, to_iso
 
 #: version of the layout of ``programme.json``; the player checks it
@@ -169,7 +169,8 @@ def programme(cfg: Config, store: Store, now: datetime, listed: list) -> dict:
         "station": {
             "name": store.get_meta(STATION_NAME) or "",
             "timezone": store.get_meta(STATION_TIMEZONE) or "",
-            "picture": pictures.path_of(made, store.get_meta(STATION_PICTURE)),
+            # the logo of the configuration, or what the studio delivered
+            "picture": pictures.station_path(made, store),
         },
         "language": cfg.language,
         "shows": shows,

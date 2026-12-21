@@ -599,6 +599,19 @@ body > .rr > .rr-inner {
   object-fit: cover;
 }
 
+/* where a show has no picture the logo of the station stands in its place:
+   whole, never cut - a logo is seldom a square */
+.rr-pic[data-station],
+.rr-art[data-station] {
+  border-radius: 0;
+  object-fit: contain;
+}
+
+/* beside the text it begins where the text begins, at the outer edge */
+.rr-pic[data-station] {
+  object-position: right top;
+}
+
 .rr-about::after {
   content: "";
   display: block;

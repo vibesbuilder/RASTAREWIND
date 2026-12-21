@@ -71,6 +71,16 @@ scheme = "light"
 # theme_css = "C:/rastarewind-data/theme/station.css"
 theme_css = ""
 
+# The logo of the station: a PNG, JPEG or WebP file, 2 MB at most.  The
+# player shows it where a show has no picture of its own - beside what is
+# said about an episode, in the stage, on the lock screen of a phone - and
+# shows it whole, so it need not be a square.  It is not served as it lies
+# here: every run makes a file for the player from it, 512 pixels at its
+# longer side.  Empty: the logo RASTATIME delivers, if the studio has set
+# one; with neither, a show without a picture has none.
+# station_logo = "C:/rastarewind-data/theme/logo.png"
+station_logo = ""
+
 # Folder that holds ffmpeg.exe and ffprobe.exe.  Empty: look on PATH.
 ffmpeg_dir = ""
 

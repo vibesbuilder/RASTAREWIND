@@ -17,6 +17,9 @@ folder.  Here the pictures the player shows are made from those:
 * Shown are the pictures of shows and of the station.  The covers of tracks
   are kept as long as the extract names them, for the day the player shows
   what was played within an episode.
+* The station may name a logo of its own in the configuration
+  (``station_logo``).  It is made for the player like a delivered picture
+  and comes before the picture of the station the studio delivers.
 * A picture nobody names any more goes: what was made from it at once, the
   delivered file a day later - a picture arrives before the extract that
   names it.
@@ -24,6 +27,7 @@ folder.  Here the pictures the player shows are made from those:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -34,8 +38,8 @@ from pathlib import Path
 from typing import Optional
 
 from . import cutter, export
-from .config import Config
-from .store import STATION_PICTURE, Store
+from .config import LOGO_SUFFIXES, Config
+from .store import STATION_LOGO, STATION_PICTURE, Store
 
 logger = logging.getLogger("rastarewind")
 
@@ -231,12 +235,74 @@ def _make(cfg: Config, source: Path, ffmpeg: str, ffprobe: str) -> str:
     return name
 
 
+def take_logo(cfg: Config, store: Store) -> Optional[str]:
+    """
+    The logo the configuration names: made for the player like a delivered
+    picture, and written into the state under the name its content gives
+    it.  Returns what is wrong with it, as text.  A file that cannot be
+    read or used changes nothing: the logo from before stays.
+    """
+    before = store.get_meta(STATION_LOGO)
+    source = cfg.station_logo
+    if source is None:
+        if before is not None:
+            store.set_meta(STATION_LOGO, None)
+        return None
+    try:
+        if source.stat().st_size > MAX_BYTES:
+            limit = MAX_BYTES // (1024 * 1024)
+            return f"station_logo: a picture may have {limit} MB at most"
+        content = source.read_bytes()
+    except OSError as exc:
+        return f"station_logo cannot be read: {exc}"
+    digest = hashlib.sha256(content).hexdigest()
+    name = f"{digest}.{LOGO_SUFFIXES[source.suffix.lower()]}"
+    if name[:32] not in available(cfg):
+        try:
+            ffmpeg = cutter.find_tool("ffmpeg", cfg.ffmpeg_dir)
+            ffprobe = cutter.find_tool("ffprobe", cfg.ffmpeg_dir)
+        except cutter.ToolMissing:
+            return None  # the pass that cuts says so
+        # under the name of its content, as the making asks for it; never
+        # among the delivered pictures
+        copy = cfg.work_dir / name
+        try:
+            copy.write_bytes(content)
+            check(copy, name, ffprobe)
+            _make(cfg, copy, ffmpeg, ffprobe)
+        except ToolTrouble as exc:
+            logger.warning("station_logo: %s; tried again with the next run", exc)
+            return None
+        except (PictureError, OSError) as exc:
+            return f"station_logo: {exc}"
+        finally:
+            copy.unlink(missing_ok=True)
+        logger.info("station_logo: made for the player")
+    if name != before:
+        store.set_meta(STATION_LOGO, name)
+    return None
+
+
+def station_path(found: dict[str, str], store: Store) -> Optional[str]:
+    """
+    Where the player finds the picture of the station: the logo of the
+    configuration, or what the studio delivered for it.
+    """
+    logo = path_of(found, export.picture_name(store.get_meta(STATION_LOGO)))
+    return logo or path_of(found, store.get_meta(STATION_PICTURE))
+
+
 def named(store: Store) -> tuple[set[str], set[str]]:
-    """The pictures the extract in use names: those the player shows, and all of them."""
+    """
+    The pictures in use: those the player shows - what the extract names
+    for shows and station, and the logo of the configuration - and all of
+    them.
+    """
     shown = set(store.show_pictures().values())
-    station = export.picture_name(store.get_meta(STATION_PICTURE))
-    if station:
-        shown.add(station)
+    for key in (STATION_PICTURE, STATION_LOGO):
+        station = export.picture_name(store.get_meta(key))
+        if station:
+            shown.add(station)
     return shown, shown | store.track_pictures()
 
 
@@ -248,7 +314,7 @@ def tend(cfg: Config, store: Store, now: datetime) -> tuple[int, list[tuple[str,
     """
     shown, kept = named(store)
     made, failed = 0, []
-    if not cfg.pictures_dir.is_dir():
+    if not cfg.pictures_dir.is_dir() and not cfg.public_pictures_dir.is_dir():
         return made, failed
     present = available(cfg)
     again = {
@@ -290,7 +356,7 @@ def tend(cfg: Config, store: Store, now: datetime) -> tuple[int, list[tuple[str,
             except OSError:
                 pass  # being sent at this moment: the next run
     # the delivered files nobody names: a day after they came
-    for entry in os.scandir(cfg.pictures_dir):
+    for entry in os.scandir(cfg.pictures_dir) if cfg.pictures_dir.is_dir() else ():
         if not entry.is_file() or entry.name in kept:
             continue
         age = now.timestamp() - entry.stat().st_mtime

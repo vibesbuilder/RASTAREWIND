@@ -29,6 +29,7 @@ def test_defaults_are_safe():
     assert cfg.exclude_show_names == frozenset()
     assert (cfg.language, cfg.theme_css) == ("en", None)
     assert (cfg.layout, cfg.scheme) == ("schedule", "light")
+    assert cfg.station_logo is None
 
 
 def test_folders_live_below_the_data_folder():
@@ -52,6 +53,7 @@ def test_values_are_taken_over():
             "layout": " List ",
             "scheme": "AUTO",
             "theme_css": DATA + "/station.css",
+            "station_logo": " " + DATA + "/theme/Logo.PNG ",
         },
         {"show_ids": [3, 7], "show_names": ["Morning Show"]},
     )
@@ -62,6 +64,7 @@ def test_values_are_taken_over():
     assert cfg.exclude_show_ids == {3, 7}
     assert (cfg.language, cfg.theme_css) == ("de", Path(DATA + "/station.css"))
     assert (cfg.layout, cfg.scheme) == ("list", "auto")
+    assert cfg.station_logo == Path(DATA + "/theme/Logo.PNG")
 
 
 def test_exclusion_by_id_and_by_name():
@@ -123,6 +126,11 @@ def test_unknown_keys_are_refused(data):
         {"scheme": True},
         {"theme_css": "station.css"},
         {"theme_css": 5},
+        {"station_logo": "logo.png"},
+        {"station_logo": 5},
+        # a drawing in lines is no picture ffmpeg makes smaller
+        {"station_logo": DATA + "/logo.svg"},
+        {"station_logo": DATA + "/logo"},
     ],
 )
 def test_wrong_values_are_refused(main):
@@ -160,6 +168,7 @@ def test_example_file_is_valid_and_switched_off():
     assert cfg.public_base_url.endswith("/")
     assert (cfg.language, cfg.theme_css) == ("en", None)
     assert (cfg.layout, cfg.scheme) == ("schedule", "light")
+    assert cfg.station_logo is None
 
 
 def test_missing_or_broken_file(tmp_path):

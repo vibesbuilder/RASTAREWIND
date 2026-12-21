@@ -51,6 +51,9 @@ SHOW_COLOURS = "show_colours"
 SHOW_PICTURES = "show_pictures"
 STATION_PICTURE = "station_picture"
 TRACK_PICTURES = "track_pictures"
+#: the logo the configuration names, called after its content like a
+#: delivered picture; it comes before the picture of the station
+STATION_LOGO = "station_logo"
 
 _COLOUR = re.compile(r"#?([0-9A-Fa-f]{6})$")
 

@@ -2,7 +2,20 @@
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- The logo of the station can be set in the configuration: `station_logo`
+  names a PNG, JPEG or WebP file. It is made for the player like a
+  delivered picture and comes before the logo RASTATIME delivers. A file
+  that cannot be used is said by every run, and the logo from before
+  stays.
+
+### Changed
+
+- Where a show has no picture, the player shows the logo of the station
+  in its place: beside what is said about an episode and in the stage,
+  as on the lock screen before. The same where the picture of a show
+  does not load. A logo is shown whole, never cut to a square.
 
 ## 0.1.0 - 2026-12-18
 
