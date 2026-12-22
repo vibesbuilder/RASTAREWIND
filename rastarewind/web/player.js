@@ -42,6 +42,8 @@
   var TELL_AFTER_MS = 1500;
   /** a browser that is asked for an address to be told at gets this long (ms) */
   var TELL_PATIENCE_MS = 20000;
+  /** a word about the messages, said away from the favourites, goes again after this (ms) */
+  var TELL_SAID_MS = 20000;
   /** a touch so soon after the question to install appeared is no answer (ms) */
   var OFFER_CALM_MS = 500;
 
@@ -78,12 +80,14 @@
       link_shown: "Link to this moment: {url}",
       own_window: "Open in a window of its own",
       on_air: "On air – available up to {time}",
+      rest_soon: "Available up to {time} – the rest follows soon",
       pending: "Available soon",
       missing: "{minutes} min missing",
       gap: "{duration} are missing here.",
       not_yet: "This part is not available yet.",
       not_recorded: "This part was not recorded.",
       more_later: "To be continued: the next part follows as soon as it has been recorded.",
+      rest_later: "The rest follows soon.",
       continued: "The next part is here.",
       press_play: "The next part is here. Press play to go on.",
       next_episode: "On to the next episode.",
@@ -132,6 +136,7 @@
       open_app: "Open as app",
       more_in_app: "More features in the app",
       tell: "Notifications",
+      tell_start: "Switch notifications on",
       tell_off: "Get a message on this device when a new episode of your favourites is online.",
       tell_on: "This device gets a message when a new episode of your favourites is online.",
       tell_blocked:
@@ -163,12 +168,14 @@
       link_shown: "Link zu dieser Stelle: {url}",
       own_window: "In eigenem Fenster öffnen",
       on_air: "Läuft noch – bis {time} verfügbar",
+      rest_soon: "Bis {time} verfügbar – der Rest folgt in Kürze",
       pending: "In Kürze verfügbar",
       missing: "{minutes} min fehlen",
       gap: "Hier fehlen {duration}.",
       not_yet: "Dieser Teil ist noch nicht verfügbar.",
       not_recorded: "Dieser Teil wurde nicht aufgezeichnet.",
       more_later: "Fortsetzung folgt, sobald der nächste Teil aufgezeichnet ist.",
+      rest_later: "Der Rest folgt in Kürze.",
       continued: "Der nächste Teil ist da.",
       press_play: "Der nächste Teil ist da. Zum Weiterhören auf Abspielen drücken.",
       next_episode: "Weiter mit der nächsten Episode.",
@@ -217,6 +224,7 @@
       open_app: "Als App öffnen",
       more_in_app: "Mehr Funktionen in der App",
       tell: "Benachrichtigungen",
+      tell_start: "Benachrichtigungen einschalten",
       tell_off:
         "Lass dir auf diesem Gerät Bescheid geben, " +
         "sobald eine neue Episode deiner Favoriten online ist.",
@@ -988,6 +996,16 @@
   }
 
   /**
+   * Whether the time of an episode on air is over.  One that is not online
+   * to its end is on air until then; after that the rest of it is on its
+   * way.  An end that cannot be read is none that has passed.
+   */
+  function isOver(episode, nowMs) {
+    var ends = Date.parse(episode && episode.ends);
+    return isFinite(ends) && nowMs >= ends;
+  }
+
+  /**
    * The stretches of the episode a file holds, for drawing: pieces that
    * follow each other without a hole worth telling are one stretch.
    */
@@ -1041,6 +1059,7 @@
     isAnswer: isAnswer,
     playOnOf: playOnOf,
     nextEpisode: nextEpisode,
+    isOver: isOver,
     layouts: LAYOUTS,
     schemes: SCHEMES,
     byLink: byLink,
@@ -1320,14 +1339,25 @@
       madeTabs: "",
       /**
        * messages of the station: what the browser gave this device to be
-       * told at (null: it is not told), whether that is being changed, a
-       * word about what went wrong, and what the switch was drawn from
+       * told at (null: it is not told), whether the browser has said so
+       * yet, whether that is being changed, a word about what came of a
+       * touch and the clock that takes it away again, and what the switch
+       * was drawn from
        */
       told: null,
+      tellLooked: !canTell,
       tellBusy: false,
       tellSays: "",
+      tellSaid: 0,
       tellTimer: 0,
       madeTell: "",
+      /**
+       * of the episodes that are not online to their end: those whose time
+       * on air is over, as the list says it - and when the next one ends
+       * (ms, 0: none is on air), for what is said of it is another word then
+       */
+      over: "",
+      turnsAt: 0,
       /** what the browser handed over to ask whether the page shall be installed */
       installer: null,
       /** how to install the page where the browser does not ask */
@@ -1465,6 +1495,12 @@
     tellLine.setAttribute("role", "status");
     tellBar.appendChild(bell);
     tellBar.appendChild(tellLine);
+    // The stage has the switch among its buttons, too, before the star: a
+    // sign alone, and there only for as long as this device is not told.
+    var ring = element("button", "rr-button rr-ring");
+    ring.type = "button";
+    ring.appendChild(icon("bell"));
+    ring.hidden = true;
     // Who can have the player as an app is asked by the page, in a sheet
     // above it: one touch before the browser asks itself.
     var offer = element("dialog", "rr-offer");
@@ -1492,7 +1528,7 @@
     var symbol = alone && appUrl ? document.querySelector('link[rel="apple-touch-icon"]') : null;
     var ofApp = [];
     if (alone) {
-      ofApp = [favs, install];
+      ofApp = stage ? [ring, favs, install] : [favs, install];
     } else if (appUrl) {
       // there the app is offered at once: that is what the link is for
       open.href = installLink(appUrl);
@@ -1692,6 +1728,51 @@
       return coveredOf(episode, source) >= spanOf(episode) - 1;
     }
 
+    /**
+     * The episodes that are not online to their end: which of them are over
+     * on air, and when the next one is (ms; 0: none of them is on air).
+     */
+    function unfinished(moment) {
+      var over = [];
+      var next = 0;
+      ((state.programme && state.programme.episodes) || []).forEach(function (episode) {
+        var source = state.byId[episode.id] ? playable(episode) : null;
+        if (!source || isWhole(episode, source)) {
+          return;
+        }
+        var ends = Date.parse(episode.ends);
+        if (isOver(episode, moment)) {
+          over.push(episode.id);
+        } else if (isFinite(ends) && (!next || ends < next)) {
+          next = ends;
+        }
+      });
+      return { over: JSON.stringify(over), next: next };
+    }
+
+    /**
+     * The time on air of such an episode is over: the list says the other
+     * word of it - and so does the player, where a listener waits at the
+     * end of what is there.
+     */
+    function turn() {
+      var moment = Date.now();
+      if (!state.turnsAt || moment < state.turnsAt) {
+        return;
+      }
+      var short = unfinished(moment);
+      state.turnsAt = short.next;
+      if (short.over !== state.over) {
+        state.over = short.over;
+        renderList();
+      }
+      var episode = current();
+      var waits = state.awaiting && status.textContent === state.text.more_later;
+      if (waits && episode && isOver(episode, moment)) {
+        setStatus(state.text.rest_later);
+      }
+    }
+
     function clockAt(episode, t) {
       return state.clock(startsMs(episode) + t * 1000, episode.offset);
     }
@@ -1863,6 +1944,30 @@
         });
     }
 
+    /** A word about the messages was for the view it was said in. */
+    function hushTell() {
+      window.clearTimeout(state.tellSaid);
+      state.tellSaid = 0;
+      state.tellSays = "";
+    }
+
+    /**
+     * A word about the messages ("": none).  Among the favourites it stays
+     * beside the switch; away from them there is no place kept for it, so
+     * it goes again after a while.
+     */
+    function sayTell(says) {
+      hushTell();
+      state.tellSays = says;
+      if (says && !state.favouritesOnly) {
+        state.tellSaid = window.setTimeout(function () {
+          hushTell();
+          renderTell();
+        }, TELL_SAID_MS);
+      }
+      renderTell();
+    }
+
     /** The switch: have this device told, or no more. */
     function switchTell() {
       if (state.tellBusy || !canTell || !pushKey) {
@@ -1870,12 +1975,10 @@
       }
       var done = function (says) {
         state.tellBusy = false;
-        state.tellSays = says;
-        renderTell();
+        sayTell(says);
       };
       state.tellBusy = true;
-      state.tellSays = "";
-      renderTell();
+      sayTell("");
       if (state.told) {
         var was = state.told;
         var gone = JSON.stringify({ endpoint: was.endpoint });
@@ -1914,7 +2017,8 @@
         })
         .then(
           function () {
-            done("");
+            // said also where the switch is a sign that goes with this touch
+            done("tell_on");
           },
           function (error) {
             var why = error && error.message;
@@ -1962,11 +2066,15 @@
           if (told && told.endpoint) {
             state.told = told;
             tellMarks();
-            renderTell();
           }
         })
         .catch(function () {
           // a browser that does not say: the switch shows "off"
+        })
+        .then(function () {
+          // known now whether this device is told: the stage shows its bell, or not
+          state.tellLooked = true;
+          renderTell();
         });
     }
 
@@ -2194,30 +2302,57 @@
       appBar.hidden = alone && favs.hidden && install.hidden;
     }
 
-    /** The switch for the messages of the station: in the view of the favourites. */
+    /**
+     * The switch for the messages of the station.  In the view of the
+     * favourites: a button with its name, and a line that says what it
+     * does.  The stage has it among its buttons as well, as a sign alone,
+     * until this device is told; what comes of a touch there is said in
+     * the same line.
+     */
     function renderTell() {
       var shown = !!pushKey && state.favouritesOnly;
+      // an iPhone shows messages of a page only where the page is an app
+      var byApp = !canTell && handheld === "ios" && !installed();
+      // a sign that can do nothing in this browser is not shown
+      var offered = stage && !!pushKey && state.tellLooked && !state.told && (canTell || byApp);
       var says = "";
-      if (shown && state.tellSays) {
+      if (pushKey && state.tellSays) {
         says = state.tellSays;
       } else if (shown && !canTell) {
-        // an iPhone shows messages of a page only where the page is an app
-        says = handheld === "ios" && !installed() ? "tell_ios" : "tell_cannot";
+        says = byApp ? "tell_ios" : "tell_cannot";
       } else if (shown && state.told) {
         says = "tell_on";
       } else if (shown) {
         says = window.Notification.permission === "denied" ? "tell_blocked" : "tell_off";
       }
-      var made = JSON.stringify([state.language, shown, says, !!state.told, state.tellBusy]);
+      // told of favourites, and none is marked: the list of them says how
+      // to come by one, away from it this line does
+      var none = says === "tell_on" && !shown && !hasFavourites();
+      var made = JSON.stringify([
+        state.language,
+        shown,
+        offered,
+        says,
+        none,
+        !!state.told,
+        state.tellBusy
+      ]);
       if (made === state.madeTell) {
         return;
       }
       state.madeTell = made;
-      tellBar.hidden = !shown;
-      bellLabel.textContent = state.text.tell;
+      var text = state.text;
+      tellBar.hidden = !shown && !says;
+      bell.hidden = !shown;
+      bellLabel.textContent = text.tell;
       bell.setAttribute("aria-pressed", state.told ? "true" : "false");
       bell.disabled = !canTell || state.tellBusy;
-      tellLine.textContent = says ? state.text[says] : "";
+      tellLine.textContent = says ? text[says] + (none ? " " + text.favourites_none : "") : "";
+      ring.hidden = !offered;
+      ring.disabled = state.tellBusy;
+      // a sign alone: what it does is said to a pointer and to a screen reader
+      ring.setAttribute("aria-label", text.tell_start);
+      ring.title = text.tell_start;
     }
 
     /** The two views of the favourites: there while the station tells dates. */
@@ -2299,6 +2434,8 @@
         }
       });
       renderMessage();
+      // a word that said "no favourites yet" is another one now
+      renderTell();
     }
 
     function renderControls() {
@@ -2716,7 +2853,9 @@
       }
       var covered = coveredOf(episode, source);
       if (!isWhole(episode, source)) {
-        return { text: fill(text.on_air, { time: hhmm(clockAt(episode, covered)) }), kind: "" };
+        // on air - or over there, and the rest of it has not come yet
+        var word = isOver(episode, Date.now()) ? text.rest_soon : text.on_air;
+        return { text: fill(word, { time: hhmm(clockAt(episode, covered)) }), kind: "" };
       }
       var missing = Math.min(covered, spanOf(episode)) - audioSeconds(source.timeline);
       if (missing >= 60) {
@@ -3430,7 +3569,8 @@
           playOn();
         } else if (state.atEnd && !isWhole(episode, newest) && !state.held) {
           state.awaiting = true;
-          setStatus(state.text.more_later);
+          // on air, more is being recorded; after that the rest is on its way
+          setStatus(isOver(episode, Date.now()) ? state.text.rest_later : state.text.more_later);
         }
         return;
       }
@@ -3497,7 +3637,8 @@
       }
       // drawn again only when there is something new: a list that is rebuilt
       // every two minutes takes the place a keyboard or a screen reader is at
-      // (schedule and stage say "today" and "yesterday", which a midnight changes)
+      // (schedule and stage say "today" and "yesterday", which a midnight changes;
+      // an episode that is not online to its end is "on air" only until it is over)
       var drawn = JSON.stringify([
         state.language,
         document_.station,
@@ -3505,10 +3646,14 @@
         offered,
         schedule || stage ? today() : ""
       ]);
-      if (drawn === state.drawn && JSON.stringify(before) === JSON.stringify(after)) {
+      var short = unfinished(moment);
+      state.turnsAt = short.next;
+      var same = drawn === state.drawn && short.over === state.over;
+      if (same && JSON.stringify(before) === JSON.stringify(after)) {
         return;
       }
       state.drawn = drawn;
+      state.over = short.over;
       renderTexts();
       renderMessage();
       renderDays();
@@ -3844,10 +3989,21 @@
       chooseTab("upcoming");
     });
     bell.addEventListener("click", switchTell);
+    ring.addEventListener("click", function () {
+      if (state.told) {
+        return;
+      }
+      if (canTell) {
+        switchTell();
+      } else {
+        // an iPhone that has the page in its browser: how it comes by messages
+        sayTell("tell_ios");
+      }
+    });
     favs.addEventListener("click", function () {
       state.favouritesOnly = !state.favouritesOnly;
-      // a word about what went wrong with the messages is said once
-      state.tellSays = "";
+      // a word about what came of the switch is said once
+      hushTell();
       // the star leads to what can be listened to; the dates are a step on
       state.tab = "online";
       renderApp();
@@ -3995,6 +4151,7 @@
         if (state.favouritesOnly && wanted && !isFavourite(wanted.show)) {
           // not among the favourites: back to the days, where it can be seen
           state.favouritesOnly = false;
+          hushTell();
           renderApp();
         }
         select(asked.episode, asked.t || 0, leads);
@@ -4012,7 +4169,10 @@
         refresh();
       }
     });
-    window.setInterval(watch, 2000);
+    window.setInterval(function () {
+      watch();
+      turn();
+    }, 2000);
     window.setInterval(function () {
       var due = state.awaiting ? AWAITING_MS : REFRESH_MS;
       if ((state.awaiting || !document.hidden) && Date.now() - state.lastRefresh >= due - 1000) {

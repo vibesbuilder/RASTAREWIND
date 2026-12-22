@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Added
+
+- The stage has the switch for notifications among its buttons as well,
+  before the star: a bell without a word, there for as long as the
+  device gets no notifications and gone once it does. What comes of a
+  touch is said in a line below the stage, which goes again after twenty
+  seconds. The switch in the view of the favourites stays as it is. A
+  browser that can show no notifications has no bell; an iPhone that has
+  the page in Safari has it, and a touch says that notifications come
+  with the app. On a phone the two buttons that jump are narrower, so
+  that six buttons stand in one row down to a width of 320.
+
+### Fixed
+
+- An episode that is not online to its end was said to be on air for as
+  long as its last piece had not come, also after its end. From the end
+  of the episode on the list now says "Available up to 16:00 - the rest
+  follows soon" in place of "On air - available up to 16:00", and a
+  listener who waits at the end of what is there reads "The rest follows
+  soon." The word changes at the end of the episode by itself; the
+  programme need not be read again for it.
+
 ## 0.2.0 - 2026-12-22
 
 ### Added

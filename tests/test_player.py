@@ -760,8 +760,12 @@ def test_the_page_has_a_worker_only_where_a_listener_asks_for_messages():
     assert script.count("askToTell()") == 2
     switch = part(script, "function switchTell() {", "\n    /**\n     * What this browser has")
     assert "askToTell()" in switch
-    assert script.count("switchTell") == 2
+    assert script.count("switchTell") == 3
     assert 'bell.addEventListener("click", switchTell);' in script
+    # ... and from the bell among the buttons of the stage, which only switches on
+    touched = part(script, 'ring.addEventListener("click", function () {', "favs.addEventListener(")
+    assert "if (state.told) {\n        return;" in touched
+    assert "if (canTell) {\n        switchTell();" in touched
     # the worker is registered in one place, for the folder of the player
     assert script.count(".register(") == 1
     assert '.register(new URL("sw.js", folder).href, { scope: folder })' in script
@@ -810,8 +814,10 @@ def test_the_switch_for_the_messages_is_among_the_favourites():
     assert "var shown = !!pushKey && state.favouritesOnly;" in drawn
     assert 'bell.setAttribute("aria-pressed", state.told ? "true" : "false");' in drawn
     assert "bell.disabled = !canTell || state.tellBusy;" in drawn
+    assert "bell.hidden = !shown;" in drawn
     # an iPhone shows messages of a page only where the page is an app
-    assert 'says = handheld === "ios" && !installed() ? "tell_ios" : "tell_cannot";' in drawn
+    assert 'var byApp = !canTell && handheld === "ios" && !installed();' in drawn
+    assert 'says = byApp ? "tell_ios" : "tell_cannot";' in drawn
     assert "(stage ? [hint, tabs, tellBar] : [appBar, hint, tabs, tellBar])" in script
     for language in LANGUAGES:
         texts = part(script, f"    {language}: {{", "\n    }")
@@ -828,6 +834,102 @@ def test_the_switch_for_the_messages_is_among_the_favourites():
     sheet = web("player.css")
     assert "fill: currentColor;" in block(sheet, '.rr .rr-bell[aria-pressed="true"] svg')
     assert "background: var(--rr-accent);" in block(sheet, '.rr .rr-bell[aria-pressed="true"]')
+
+
+def test_the_stage_has_the_bell_among_its_buttons_while_the_device_is_not_told():
+    sheet, script = web("player.css"), web("player.js")
+    # a sign alone, before the star
+    made = 'var ring = element("button", "rr-button rr-ring");'
+    built = part(script, made, "var offer = element(")
+    assert 'ring.appendChild(icon("bell"));' in built and "ring.hidden = true;" in built
+    assert 'element("span"' not in built
+    assert "ofApp = stage ? [ring, favs, install] : [favs, install];" in script
+    drawn = part(script, "function renderTell() {", "\n    /** The two views of the favourites")
+    # where the station sends messages and this device gets none - and where
+    # the browser can do something about that
+    assert (
+        "var offered = stage && !!pushKey && state.tellLooked && !state.told && (canTell || byApp);"
+        in drawn
+    )
+    assert "ring.hidden = !offered;" in drawn
+    assert "ring.disabled = state.tellBusy;" in drawn
+    # a sign alone says nothing to a screen reader: the words are there for it
+    assert 'ring.setAttribute("aria-label", text.tell_start);' in drawn
+    assert "ring.title = text.tell_start;" in drawn
+    found = texts()
+    assert found["en"]["tell_start"] == "Switch notifications on"
+    assert found["de"]["tell_start"] == "Benachrichtigungen einschalten"
+    # not before the browser has said whether this device is told: a bell
+    # that is there for a moment and goes again would be touched by mistake
+    assert "tellLooked: !canTell," in script
+    looked = part(script, "function lookForWorker() {", "\n    function nameFavourites(")
+    assert "state.tellLooked = true;\n          renderTell();" in looked
+    # what came of the touch is said below the stage, away from the favourites too
+    assert "tellBar.hidden = !shown && !says;" in drawn
+    assert "if (pushKey && state.tellSays) {\n        says = state.tellSays;" in drawn
+    assert 'done("tell_on");' in script
+    # ... with the way to a favourite where none is marked
+    assert 'var none = says === "tell_on" && !shown && !hasFavourites();' in drawn
+    assert '(none ? " " + text.favourites_none : "")' in drawn
+    # ... and there it goes again after a while
+    said = part(script, "function sayTell(says) {", "\n    /** The switch: have this device told")
+    assert "if (says && !state.favouritesOnly) {" in said
+    assert "}, TELL_SAID_MS);" in said
+    assert "var TELL_SAID_MS = 20000;" in script
+    # an iPhone that has the page in its browser is told how it comes by messages
+    touched = part(script, 'ring.addEventListener("click", function () {', "favs.addEventListener(")
+    assert 'sayTell("tell_ios");' in touched
+    # drawn as a line, as large as the star beside it
+    stage = '.rr[data-layout="stage"] '
+    assert ".rr .rr-bell svg,\n.rr .rr-ring svg {" in sheet
+    assert f"{stage}.rr-favs svg,\n{stage}.rr-ring svg {{" in sheet
+    # with it six buttons stand in the row of a phone: the two that jump give
+    # up some width, and the narrowest phones get the six closer - said twice,
+    # like every rule for a narrow player
+    row = stage + ".rr-controls"
+    assert "padding: 0 var(--rr-space);" in block(narrow_rules(sheet), row + " .rr-button")
+    by_player = part(sheet, "@container rr (max-width: 350px) {\n", "\n}\n").split("\n", 1)[1]
+    by_window = part(sheet, "  @media (max-width: 350px) {\n", "\n  }\n").split("\n", 1)[1]
+    assert textwrap.dedent(by_window) == textwrap.dedent(by_player)
+    assert "gap: calc(var(--rr-space) * 0.375);" in block(textwrap.dedent(by_player) + "\n", row)
+
+
+def test_an_episode_that_is_over_on_air_says_that_its_rest_follows():
+    script = web("player.js")
+    said = part(script, "function noteOf(episode, source) {", "\n    function renderAbout(")
+    assert "var word = isOver(episode, Date.now()) ? text.rest_soon : text.on_air;" in said
+    found = texts()
+    for language in LANGUAGES:
+        assert "{time}" in found[language]["on_air"], language
+        assert "{time}" in found[language]["rest_soon"], language
+    assert found["en"]["on_air"].startswith("On air")
+    assert "air" not in found["en"]["rest_soon"]
+    assert found["de"]["on_air"].startswith("Läuft noch")
+    assert "Läuft" not in found["de"]["rest_soon"]
+    # the end by the schedule decides; one that cannot be read has not passed
+    over = part(script, "function isOver(episode, nowMs) {", "\n  }\n")
+    assert "var ends = Date.parse(episode && episode.ends);" in over
+    assert "return isFinite(ends) && nowMs >= ends;" in over
+    # the list says the other word at that moment, whatever the programme does
+    assert "watch();\n      turn();\n    }, 2000);" in script
+    turned = part(script, "function turn() {", "\n    function clockAt(")
+    assert "if (!state.turnsAt || moment < state.turnsAt) {\n        return;" in turned
+    assert "state.turnsAt = short.next;" in turned
+    assert "if (short.over !== state.over) {" in turned and "renderList();" in turned
+    # ... also when the programme was read again in the moment between
+    applied = part(script, "function apply(document_) {", "\n    function refresh() {")
+    assert "var short = unfinished(moment);" in applied
+    assert "var same = drawn === state.drawn && short.over === state.over;" in applied
+    assert "state.over = short.over;" in applied
+    # only episodes that can be played and are not online to their end count
+    counted = part(script, "function unfinished(moment) {", "\n    /**\n     * The time on air")
+    assert "if (!source || isWhole(episode, source)) {\n          return;" in counted
+    # a listener who waits at the end of what is there hears the same
+    assert (
+        "setStatus(isOver(episode, Date.now()) ? state.text.rest_later : state.text.more_later);"
+        in script
+    )
+    assert "setStatus(state.text.rest_later);" in turned
 
 
 def test_the_page_lets_its_worker_run_and_says_where_the_key_goes():
@@ -951,12 +1053,12 @@ def test_as_a_part_of_another_page_the_app_is_one_link():
     built = script[script.index('var appBar = element("div", "rr-app");') :]
     built = built[: built.index('var list = element("ol", "rr-list");')]
     alone, part = built.split("if (alone) {")[1].split("} else if (appUrl) {")
-    assert "ofApp = [favs, install];" in alone
+    assert "ofApp = stage ? [ring, favs, install] : [favs, install];" in alone
     part = part[: part.index("}")]
     # ... and that says there what its visitor came for
     assert "open.href = installLink(appUrl);" in part and "ofApp = [open];" in part
-    # neither the favourites nor the button that installs
-    assert not re.search(r"\b(favs|install)\b", part)
+    # neither the favourites nor the button that installs, nor the bell
+    assert not re.search(r"\b(favs|install|ring)\b", part)
     # a new window, which knows nothing of the page it was opened from
     assert 'open.target = "_blank";' in built and 'open.rel = "noopener";' in built
     # the script for another website passes on where the app starts

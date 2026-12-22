@@ -400,8 +400,11 @@ A listener can have a device told when a new episode of a favourite show
 is online. In the view of the favourites there is a switch
 "Notifications" ("Benachrichtigungen" in German), with a line that says
 what it does - on the page of the player and in the app, not in the
-player on the website. The browser asks whether the page may show
-notifications when the switch is touched, and not before. From then on
+player on the website. With the layout `stage` the player has the switch
+among its buttons as well: a bell before the star, there for as long as
+the device gets no notifications and gone once it does. The browser asks
+whether the page may show notifications when the switch is touched, and
+not before. From then on
 the device gets a message for every episode of a marked show: the name of
 the show, and the day and the time the episode began. A touch on the
 message opens the player at that episode.
@@ -590,8 +593,10 @@ push: 2 new episode(s), 14 message(s) written; 14 sent, 0 waiting, 0 device(s) g
 
 **Which devices.** Android: in the app and in the browser. iPhone and
 iPad: only in the app on the Home Screen (iOS 16.4 or newer) - in Safari
-the switch cannot be pressed, and the line beside it says why. A browser
-on a computer: yes, while the browser runs. Whether and how a device
+the switch cannot be pressed, and the line beside it says why; the bell
+of the stage says the same when it is touched. A browser on a computer:
+yes, while the browser runs. A browser that can show no notifications of
+a page has no bell. Whether and how a device
 shows a message - with a sound, on the lock screen, at night - is set on
 the device.
 

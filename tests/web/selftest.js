@@ -652,6 +652,20 @@
     check("next: none where nothing can be played", idOf(core.nextEpisode(evening, evening[1], unheard)), null);
     check("next: never the same again", idOf(core.nextEpisode([evening[1]], evening[1], heard)), null);
     check("next: no list, none", idOf(core.nextEpisode(null, evening[1], heard)), null);
+
+    // -- an episode that is not online to its end: on air, or over there -------
+    var onAir = { ends: "2026-06-05T17:00:00.000Z" };
+    var endsAt = Date.parse(onAir.ends);
+    check("over: not while the episode is on air", core.isOver(onAir, endsAt - 1), false);
+    check("over: from its end on", core.isOver(onAir, endsAt), true);
+    check("over: and any time after", core.isOver(onAir, endsAt + 600000), true);
+    check(
+      "over: an end that cannot be read has not passed",
+      core.isOver({ ends: "soon" }, endsAt),
+      false
+    );
+    check("over: nor one that is not said", core.isOver({}, endsAt), false);
+    check("over: no episode, none that is over", core.isOver(null, endsAt), false);
     check(
       "pictures: the same file is tried once",
       core.picturesOf({ picture: made }, { picture: made }),

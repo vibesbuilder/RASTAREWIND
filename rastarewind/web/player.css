@@ -874,7 +874,8 @@ body > .rr > .rr-inner {
 }
 
 /* the bell: a line, and an area where this device is told */
-.rr .rr-bell svg {
+.rr .rr-bell svg,
+.rr .rr-ring svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -1705,6 +1706,7 @@ body > .rr > .rr-inner {
 
 /*
  * The app among the buttons of the stage, before the one for the link: the
+ * bell for the messages of the station while this device gets none, the
  * list of the favourites, and the way to the app - the one button that is
  * to be seen among the others.
  */
@@ -1712,7 +1714,8 @@ body > .rr > .rr-inner {
   gap: calc(var(--rr-space) * 0.75);
 }
 
-.rr[data-layout="stage"] .rr-favs svg {
+.rr[data-layout="stage"] .rr-favs svg,
+.rr[data-layout="stage"] .rr-ring svg {
   width: 1.3em;
   height: 1.3em;
 }
@@ -1913,6 +1916,12 @@ body > .rr > .rr-inner {
     margin-top: var(--rr-space);
   }
 
+  /* six buttons can stand in this row - the bell, the star and the way to
+     the app among them: the two that jump give up some of their width */
+  .rr[data-layout="stage"] .rr-controls .rr-button {
+    padding: 0 var(--rr-space);
+  }
+
   .rr-week {
     gap: calc(var(--rr-space) * 0.5);
     padding: calc(var(--rr-space) * 1.75) calc(var(--rr-pad) * 0.75) calc(var(--rr-space) * 0.5);
@@ -1987,6 +1996,17 @@ body > .rr > .rr-inner {
     padding: 0 calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.25) calc(var(--rr-space) * 1.75);
   }
   /* narrow: end */
+}
+
+@container rr (max-width: 350px) {
+  /* the narrowest phones: the six stand closer, each as wide as a sign */
+  .rr[data-layout="stage"] .rr-controls {
+    gap: calc(var(--rr-space) * 0.375);
+  }
+
+  .rr[data-layout="stage"] .rr-controls .rr-button {
+    padding: 0 calc(var(--rr-space) * 0.5);
+  }
 }
 
 @supports not (container-type: inline-size) {
@@ -2142,6 +2162,12 @@ body > .rr > .rr-inner {
       margin-top: var(--rr-space);
     }
 
+    /* six buttons can stand in this row - the bell, the star and the way to
+       the app among them: the two that jump give up some of their width */
+    .rr[data-layout="stage"] .rr-controls .rr-button {
+      padding: 0 var(--rr-space);
+    }
+
     .rr-week {
       gap: calc(var(--rr-space) * 0.5);
       padding: calc(var(--rr-space) * 1.75) calc(var(--rr-pad) * 0.75) calc(var(--rr-space) * 0.5);
@@ -2216,5 +2242,16 @@ body > .rr > .rr-inner {
       padding: 0 calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.25) calc(var(--rr-space) * 1.75);
     }
     /* narrow: end */
+  }
+
+  @media (max-width: 350px) {
+    /* the narrowest phones: the six stand closer, each as wide as a sign */
+    .rr[data-layout="stage"] .rr-controls {
+      gap: calc(var(--rr-space) * 0.375);
+    }
+
+    .rr[data-layout="stage"] .rr-controls .rr-button {
+      padding: 0 calc(var(--rr-space) * 0.5);
+    }
   }
 }

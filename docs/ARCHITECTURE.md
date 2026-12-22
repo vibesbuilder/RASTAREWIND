@@ -731,6 +731,17 @@ reach, and published again, longer, as more arrives.
   that more will follow. It then asks for the programme once a minute; when
   the longer cut is listed it goes on by itself where the shorter one ended
   (section 5.5).
+- **Over on air, and the last piece has not come:** that is so for minutes
+  after every such episode, and for as long as a delivery fails. The
+  episode is not on air then, and the player does not say so: from the end
+  the programme gives, the mark is "Available up to 16:00 - the rest
+  follows soon", and the word at the end of the file "The rest follows
+  soon." The page looks at its clock for that every two seconds, so the
+  word changes without the programme being read again - and when the
+  programme was read in the moment between, the list is drawn again for it.
+  Tried in one browser (Chromium engine) with a programme written by hand:
+  an episode on air, one that was over, one whose end came while the page
+  was open, and the word of the player at the end of what was there.
 
 How far behind the broadcast: the hour has to end, RASTATIME has to deliver
 it, a run has to cut it - up to about an hour, plus minutes. An hour without
@@ -1621,8 +1632,12 @@ fetched when the question is asked, not with every page.
 
 **Where they stand.** The stage is on the page from the start, so it has
 the app among its buttons, between the volume and the button for the
-link: the list of the favourites, and the entry to install - in a website
-the link in its place. Entry and link are a button with the sign of a
+link: the bell for notifications while the device gets none (section
+5.16), the list of the favourites, and the entry to install - in a
+website the link in its place. With all of them six buttons stand in that
+row. On a phone the two that jump give up some of their width for it, and
+below a width of 350 the row keeps its buttons closer: one row down to
+320. Entry and link are a button with the sign of a
 phone, filled with the colour of the player: the way to the app is to be
 seen among the other buttons, and a word would not fit a narrow stage.
 What it does is said as its name and to a pointer. The button of the
@@ -2114,6 +2129,17 @@ the player and in the app, where the favourites are.
 - An iPhone gives a page such an address only where the page is on the
   Home Screen. In Safari the switch cannot be pressed, and a line says
   where notifications are to be had.
+- The stage has the switch a second time, among its buttons before the
+  star: a bell without a word, which only switches on. It is shown while
+  this device is not told and the browser could change that - not before
+  the browser has said whether the device is told, since a bell that is
+  there for a moment and goes again is touched by mistake, and not in a
+  browser that can show no notifications. An iPhone in Safari has it; a
+  touch says where notifications are to be had. What came of a touch -
+  on, blocked, failed - is said in the line of the switch, which stands
+  below the stage for that also away from the favourites and goes again
+  after twenty seconds. With no show marked it adds how to come by a
+  favourite: a device that is told of nothing would wait in vain.
 - As a part of another page there is no switch, no worker and no request
   to the service (`embed.js` knows nothing of it).
 
@@ -2137,8 +2163,11 @@ engine), on a generated station: the worker is registered, runs and goes
 again; the switch in both states, at the width of a phone; the marks
 reach the service, once for several touches; a page that is opened with
 a device from before, and with another key; a touched message that finds
-the player open. That browser refuses notifications, so its answers to
-"may this page" and "give me an address" were stood in for.
+the player open; the bell of the stage - there, its words below the stage
+after a refusal and after a yes, their going, gone once the device is
+told - and one row of buttons at widths of 320, 344, 352, 360 and 375.
+That browser refuses notifications, so its answers to "may this page"
+and "give me an address" were stood in for.
 
 Seen at one real push service, that of Google: an address that is made
 up - in the form a browser hands over, with keys that are real ones -
