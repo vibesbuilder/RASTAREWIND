@@ -192,7 +192,7 @@ For every finished piece, oldest first:
 | Cue files, `<piece>.cues.json` | what began and ended within a piece (contract, section 8) | `delivered_until` says what is complete |
 | `history` in the extract | what was played, entry by entry | nothing is missing: of it only the covers are kept today |
 | Pictures, `images/<sha256>.<jpg\|png\|webp>` | a picture per show and a logo of the station, named in the extract as `image` (contract, section 13) | a show has no picture; the logo can be set in `rastarewind.toml` instead (`station_logo`), and stands where a show has none |
-| `upcoming` in the extract | the episodes that are planned for the days ahead ([RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md)) | the page of the player lists no dates for the favourite shows of a listener |
+| `upcoming` in the extract | the episodes that are planned for the days ahead ([RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md)) | the player has no programme of the days ahead, and lists no dates for the favourite shows of a listener |
 | `outbox/stats.json` | the listening figures, written by RASTAREWIND for the sender to fetch (contract, section 14) | `studio_file = false` in `[stats]` switches the file off |
 
 ## 4. A sender in a few lines

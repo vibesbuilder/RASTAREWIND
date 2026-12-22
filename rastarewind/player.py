@@ -6,7 +6,7 @@ What the player needs, written into the public folder by every run:
   and the font files that lie next to the station's style sheet;
 * ``programme.json`` - the episodes that are online, with their shows;
 * ``upcoming.json`` - the episodes that are planned for the days ahead, where
-  the studio tells them and the page has a place for them;
+  the studio tells them and the configuration asks for days ahead;
 * ``manifest.json`` - what a phone needs to put the page on its home
   screen, where the configuration asks for the app (``app.py``).
 
@@ -211,12 +211,12 @@ def programme(cfg: Config, store: Store, now: datetime, listed: list) -> dict:
 
 def tells_upcoming(cfg: Config, store: Store) -> bool:
     """
-    True where the page says what is planned for the days ahead: the
-    favourites are there to say it for - they come with the app -, the
-    configuration asks for days ahead, and the studio tells something
-    about them.
+    True where the page says what is planned for the days ahead - as the
+    programme of the station, and among the favourites where the page has
+    them: the configuration asks for days ahead, and the studio tells
+    something about them.
     """
-    if not cfg.app.enabled or cfg.upcoming_days < 1:
+    if cfg.upcoming_days < 1:
         return False
     return store.get_instant(UPCOMING_END) is not None
 

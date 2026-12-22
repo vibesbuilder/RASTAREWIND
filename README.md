@@ -46,6 +46,10 @@ Version 0.2.0 - what changed is in the [changelog](CHANGELOG.md).
   chosen.
 - With more than eight days online: steps of a week and a calendar of the
   days.
+- Every show by its name, with a field to find one, and its episodes of
+  every day that is online.
+- The programme of the days ahead, where the studio delivers what it has
+  planned.
 - At the end of an episode the next one of the broadcast follows by
   itself - for a set number of hours without a touch, or not at all.
 - As an app, where a station switches it on: a phone puts the page of

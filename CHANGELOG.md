@@ -4,15 +4,41 @@
 
 ### Added
 
+- A row of views above the list, in every layout and in the player on a
+  website: "Days" - the player as it was -, "Shows", "Favourites" and
+  "Programme". The page opens with the days.
+- "Shows": every show there is something to listen to of, by its name
+  and with its picture, and a field that finds one by a part of its
+  name - with or without the accents on its letters. A show opens to
+  its episodes of every day that is online, the newest first, with its
+  star where the page keeps favourites. Shows of the same name are one,
+  as with the favourites. What is typed stays in the page.
+- "Programme": what is planned for the days ahead, of every show - a day
+  at a time, with the days, the steps of a week and the sheet of the
+  days the player has for what is online. There where the studio
+  delivers what it has planned. A date cannot be played.
 - The stage has the switch for notifications among its buttons as well,
-  before the star: a bell without a word, there for as long as the
-  device gets no notifications and gone once it does. What comes of a
-  touch is said in a line below the stage, which goes again after twenty
-  seconds. The switch in the view of the favourites stays as it is. A
-  browser that can show no notifications has no bell; an iPhone that has
-  the page in Safari has it, and a touch says that notifications come
-  with the app. On a phone the two buttons that jump are narrower, so
-  that six buttons stand in one row down to a width of 320.
+  before the way to the app: a bell without a word, there for as long as
+  the device gets no notifications and gone once it does. What comes of
+  a touch is said in a line below the stage, which goes again after
+  twenty seconds. The switch in the view of the favourites stays as it
+  is. A browser that can show no notifications has no bell; an iPhone
+  that has the page in Safari has it, and a touch says that
+  notifications come with the app.
+
+### Changed
+
+- The favourites are one of the views: the button with the star among
+  the buttons of the stage, and above the days in the other layouts, is
+  gone. The star of a show stays where it was, and an opened show has
+  one too.
+- What is planned for the days ahead is published without the app as
+  well: `upcoming.json` is written wherever the studio delivers dates
+  and `upcoming_days` is not 0, and the player - also the one on a
+  website - shows it as "Programme". A station that wants no dates on
+  its page sets `upcoming_days = 0`.
+- A link to an episode that is followed while the list shows something
+  else leads back to the days, where the episode can be seen.
 
 ### Fixed
 

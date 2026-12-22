@@ -9,10 +9,10 @@ document; until then nothing is sent and nothing is expected.  Section
 numbers without a "U" are those of the contract.
 
 **State on the RASTAREWIND side:** the receiver takes the key as written
-here, and the player shows what it brings: the dates of the shows a
-listener has marked, in a list "Coming up" beside the favourites - on the
-page of the player and in the app.  Tried with generated deliveries only.
-A RASTAREWIND from before ignores the key.
+here, and the player shows what it brings: the programme of the days
+ahead, of every show, and the dates of the shows a listener has marked,
+in a list "Coming up" beside the favourites - those on the page of the
+player and in the app.  A RASTAREWIND from before ignores the key.
 
 Terms: **MUST** / **MUST NOT** are binding, **SHOULD** is a strong
 recommendation, **MAY** is optional.
@@ -23,9 +23,10 @@ recommendation, **MAY** is optional.
 
 A listener marks shows as favourites.  The player shall also say when
 they are on air next: the dates of the days ahead, as the calendar of the
-station has them.  Nothing is played from a date - it says when to come
-back.  The extract so far ends at the moment it is made (`window.end`),
-so the receiver knows nothing of tomorrow.
+station has them - and the same dates of every show, as the programme of
+those days.  Nothing is played from a date - it says when to come back.
+The extract so far ends at the moment it is made (`window.end`), so the
+receiver knows nothing of tomorrow.
 
 | | RASTATIME (sender) | RASTAREWIND (receiver) |
 |---|---|---|
@@ -158,9 +159,9 @@ pictures of shows are sent.
   itself and shows nothing that has passed.
 - A show the RASTAREWIND side excludes from publishing is not shown
   ahead either.
-- The dates are written for the page of the player as a file of their
-  own, fetched only where a listener looks at them: the player in a page
-  of a website has no favourites and does not load it.
+- The dates are written for the player as a file of their own, fetched
+  only where a listener looks at them: under "Programme", or among the
+  favourites.
 
 ---
 

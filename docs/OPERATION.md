@@ -76,7 +76,7 @@ In `rastarewind.toml`:
 | `layout` | `"schedule"`, `"list"` or `"stage"`: how the player lays itself out (below) |
 | `scheme` | `"light"`, `"dark"`, or `"auto"` - dark where the device of the listener asks for it |
 | `play_on_hours` | for how many hours the player goes on from episode to episode while nobody touches it (below); `4` unless set, `0` for a player that stops at the end of every episode |
-| `upcoming_days` | how many days ahead the page of the player lists the dates of the favourite shows, where the studio delivers them and the app is switched on (below); `30` unless set, `0` for none, 60 at the most |
+| `upcoming_days` | how many days ahead the player lists what is planned - the programme of every show, and with the app the dates of the favourite shows -, where the studio delivers it (below); `30` unless set, `0` for none, 60 at the most |
 | `theme_css` | the style sheet with the looks of the station (below); empty for the looks of the player |
 | `station_logo` | the logo of the station, shown where a show has no picture (below); empty for the one RASTATIME delivers |
 | `favicon` | a picture for the tab of a browser (below); empty for one made from the logo of the station, where the app is switched on |
@@ -231,6 +231,41 @@ names one where there is one:
 - It is the symbol of the page of the player. A website that takes the
   player in (section 8) keeps its own.
 
+### Days, shows, favourites, programme
+
+Above the list the player has a row of words, and each is a way through
+what there is ("Tage", "Sendungen", "Favoriten", "Programm" in German).
+The page opens with the first.
+
+- **Days:** the episodes of one day, as the layout shows them.
+- **Shows:** every show there is something to listen to of, in the order
+  of the names, each with its picture and with how many episodes are
+  online. A field above finds a show by a part of its name; capital
+  letters and accents make no difference, and every word that is typed
+  has to stand in the name. A show opens to its episodes of every day
+  that is online, the newest first; "All shows" leads back. Where the
+  studio keeps one programme as several shows of the same name, they
+  are one row.
+- **Favourites:** on the page of the player and in the app, where the
+  app is switched on (below).
+- **Programme:** what is planned for the days ahead, of every show, a
+  day at a time - where the studio delivers it
+  ([RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md)).
+  A date cannot be played; it says when to listen. `upcoming_days` says
+  how far ahead it reaches: the rest of the day and that many days after
+  it, 30 unless set. The page can only list what the studio delivers,
+  so the studio has to look at least as far ahead; a change of plan
+  there is on the page with its next extract.
+
+The player on the website has the row too, without the favourites. With
+`upcoming_days = 0`, or while the studio delivers no dates, there is no
+"Programme" and the public folder holds no `upcoming.json`. Nothing is to
+be set for the shows: they are the shows of what is online.
+
+Going back to a program from before the dates: take `upcoming_days` out
+of the configuration first, and delete `upcoming.json` from the public
+folder - the older program neither names nor removes it.
+
 ### The player as an app
 
 A phone can put the page of the player on its home screen. Opened from
@@ -349,34 +384,26 @@ they stand as a line below the stage, and the line leads where the
 button leads.
 
 **Favourites.** With the app switched on, an opened episode has a star for
-its show, and a button "Favourites" shows the episodes of the marked shows
-alone, from every day that is online. A show is marked by its name: where
-the studio keeps one programme as several shows of the same name - the
-news, as one show for every hour they are on air -, the star of one marks
-them all, and one that is added later under that name is marked too.
-Capital letters and spaces make no other name. This is on the page of
-the player and in the app - not in the player on the website. In the
-stage layout the button stands among the buttons of the stage - a star
-alone, where the player is narrow - and the star of a show beside how
-long the opened episode is. In the other two layouts the button stands
-above the days, and the star below what is said about the episode.
+its show, and so has a show opened under "Shows"; the view "Favourites"
+(above) shows the episodes of the marked shows alone, from every day that
+is online. A show is marked by its name: where the studio keeps one
+programme as several shows of the same name - the news, as one show for
+every hour they are on air -, the star of one marks them all, and one
+that is added later under that name is marked too. Capital letters and
+spaces make no other name. This is on the page of the player and in the
+app - not in the player on the website. In the stage layout the star of
+a show stands beside how long the opened episode is, in the other two
+below what is said about the episode.
 
 **Coming up.** Where the studio delivers what it has planned
 ([RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md)), the
 list of the favourites has two buttons above it: "Online" - the episodes
 that can be listened to - and "Coming up" - when the marked shows are on
 air next, day by day ("Nachhören" and "Demnächst" in German). A date
-cannot be played; it says when to come back. `upcoming_days` says how far
-ahead the dates reach: the rest of the day and that many days after it,
-30 unless set. The page can only list what the studio delivers, so the
-studio has to look at least as far ahead. A change of plan there is on
-the page with its next extract - about an hour later at the latest.
-
-With `upcoming_days = 0`, without the app, or while the studio delivers no
-dates, there is no second button and the public folder holds no
-`upcoming.json`. Going back to a program from before the dates: take
-`upcoming_days` out of the configuration first, and delete `upcoming.json`
-from the public folder - the older program neither names nor removes it.
+cannot be played; it says when to come back. The dates reach as far
+ahead as the programme does (`upcoming_days`, above). With
+`upcoming_days = 0`, or while the studio delivers no dates, there is no
+second button.
 
 What is kept, for a station that tells its listeners what is kept on their
 devices: the numbers of the marked shows, in the storage a browser has for

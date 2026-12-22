@@ -632,7 +632,255 @@ body > .rr > .rr-inner {
   color: var(--rr-fg);
 }
 
-/* -- the app: the favourites, and the way to a home screen -------------------- */
+/* -- the views: by days, by shows, the favourites, what is planned ------------ */
+
+/*
+ * One row of buttons above the list: the days, the shows by their names,
+ * the favourites - where the browser keeps them - and what is planned,
+ * where the station tells it.  The view that is shown wears a line.  All
+ * of them are written strong, so that a word is as wide chosen as not.
+ */
+.rr-nav {
+  display: flex;
+  gap: calc(var(--rr-space) * 0.5);
+  padding: var(--rr-space) var(--rr-pad) 0;
+  border-bottom: var(--rr-line-width) solid var(--rr-line);
+}
+
+.rr .rr-view {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: var(--rr-button-size);
+  /* its line lies on the line of the row */
+  margin-bottom: calc(var(--rr-line-width) * -1);
+  padding: 0 calc(var(--rr-space) * 1.5);
+  border-bottom: 3px solid transparent;
+  font-weight: var(--rr-weight-strong);
+  color: var(--rr-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rr .rr-view:hover {
+  color: var(--rr-fg);
+}
+
+.rr .rr-view[aria-pressed="true"] {
+  border-bottom-color: var(--rr-mark);
+  color: var(--rr-fg);
+}
+
+/* the frame of the keyboard stays inside the row */
+.rr .rr-view:focus-visible {
+  outline-offset: -3px;
+}
+
+/* below the stage, which casts a shadow: a little further down */
+.rr[data-layout="stage"] .rr-nav {
+  padding-top: calc(var(--rr-space) * 1.5);
+}
+
+/* the shows: a field to find one by its name */
+.rr-find {
+  display: flex;
+  align-items: center;
+  gap: var(--rr-space);
+  min-height: var(--rr-button-size);
+  margin: calc(var(--rr-space) * 1.5) var(--rr-pad) 0;
+  padding: 0 calc(var(--rr-space) * 1.5);
+  border: var(--rr-line-width) solid var(--rr-line);
+  border-radius: calc(var(--rr-radius) * 3);
+  color: var(--rr-muted);
+  cursor: text;
+}
+
+/* the field as a whole wears the frame of the keyboard */
+.rr-find:focus-within {
+  outline: 3px solid var(--rr-mark);
+  outline-offset: 2px;
+}
+
+.rr .rr-find svg {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.rr .rr-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: calc(var(--rr-button-size) - 2 * var(--rr-line-width));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rr-fg);
+  font: inherit;
+  /* a phone draws the page nearer to a field with smaller letters */
+  font-size: max(1em, 16px);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.rr .rr-search:focus-visible {
+  outline: none;
+}
+
+.rr .rr-search::placeholder {
+  color: var(--rr-muted);
+  opacity: 1;
+}
+
+/* the shows, a row each: the picture, the name, how much of it there is */
+.rr .rr-showrow {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--rr-space) * 1.5);
+  width: 100%;
+  padding: var(--rr-space) var(--rr-pad);
+  text-align: left;
+}
+
+.rr .rr-showrow:hover {
+  background: var(--rr-surface);
+}
+
+/* the name takes the room there is: the arrow stands at the far end */
+.rr-showrow .rr-main {
+  flex: 1 1 auto;
+}
+
+.rr-thumb {
+  flex: none;
+  width: 2.75em;
+  height: 2.75em;
+  border-radius: var(--rr-radius);
+  object-fit: cover;
+}
+
+/* the logo of the station, where a show has no picture: whole, never cut */
+.rr-thumb[data-station] {
+  border-radius: 0;
+  object-fit: contain;
+}
+
+/* no picture, or none that loads: its place stays, and the names begin
+   below one another */
+.rr-thumb[data-none] {
+  visibility: hidden;
+}
+
+.rr-count {
+  display: block;
+  font-size: 0.875em;
+  color: var(--rr-muted);
+}
+
+/* a row leads on, and a button leads back: arrows, drawn as lines */
+.rr-on {
+  flex: none;
+  color: var(--rr-muted);
+}
+
+.rr .rr-on svg,
+.rr .rr-back svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rr[data-layout="list"] .rr-showitem {
+  border-bottom: var(--rr-line-width) solid var(--rr-line);
+}
+
+/* the list of the schedule has its room already */
+.rr[data-layout="schedule"] .rr-showrow {
+  padding-left: var(--rr-space);
+  padding-right: var(--rr-space);
+  border-radius: var(--rr-radius);
+}
+
+/* the stage: a card each, as for an episode */
+.rr[data-layout="stage"] .rr-showitem {
+  margin: calc(var(--rr-space) * 1.125) 0;
+  border-left: calc(var(--rr-space) * 0.75) solid var(--_show, var(--rr-line));
+  border-radius: calc(var(--rr-radius) * 1.75);
+  background: var(--rr-surface);
+}
+
+.rr[data-layout="stage"] .rr-showitem:hover {
+  box-shadow: 0 4px 14px var(--rr-shadow);
+}
+
+.rr[data-layout="stage"] .rr-showrow,
+.rr[data-layout="stage"] .rr-showrow:hover {
+  padding: calc(var(--rr-space) * 1.25) calc(var(--rr-space) * 2) calc(var(--rr-space) * 1.25)
+    calc(var(--rr-space) * 2.25);
+  border-radius: inherit;
+  background: none;
+}
+
+/* a show that is opened: the way back to them all, and what the show is */
+.rr-showhead {
+  padding: calc(var(--rr-space) * 1.5) var(--rr-pad) 0;
+}
+
+.rr-showcard {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--rr-space) * 1.5);
+  margin-top: calc(var(--rr-space) * 1.5);
+}
+
+.rr-showcard .rr-thumb {
+  width: 4em;
+  height: 4em;
+}
+
+.rr-showtext {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rr-showname {
+  font-family: var(--rr-font-heading);
+  font-size: 1.25em;
+  font-weight: var(--rr-weight-strong);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.rr-showline,
+.rr-showabout {
+  margin: calc(var(--rr-space) * 0.25) 0 0;
+  font-size: 0.9375em;
+  color: var(--rr-muted);
+}
+
+.rr-showabout {
+  margin-top: var(--rr-space);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.rr-showhead a {
+  color: var(--rr-link);
+}
+
+.rr .rr-showcard .rr-fav {
+  flex: none;
+}
+
+/* -- the app: the way to a home screen ------------------------------------------ */
 
 /*
  * On the page of the player, where the station offers it as an app: above
@@ -669,8 +917,7 @@ body > .rr > .rr-inner {
   height: 1.15em;
 }
 
-/* the star: a line, and an area where it is on */
-.rr .rr-favs svg,
+/* the star of a show: a line, and an area where the show is a favourite */
 .rr .rr-fav svg {
   fill: none;
   stroke: currentColor;
@@ -678,24 +925,12 @@ body > .rr > .rr-inner {
   stroke-linejoin: round;
 }
 
-.rr .rr-favs[aria-pressed="true"] svg,
 .rr .rr-fav[aria-pressed="true"] svg {
   fill: currentColor;
-}
-
-.rr .rr-fav[aria-pressed="true"] svg {
   color: var(--rr-mark);
 }
 
-/* the list shows the favourites and nothing else */
-.rr .rr-favs[aria-pressed="true"] {
-  background: var(--rr-accent);
-  border-color: var(--rr-accent);
-  color: var(--rr-on-accent);
-  font-weight: var(--rr-weight-strong);
-}
-
-/* installing is the lesser of the two: at the far end */
+/* installing: at the far end of its row */
 .rr .rr-install {
   margin-left: auto;
 }
@@ -819,7 +1054,8 @@ body > .rr > .rr-inner {
 }
 
 /* a row of a marked show says so after the name */
-.rr-item[data-favourite="true"] .rr-name::after {
+.rr-item[data-favourite="true"] .rr-name::after,
+.rr-showitem[data-favourite="true"] .rr-name::after {
   content: "\2605";
   margin-left: 0.4em;
   font-size: 0.8em;
@@ -1706,23 +1942,12 @@ body > .rr > .rr-inner {
 
 /*
  * The app among the buttons of the stage, before the one for the link: the
- * bell for the messages of the station while this device gets none, the
- * list of the favourites, and the way to the app - the one button that is
- * to be seen among the others.
+ * bell for the messages of the station while this device gets none, and
+ * the way to the app - the one button that is to be seen among the others.
  */
-.rr[data-layout="stage"] .rr-favs {
-  gap: calc(var(--rr-space) * 0.75);
-}
-
-.rr[data-layout="stage"] .rr-favs svg,
 .rr[data-layout="stage"] .rr-ring svg {
   width: 1.3em;
   height: 1.3em;
-}
-
-.rr[data-layout="stage"] .rr-favs[aria-pressed="true"] {
-  border-color: var(--rr-accent);
-  background: var(--rr-accent);
 }
 
 .rr[data-layout="stage"] .rr-get,
@@ -1903,23 +2128,12 @@ body > .rr > .rr-inner {
     display: none;
   }
 
-  /* of the favourites the star alone */
-  .rr[data-layout="stage"] .rr-favs span {
-    display: none;
-  }
-
   .rr[data-layout="stage"] .rr-seek {
     margin-top: calc(var(--rr-space) * 1.25);
   }
 
   .rr[data-layout="stage"] .rr-controls {
     margin-top: var(--rr-space);
-  }
-
-  /* six buttons can stand in this row - the bell, the star and the way to
-     the app among them: the two that jump give up some of their width */
-  .rr[data-layout="stage"] .rr-controls .rr-button {
-    padding: 0 var(--rr-space);
   }
 
   .rr-week {
@@ -1995,17 +2209,49 @@ body > .rr > .rr-inner {
   .rr[data-layout="stage"] .rr-about {
     padding: 0 calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.25) calc(var(--rr-space) * 1.75);
   }
+
+  /* the row of the views: four words in the width of a phone */
+  .rr-nav {
+    gap: 0;
+    padding-left: calc(var(--rr-pad) * 0.5);
+    padding-right: calc(var(--rr-pad) * 0.5);
+  }
+
+  .rr .rr-view {
+    flex: 1 1 auto;
+    padding: 0 calc(var(--rr-space) * 0.5);
+    font-size: 0.9375em;
+  }
+
+  /* what belongs to the shows begins where the cards of the stage begin */
+  .rr[data-layout="stage"] .rr-find {
+    margin-left: calc(var(--rr-pad) * 0.625);
+    margin-right: calc(var(--rr-pad) * 0.625);
+  }
+
+  .rr[data-layout="stage"] .rr-showhead {
+    padding-left: calc(var(--rr-pad) * 0.625);
+    padding-right: calc(var(--rr-pad) * 0.625);
+  }
+
+  .rr[data-layout="stage"] .rr-showrow,
+  .rr[data-layout="stage"] .rr-showrow:hover {
+    padding: calc(var(--rr-space) * 1.125) calc(var(--rr-space) * 1.5)
+      calc(var(--rr-space) * 1.125) calc(var(--rr-space) * 1.75);
+  }
+
+  /* of the star of an opened show the sign alone */
+  .rr-showcard .rr-fav span {
+    display: none;
+  }
   /* narrow: end */
 }
 
 @container rr (max-width: 350px) {
-  /* the narrowest phones: the six stand closer, each as wide as a sign */
-  .rr[data-layout="stage"] .rr-controls {
-    gap: calc(var(--rr-space) * 0.375);
-  }
-
-  .rr[data-layout="stage"] .rr-controls .rr-button {
-    padding: 0 calc(var(--rr-space) * 0.5);
+  /* the narrowest phones: the four words of the views in smaller letters */
+  .rr .rr-view {
+    padding: 0 calc(var(--rr-space) * 0.25);
+    font-size: 0.8125em;
   }
 }
 
@@ -2149,23 +2395,12 @@ body > .rr > .rr-inner {
       display: none;
     }
 
-    /* of the favourites the star alone */
-    .rr[data-layout="stage"] .rr-favs span {
-      display: none;
-    }
-
     .rr[data-layout="stage"] .rr-seek {
       margin-top: calc(var(--rr-space) * 1.25);
     }
 
     .rr[data-layout="stage"] .rr-controls {
       margin-top: var(--rr-space);
-    }
-
-    /* six buttons can stand in this row - the bell, the star and the way to
-       the app among them: the two that jump give up some of their width */
-    .rr[data-layout="stage"] .rr-controls .rr-button {
-      padding: 0 var(--rr-space);
     }
 
     .rr-week {
@@ -2241,17 +2476,49 @@ body > .rr > .rr-inner {
     .rr[data-layout="stage"] .rr-about {
       padding: 0 calc(var(--rr-space) * 1.5) calc(var(--rr-space) * 1.25) calc(var(--rr-space) * 1.75);
     }
+
+    /* the row of the views: four words in the width of a phone */
+    .rr-nav {
+      gap: 0;
+      padding-left: calc(var(--rr-pad) * 0.5);
+      padding-right: calc(var(--rr-pad) * 0.5);
+    }
+
+    .rr .rr-view {
+      flex: 1 1 auto;
+      padding: 0 calc(var(--rr-space) * 0.5);
+      font-size: 0.9375em;
+    }
+
+    /* what belongs to the shows begins where the cards of the stage begin */
+    .rr[data-layout="stage"] .rr-find {
+      margin-left: calc(var(--rr-pad) * 0.625);
+      margin-right: calc(var(--rr-pad) * 0.625);
+    }
+
+    .rr[data-layout="stage"] .rr-showhead {
+      padding-left: calc(var(--rr-pad) * 0.625);
+      padding-right: calc(var(--rr-pad) * 0.625);
+    }
+
+    .rr[data-layout="stage"] .rr-showrow,
+    .rr[data-layout="stage"] .rr-showrow:hover {
+      padding: calc(var(--rr-space) * 1.125) calc(var(--rr-space) * 1.5)
+        calc(var(--rr-space) * 1.125) calc(var(--rr-space) * 1.75);
+    }
+
+    /* of the star of an opened show the sign alone */
+    .rr-showcard .rr-fav span {
+      display: none;
+    }
     /* narrow: end */
   }
 
   @media (max-width: 350px) {
-    /* the narrowest phones: the six stand closer, each as wide as a sign */
-    .rr[data-layout="stage"] .rr-controls {
-      gap: calc(var(--rr-space) * 0.375);
-    }
-
-    .rr[data-layout="stage"] .rr-controls .rr-button {
-      padding: 0 calc(var(--rr-space) * 0.5);
+    /* the narrowest phones: the four words of the views in smaller letters */
+    .rr .rr-view {
+      padding: 0 calc(var(--rr-space) * 0.25);
+      font-size: 0.8125em;
     }
   }
 }

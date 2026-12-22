@@ -115,6 +115,18 @@
       return core.rowStart(29, at, 7);
     }), [21, 22]);
     check("row: no day chosen", core.rowStart(29, -1, 7), 0);
+    // of what is planned the days begin with today, the last of them
+    check("row back: all days fit", core.rowStartBack(8, 2, 8), 0);
+    check("row back: the soonest seven", [28, 25, 22].map(function (at) {
+      return core.rowStartBack(29, at, 7);
+    }), [22, 22, 22]);
+    check("row back: a week on, the day keeps its place", [21, 18, 15, 14].map(function (at) {
+      return core.rowStartBack(29, at, 7);
+    }), [15, 15, 15, 8]);
+    check("row back: the last one is full", [1, 0].map(function (at) {
+      return core.rowStartBack(29, at, 7);
+    }), [1, 0]);
+    check("row back: no day chosen, the soonest", core.rowStartBack(29, -1, 7), 22);
     var sheet = core.calendarWeeks("2026-11-20", "2026-12-18", 8);
     check("sheet: whole weeks", sheet.map(function (week) {
       return week.length;
@@ -618,6 +630,108 @@
     check("dates: a name that leads elsewhere is none", core.upcomingName({ upcoming: "https://example.org/x.json" }), "");
     check("dates: ... nor one in another folder", core.upcomingName({ upcoming: "../upcoming.json" }), "");
     check("dates: ... nor what is no name", core.upcomingName({ upcoming: 5 }), "");
+    // ... of every show: the programme of the days ahead
+    check("programme: of every show, the soonest first", idsOf(core.plannedOf(planned, early)), "30,31,32,33");
+    check(
+      "programme: one that has begun is none",
+      idsOf(core.plannedOf(planned, Date.parse("2026-03-03T07:00:00Z"))),
+      "31,32,33"
+    );
+    check("programme: all passed", core.plannedOf(planned, Date.parse("2026-03-09T00:00:00Z")).length, 0);
+    check("programme: nothing loaded", core.plannedOf(null, early).length, 0);
+    check("programme: a file of another layout", core.plannedOf({ format: 2, episodes: planned.episodes }, early).length, 0);
+    check("programme: a file without a list", core.plannedOf({ format: 1 }, early).length, 0);
+    check(
+      "days: each once, the newest first",
+      core.daysOf([{ day: "2026-03-03" }, { day: "2026-03-05" }, { day: "2026-03-03" }, { day: "2026-03-04" }]),
+      ["2026-03-05", "2026-03-04", "2026-03-03"]
+    );
+    check(
+      "days: what is no day is left out",
+      core.daysOf([{ day: "soon" }, {}, null, { day: 20260303 }, { day: "2026-03-03" }]),
+      ["2026-03-03"]
+    );
+    check("days: of nothing, none", [core.daysOf([]), core.daysOf(null)], [[], []]);
+
+    // -- the views, and the shows by their names --------------------------------
+    check("views: the days come first", core.views, ["days", "shows", "favourites", "programme"]);
+    check("search: as a name is compared, without the marks on its letters", core.searchKey("  Café   GLOBAL "), "cafe global");
+    check("search: nothing of nothing", [core.searchKey(""), core.searchKey(null)], ["", ""]);
+    var station = {
+      1: { name: "Morning Show" },
+      2: { name: "Night Mix" },
+      3: { name: "morning  show" },
+      4: { name: "Café Global" },
+      5: { name: "" },
+      6: { name: "Top 20" },
+      7: { name: "Top 100" }
+    };
+    var aired = [
+      { id: 1, show: "1", starts: "2026-03-02T06:00:00Z" },
+      { id: 2, show: "3", starts: "2026-03-02T07:00:00Z" },
+      { id: 3, show: "1", starts: "2026-03-03T06:00:00Z" },
+      { id: 4, show: "2", starts: "2026-03-02T21:00:00Z" },
+      { id: 5, show: "4", starts: "2026-03-02T12:00:00Z" },
+      { id: 6, show: "5", starts: "2026-03-02T13:00:00Z" },
+      { id: 7, show: "9", starts: "2026-03-02T14:00:00Z" },
+      { id: 8, show: "7", starts: "2026-03-02T15:00:00Z" },
+      { id: 9, show: "6", starts: "2026-03-02T16:00:00Z" },
+      null
+    ];
+    function namesOf(list) {
+      return list.map(function (show) {
+        return show.name;
+      });
+    }
+    var named = core.showsNamed(station, aired, "en");
+    check(
+      "shows: one for every name, in the order of the names",
+      namesOf(named),
+      ["Café Global", "Morning Show", "Night Mix", "Top 20", "Top 100"]
+    );
+    check(
+      "shows: the shows called the same are one, with all their episodes",
+      [named[1].key, named[1].shows, named[1].count],
+      ["morning show", [1, 3], 3]
+    );
+    var spellings = { 1: { name: "News" }, 2: { name: "NEWS" }, 3: { name: " News " } };
+    var spelled = core.showsNamed(
+      spellings,
+      [
+        { show: "1", starts: "2026-03-02T08:00:00Z" },
+        { show: "1", starts: "2026-03-03T08:00:00Z" },
+        { show: "3", starts: "2026-03-02T12:00:00Z" },
+        { show: "3", starts: "2026-03-03T12:00:00Z" },
+        { show: "2", starts: "2026-03-01T17:00:00Z" },
+        { show: "2", starts: "2026-03-02T17:00:00Z" },
+        { show: "2", starts: "2026-03-03T17:00:00Z" }
+      ],
+      "en"
+    );
+    // four episodes are written "News", three "NEWS" - by the show with the most of them
+    check(
+      "shows: called as most of its episodes are, the one broadcast last first",
+      [spelled.length, spelled[0].name, spelled[0].shows, spelled[0].count],
+      [1, "News", [2, 3, 1], 7]
+    );
+    var even = core.showsNamed(
+      spellings,
+      [
+        { show: "2", starts: "2026-03-02T17:00:00Z" },
+        { show: "1", starts: "2026-03-02T08:00:00Z" }
+      ],
+      "en"
+    );
+    check("shows: of two ways as often, that of the lower number", even[0].name, "News");
+    check("shows: of no episodes, none", core.showsNamed(station, [], "en"), []);
+    check("shows: no programme, none", core.showsNamed(null, aired, "en"), []);
+    check("shows: a language nobody knows sorts all the same", namesOf(core.showsNamed(station, aired, "")).length, 5);
+    check("shows: found by a part of the name", namesOf(core.showsFound(named, "top")), ["Top 20", "Top 100"]);
+    check("shows: every typed word, in any order", namesOf(core.showsFound(named, "show  morn")), ["Morning Show"]);
+    check("shows: without the marks on the letters", namesOf(core.showsFound(named, "CAFE")), ["Café Global"]);
+    check("shows: typed with them, found too", namesOf(core.showsFound(named, "café")), ["Café Global"]);
+    check("shows: nothing typed, all", core.showsFound(named, "  ").length, 5);
+    check("shows: none is called so", core.showsFound(named, "jazz").length, 0);
 
     // -- from one episode to the next -----------------------------------------
     check("playing on: the hours the page says", core.playOnOf("6"), 6);

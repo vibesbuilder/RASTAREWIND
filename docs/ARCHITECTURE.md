@@ -664,10 +664,11 @@ with a restart of the recorder, cut and listened into at every join
 
 ### 3.10 What is planned for the days ahead
 
-The extract ends at the moment it is made. For the dates of the shows a
-listener has marked (section 5.15) the receiver reads one more key of it,
-`upcoming`: the episodes that are planned from that moment up to an
-instant the studio names. The key is this side's proposal for a revision
+The extract ends at the moment it is made. For the programme of the days
+ahead (section 5.17) and the dates of the shows a listener has marked
+(section 5.15) the receiver reads one more key of it, `upcoming`: the
+episodes that are planned from that moment up to an instant the studio
+names. The key is this side's proposal for a revision
 h of the contract
 ([RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md)); the
 version stays 1, and a studio that does not send it changes nothing.
@@ -1480,6 +1481,8 @@ before. What follows appears with the ninth day.
   list can be wider than the player, as before; a day chosen by a step is
   brought into view.
 - A link to a moment of an older episode opens its day, wherever it lies.
+- What is planned for the days ahead has days of its own and the same
+  steps, counted from today (section 5.17).
 
 Tried by hand, in one browser (Chromium engine) at
 desktop width and at an emulated phone width, light and dark, with an
@@ -1633,20 +1636,18 @@ fetched when the question is asked, not with every page.
 **Where they stand.** The stage is on the page from the start, so it has
 the app among its buttons, between the volume and the button for the
 link: the bell for notifications while the device gets none (section
-5.16), the list of the favourites, and the entry to install - in a
-website the link in its place. With all of them six buttons stand in that
-row. On a phone the two that jump give up some of their width for it, and
-below a width of 350 the row keeps its buttons closer: one row down to
-320. Entry and link are a button with the sign of a
-phone, filled with the colour of the player: the way to the app is to be
-seen among the other buttons, and a word would not fit a narrow stage.
-What it does is said as its name and to a pointer. The button of the
-favourites says its word where there is room, and is a star alone where
-the player is narrow. How to install, where the browser does not ask, is
-said below the stage and not in it: the stage stays as high as it is. The
-other two layouts have no player before an episode is chosen, so there
-the favourites and the entry stand in a row above the days, and the link
-of a website below the episodes.
+5.16) and the entry to install - in a website the link in its place.
+With both of them five buttons stand in that row, and they do so as they
+are down to a width of 320. Entry and link are a button with the sign of
+a phone, filled with the colour of the player: the way to the app is to
+be seen among the other buttons, and a word would not fit a narrow
+stage. What it does is said as its name and to a pointer. How to
+install, where the browser does not ask, is said below the stage and not
+in it: the stage stays as high as it is. The other two layouts have no
+player before an episode is chosen, so there the entry stands in a row
+above the days, and the link of a website below the episodes. The list
+of the favourites was a button of that row, with a star, until the
+player got its row of views: it is one of them now (section 5.17).
 
 **What the app is for.** A visitor of a website does not know that there
 is an app, nor what a sign of a phone would give them. So the link says
@@ -1695,6 +1696,8 @@ first, with a heading where a day begins.
   stands at the top of what opens, beside how long the episode is; in the
   other two, where the row says how long, below what is said about the
   episode. A row of a marked show wears a small star after its name.
+  A show that is opened by its name has a star of its own (section
+  5.17).
 - **Taking a mark away does not rebuild the list.** The listener is on
   the star at that moment and may put it back. The list of the favourites
   is made anew when it is opened the next time.
@@ -1900,7 +1903,8 @@ that is moved by itself.
 
 Where the studio tells what it has planned (section 3.10), the page of
 the player lists the dates of the marked shows: a second view of the
-favourites, "Coming up" beside "Online".
+favourites, "Coming up" beside "Online". The same file is the programme
+of the days ahead, of every show (section 5.17).
 
 - **A file of its own.** The run writes `upcoming.json` next to
   `programme.json`: the planned episodes that have not begun, the soonest
@@ -1908,13 +1912,15 @@ favourites, "Coming up" beside "Online".
   and without an end of a time online. `programme.json` names the file
   (`"upcoming": "upcoming.json"`) while it is there. A date takes about
   150 bytes: a station with 25 episodes a day and 30 days ahead writes
-  about 110 KB. The player on a website and a listener who does not look
-  at the dates never load them.
-- **Only where the page shows it.** The file is written while the app is
-  switched on - the favourites come with it (section 5.12) -, the
+  about 110 KB. A listener who does not look at the dates never loads
+  them.
+- **Only where the page shows it.** The file is written while the
   configuration asks for days ahead (`upcoming_days`, 30 unless set) and
   the studio tells dates. Otherwise the run takes it away, and the page
-  shows no second view. A show that is never published has no dates.
+  shows neither the second view nor the programme. A show that is never
+  published has no dates. At first the file was written with the app
+  alone, because the favourites were the one place that showed it; with
+  the programme of the days ahead every player shows it.
 - **How far ahead** is counted in days of the station: the rest of the
   day and `upcoming_days` after it. A date carries the UTC offset of its
   own day, so a clock change within the days ahead moves nothing.
@@ -1922,11 +1928,11 @@ favourites, "Coming up" beside "Online".
   when one has, and for the page, which goes by its own clock: the list
   of a studio that has been offline for hours gets shorter by itself.
 - **The view.** Two buttons above the list, there while it shows the
-  favourites. The star leads to what can be listened to; the dates are a
-  step on. A date is a row like an episode - when, the show, how long -
-  under a heading for its day, and no button: nothing of it can be
-  played. The page fetches the file when the listener chooses the view,
-  and again every five minutes at the most while it is shown.
+  favourites. The favourites begin with what can be listened to; the
+  dates are a step on. A date is a row like an episode - when, the show,
+  how long - under a heading for its day, and no button: nothing of it
+  can be played. The page fetches the file when the listener chooses the
+  view, and again every five minutes at the most while it is shown.
 - **Nothing new is kept, nothing new is told.** The dates are picked on
   the device, by the numbers of the marked shows. Every listener gets
   the same file: which shows somebody marked reaches no server by it.
@@ -1935,8 +1941,8 @@ Tried in one browser (Chromium engine) with a generated delivery of 30
 days ahead: the three layouts in a wide window, the stage in dark at the
 size of a phone; no show marked, shows marked that have no date, the file
 missing; the player in a page of another website and in a frame, which
-show no second view and fetch nothing. The self-test covers the picking
-(`upcomingOf`) and the name of the file (`upcomingName`).
+have no favourites and so no second view. The self-test covers the
+picking (`upcomingOf`) and the name of the file (`upcomingName`).
 
 Not tried: dates of a real studio, a real phone, a screen reader.
 
@@ -2179,6 +2185,123 @@ Not tried: a message that a real push service takes; what the other
 three answer for an address that is none - that is taken from what they
 document -; a real phone, a message on a screen, an iPhone, many
 devices.
+
+### 5.17 Days, shows, favourites, programme
+
+The player went by days: to find a show, a listener had to know when it
+was on air. With 28 days online that is a long way. Decided: one row of
+buttons above the list - "Days", "Shows", "Favourites", "Programme" -,
+each a way through what there is (`VIEWS`). The other draft, a field to
+search above the days, would have found a show but shown none to somebody
+who does not know what to type, and had no place for the programme.
+
+- **The page opens with the days**, as ever, and nothing of the row is
+  kept: not in the address, not in the browser. A link to a moment of an
+  episode stays what it was. Followed while the list shows something the
+  episode is not in, it leads back to the days.
+- **In every layout, and in the player on a website.** The row stands
+  above the days - below the stage, which stays at the upper edge. The
+  favourites are there only where the browser keeps them (section 5.12),
+  the programme only where the station tells what it has planned; a
+  station without either has "Days" and "Shows".
+- **The favourites moved into the row.** They were a button with a star
+  among the buttons of the stage, and above the days elsewhere: a switch
+  that turned the list into another one. That is what a view is. The
+  stage has five buttons since, and they need no narrower form on a
+  phone.
+- **Buttons, not tabs.** A group of buttons of which one says that it is
+  pressed, like the two views of the favourites: the keyboard goes from
+  one to the next with the tabulator, and nothing has to be learnt. The
+  button of the view that is shown leads back to its beginning - from an
+  opened show to all of them.
+- **Four words in the width of a phone.** They are written strong whether
+  chosen or not, so that a word is as wide either way and the row does
+  not move. Narrow, the words share the width; below 350 they are set
+  smaller. A word that still does not fit is cut with three dots, not
+  wrapped.
+
+**Shows.** The shows there is something to listen to of (`showsNamed`):
+a row for every name, in the order of the names as the language of the
+page sorts them, with the picture of the show - or the logo of the
+station - and how many episodes are online.
+
+- **Of what is online, and of nothing else.** A show that is planned but
+  has nothing online is not listed: every row leads to something to
+  listen to. The dates of a show are not on its page; they are in the
+  programme, and among the favourites.
+- **One row for every name**, for the reason a favourite is one
+  (section 5.12): a studio may keep one programme as several shows. The
+  row is called as most of its episodes are, so the name does not change
+  over a day; picture, colour and address are those of the show
+  broadcast last that has one.
+- **Found by its name.** A field above the rows; every word that is
+  typed has to stand in the name, in any order, without regard to
+  capital letters, spaces and the marks on letters (`searchKey`: "cafe"
+  finds the "Café"). Only the name is searched: descriptions are not
+  delivered for every show, and a hit nobody can see the reason of is
+  none. What is typed stays in the page - no address, no storage, no
+  request - and the list answers with every letter. The field has
+  letters of 16 pixels at least: a phone draws the page nearer to a
+  smaller one.
+- **Pictures come when their row is in sight** (`loading="lazy"`). The
+  run makes one size of a picture, 512 pixels, and a list of a hundred
+  shows would fetch them all at once otherwise. A picture that does not
+  load leaves its place empty, so that the names begin below one
+  another.
+- **An opened show** takes the place of the rows: the way back, its
+  picture, its name as a heading, how many episodes are online, the
+  address of its page where the studio has one - only an address that
+  begins with http or https becomes a link -, its description, and its
+  star where favourites are kept. Below, its episodes of every day, the
+  newest first, with a heading where a day begins: the list of the
+  favourites, for one show. The page is moved so that the head is seen
+  below the stage; the way back puts it where it stood, and the keyboard
+  on the row that was opened.
+- When the last episode of an opened show goes offline, the list is that
+  of all shows again.
+
+**Programme.** What is planned for the days ahead, of every show - the
+file of section 5.15, not picked by the marks.
+
+- **A day at a time**, with the row of the days, the steps of a week and
+  the sheet of the schedule (section 5.11) - of the days that lie ahead
+  (`daysOf`, `plannedOf`), today first while something of today is still
+  to come. Stage and list show today at the left and go on to the right;
+  the list layout begins with the newest day otherwise, so there the
+  arrows at the ends of its row change sides. Rows of seven are counted
+  from today (`rowStartBack`), and so are the marks of the schedule.
+- **A date is no button**, as among the favourites: nothing of it can be
+  played. The schedule sets the dates under the parts of the day, like
+  its episodes. A show the listener has marked wears its star.
+- **Nothing is chosen by it.** The chosen day of what is online stays
+  what it is, and so does the episode that plays.
+- **Fetched by who looks at it**: when the view is chosen, and again
+  every five minutes at the most while it is shown. The player on a
+  website fetches it the way it fetches the programme, from the address
+  of the player.
+- **For every station that delivers dates**, with the app or without:
+  `upcoming.json` is written wherever `upcoming_days` is not 0
+  (section 5.15). With it the public folder says what the station has
+  planned, to anybody who asks for the file - which is what the page
+  shows. A station that does not want that sets `upcoming_days = 0`.
+
+Tried in one browser (Chromium engine) with an invented station of
+twenty shows, thirteen days online and four weeks ahead: the four views
+in the three layouts at the width of a phone, the stage also at 320 and
+in a wide window; the search with and without accents, several words, no
+hit; three shows of one name in two spellings; opening a show from far
+down the list and going back, with page and keyboard where they were;
+the star of an opened show; the programme up to both ends in steps of a
+week, in the list layout with its arrows turned, in the schedule with
+its marks and its sheet; the favourites with their two views; a link to
+an episode followed from the shows and from the programme; the player
+in a page of another website, which has three views and no star. The
+self-test covers the reckoning (`showsNamed`, `showsFound`, `searchKey`,
+`plannedOf`, `daysOf`, `rowStartBack`).
+
+Not tried: a real phone, a finger on four words in a row, the keyboard
+of a phone over the field; Firefox, Safari; a screen reader; a station
+with many hundred shows; dates of a real studio in this view.
 
 ## 6. Telling somebody
 
