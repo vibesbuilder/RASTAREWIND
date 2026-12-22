@@ -36,6 +36,8 @@
   var INSTALL_WORD = "install";
   /** a row that is brought into sight keeps this far from the player (px) */
   var ROW_AIR = 8;
+  /** a touch so soon after the question to install appeared is no answer (ms) */
+  var OFFER_CALM_MS = 500;
 
   /** so many days stand in one row; with more, the player also steps by weeks */
   var ROW_DAYS = 8;
@@ -115,6 +117,7 @@
       install_menu: "In the menu of the browser: “Install app” or “Add to Home screen”.",
       install_offer: "Put this player on your device as an app?",
       not_now: "Not now",
+      close: "Close",
       open_app: "Open as app"
     },
     de: {
@@ -183,6 +186,7 @@
       install_menu: "Im Browser-Menü: „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
       install_offer: "Diesen Player als App auf dein Gerät holen?",
       not_now: "Nicht jetzt",
+      close: "Schließen",
       open_app: "Als App öffnen"
     }
   };
@@ -687,6 +691,15 @@
   }
 
   /**
+   * Whether a touch on the question to install is an answer.  The question
+   * appears when the browser is ready for it, at no moment the listener
+   * chose: a touch that was on its way to the page then is none.
+   */
+  function isAnswer(shownMs, nowMs) {
+    return nowMs - shownMs >= OFFER_CALM_MS;
+  }
+
+  /**
    * For how many hours the player goes on by itself from one episode to the
    * next while the listener touches nothing, from what the page says of
    * it: only what this program writes there.  0: it stops at every end.
@@ -760,6 +773,7 @@
     wantsInstall: wantsInstall,
     withoutInstall: withoutInstall,
     blockFor: blockFor,
+    isAnswer: isAnswer,
     playOnOf: playOnOf,
     nextEpisode: nextEpisode,
     layouts: LAYOUTS,
@@ -1026,7 +1040,11 @@
       installedNow: false,
       /** the listener came to install the app - and is asked whether to */
       came: came && alone && !!appUrl,
-      offer: false
+      /** on a phone or a tablet everybody is asked, once in an opening of the page */
+      invite: alone && !!appUrl && !!handheld,
+      /** the page asks whether to install; since when the question stands (ms, 0: not) */
+      offer: false,
+      offeredAt: 0
     };
 
     // ---- skeleton ----------------------------------------------------------
@@ -1120,19 +1138,31 @@
     var hint = element("p", "rr-hint");
     hint.setAttribute("role", "status");
     hint.hidden = true;
-    // who came to install the app is asked in the page, one touch before
-    // the browser asks itself
-    var offer = element("div", "rr-offer");
-    offer.setAttribute("role", "group");
-    offer.hidden = true;
-    var offerText = element("p");
-    var offerYes = element("button", "rr-chip rr-yes");
-    offerYes.type = "button";
+    // Who can have the player as an app is asked by the page, in a sheet
+    // above it: one touch before the browser asks itself.
+    var offer = element("dialog", "rr-offer");
+    var offerBox = element("div", "rr-offer-box");
+    var offerHead = element("div", "rr-offer-head");
+    var offerSign = element("img", "rr-offer-sign");
+    offerSign.alt = "";
+    offerSign.hidden = true;
+    var offerText = element("p", "rr-offer-ask");
+    var offerWay = element("p", "rr-offer-way");
+    var offerButtons = element("div", "rr-offer-buttons");
     var offerNo = element("button", "rr-chip rr-no");
     offerNo.type = "button";
-    [offerText, offerYes, offerNo].forEach(function (part) {
-      offer.appendChild(part);
+    var offerYes = element("button", "rr-chip rr-yes");
+    offerYes.type = "button";
+    offerHead.appendChild(offerSign);
+    offerHead.appendChild(offerText);
+    offerButtons.appendChild(offerNo);
+    offerButtons.appendChild(offerYes);
+    [offerHead, offerWay, offerButtons].forEach(function (part) {
+      offerBox.appendChild(part);
     });
+    offer.appendChild(offerBox);
+    // the symbol of the app, as the page names it for a home screen
+    var symbol = alone && appUrl ? document.querySelector('link[rel="apple-touch-icon"]') : null;
     var ofApp = [];
     if (alone) {
       ofApp = [favs, install];
@@ -1265,7 +1295,7 @@
       // above the days: the favourites are another way through the same
       // episodes.  The stage has the buttons itself; how to install is
       // said below it, so the stage stays as high as it is.
-      (stage ? [offer, hint] : [appBar, offer, hint]).forEach(function (part) {
+      (stage ? [hint] : [appBar, hint]).forEach(function (part) {
         order.splice(order.indexOf(days), 0, part);
       });
     } else if (appUrl && !stage) {
@@ -1275,6 +1305,9 @@
       inner.appendChild(part);
     });
     root.appendChild(inner);
+    if (appUrl && alone) {
+      root.appendChild(offer);
+    }
     if (!inPage) {
       // the page of the player itself: a page of another website has its own bars
       bars = document.querySelector('meta[name="theme-color"][data-follow]');
@@ -1527,13 +1560,54 @@
         !alone || state.installedNow || installed() || !(state.installer || handheld);
       hint.textContent = state.hint;
       hint.hidden = !state.hint;
-      offerText.textContent = text.install_offer;
-      offerYes.textContent = text.install;
-      offerNo.textContent = text.not_now;
+      // The question of the page: only while what follows can be done -
+      // the browser can ask, or an iPhone, which never does, has its way.
+      var byHand = handheld === "ios" && !state.installer;
       offer.setAttribute("aria-label", text.install);
-      // asked only while the browser can ask what follows
-      offer.hidden = !state.offer || !state.installer || install.hidden;
+      offerText.textContent = text.install_offer;
+      offerWay.textContent = byHand ? text.install_ios : "";
+      offerWay.hidden = !byHand;
+      offerYes.textContent = text.install;
+      offerYes.hidden = !state.installer;
+      offerNo.textContent = byHand ? text.close : text.not_now;
+      showOffer(state.offer && !install.hidden && (!!state.installer || byHand));
       appBar.hidden = alone && favs.hidden && install.hidden;
+    }
+
+    /** Put the question of the page above the page, or take it away. */
+    function showOffer(wanted) {
+      var open = offer.hasAttribute("open");
+      if (wanted && !open && state.offeredAt) {
+        // Put away meanwhile - by a key, or by the way back of a phone -
+        // and the page has not been told yet: that was "not now".
+        state.offer = false;
+        wanted = false;
+      }
+      if (!wanted) {
+        state.offeredAt = 0;
+        if (open && typeof offer.close === "function") {
+          offer.close();
+        } else if (open) {
+          offer.removeAttribute("open");
+        }
+        return;
+      }
+      if (open) {
+        return;
+      }
+      state.offeredAt = Date.now();
+      if (symbol && symbol.href && offerSign.hidden) {
+        // fetched when the question is asked, not with every page
+        offerSign.src = symbol.href;
+        offerSign.hidden = false;
+      }
+      try {
+        // above everything, and nothing below it takes a touch meanwhile
+        offer.showModal();
+      } catch (error) {
+        // a browser without such sheets: the question stands on the page
+        offer.setAttribute("open", "");
+      }
     }
 
     /** Mark a show, or take the mark away; the browser keeps what is marked. */
@@ -3052,11 +3126,25 @@
       state.hint = state.hint ? "" : way;
       renderApp();
     });
-    offerYes.addEventListener("click", askToInstall);
+    offerYes.addEventListener("click", function () {
+      if (isAnswer(state.offeredAt, Date.now())) {
+        askToInstall();
+      }
+    });
     offerNo.addEventListener("click", function () {
+      if (!isAnswer(state.offeredAt, Date.now())) {
+        return;
+      }
       // the button among the others offers it further on
       state.offer = false;
       renderApp();
+    });
+    offer.addEventListener("close", function () {
+      // put away by a key, or by the way back of a phone: not now
+      if (state.offer) {
+        state.offer = false;
+        renderApp();
+      }
     });
     if (appUrl && alone) {
       window.addEventListener("beforeinstallprompt", function (event) {
@@ -3064,16 +3152,20 @@
         event.preventDefault();
         state.installer = event;
         state.hint = "";
-        if (state.came) {
-          // Came to install.  A browser lets a page ask only right after
-          // a touch of that very page - coming from another page is none.
-          // Touched a moment ago: asked at once.  Else the page asks, and
-          // its button is that touch.
-          state.came = false;
-          if (navigator.userActivation && navigator.userActivation.isActive) {
-            askToInstall();
-            return;
-          }
+        // The page asks once in an opening: who came to install, and on a
+        // phone or a tablet everybody.  A browser lets a page ask only
+        // right after a touch of that very page, so the button of the
+        // page is that touch.  Who came to install and touched the page a
+        // moment ago is asked by the browser at once.
+        var cameFor = state.came;
+        var asks = cameFor || state.invite;
+        state.came = false;
+        state.invite = false;
+        if (cameFor && navigator.userActivation && navigator.userActivation.isActive) {
+          askToInstall();
+          return;
+        }
+        if (asks) {
           state.offer = true;
         }
         renderApp();
@@ -3083,6 +3175,7 @@
         state.installer = null;
         state.hint = "";
         state.came = false;
+        state.invite = false;
         state.offer = false;
         renderApp();
       });
@@ -3136,11 +3229,16 @@
 
     // ---- go -----------------------------------------------------------------
 
-    if (state.came && (installed() || handheld === "ios")) {
-      // inside the app there is nothing to install; and an iPhone never
-      // hands over a question to ask with - its own way is said at once
-      state.hint = installed() ? "" : state.text.install_ios;
+    if (installed()) {
+      // inside the app there is nothing to install
       state.came = false;
+      state.invite = false;
+    } else if (handheld === "ios" && (state.came || state.invite)) {
+      // an iPhone never hands over a question to ask with: the page asks
+      // at once, and says the way of that browser
+      state.came = false;
+      state.invite = false;
+      state.offer = true;
     }
     renderTexts();
     renderControls();

@@ -660,7 +660,7 @@ def test_the_stage_has_the_app_among_its_buttons():
     assert "if (!stage) {" in built and "appBar.appendChild(part);" in built
     placed = script[script.index("var order = stage ?") :]
     placed = placed[: placed.index("order.forEach(")]
-    assert "(stage ? [offer, hint] : [appBar, offer, hint]).forEach(" in placed
+    assert "(stage ? [hint] : [appBar, hint]).forEach(" in placed
     assert "} else if (appUrl && !stage) {" in placed
     # a sign alone says nothing to a screen reader: the words are there for it
     told = script[script.index("function renderApp()") :]
@@ -701,7 +701,7 @@ def test_on_the_stage_the_star_of_a_show_stands_beside_how_long_it_is():
 
 def test_who_takes_the_way_to_the_app_on_another_page_is_asked_to_install_it():
     """One touch before the browser asks itself: a page may ask only after a touch of it."""
-    sheet, script = web("player.css"), web("player.js")
+    script = web("player.js")
     # the address says what the visitor came for, and loses the word at once
     came = part(script, "var came = ", "// Favourites:")
     assert "var came = !inPage && wantsInstall(window.location.search);" in script
@@ -712,32 +712,100 @@ def test_who_takes_the_way_to_the_app_on_another_page_is_asked_to_install_it():
     asked = part(
         script, 'addEventListener("beforeinstallprompt"', 'addEventListener("appinstalled"'
     )
-    wanted = asked[asked.index("if (state.came) {") :]
-    assert wanted.index("state.came = false;") < wanted.index("state.offer = true;")
-    # touched a moment ago: the browser may ask at once; else the page asks
-    touched = wanted.index("if (navigator.userActivation && navigator.userActivation.isActive) {")
-    assert touched < wanted.index("askToInstall();") < wanted.index("state.offer = true;")
-    # the question of the page stands only while the browser can ask what follows
-    assert "offer.hidden = !state.offer || !state.installer || install.hidden;" in script
-    assert 'offerYes.addEventListener("click", askToInstall);' in script
-    no = part(script, 'offerNo.addEventListener("click"', "if (appUrl && alone) {")
-    assert "state.offer = false;" in no and "state.installer" not in no
+    # touched a moment ago: the browser may ask at once - only who came for it; else the page asks
+    touched = asked.index(
+        "if (cameFor && navigator.userActivation && navigator.userActivation.isActive) {"
+    )
+    assert asked.index("var cameFor = state.came;") < touched
+    assert touched < asked.index("askToInstall();") < asked.index("state.offer = true;")
     # one place lets the browser ask, for the button and for the question
     ask = part(script, "function askToInstall() {", 'install.addEventListener("click"')
     assert "asking.prompt();" in ask and "state.offer = false;" in ask
     assert script.count(".prompt()") == 1
-    # an iPhone hands over nothing to ask with: its own way is said at once - never inside the app
-    go = part(script, "if (state.came && (installed() || handheld", "renderTexts();")
-    assert 'state.hint = installed() ? "" : state.text.install_ios;' in go
-    done = part(script, 'addEventListener("appinstalled"', "if (kept) {")
-    assert "state.offer = false;" in done and "state.came = false;" in done
-    for language, words in texts().items():
-        assert words["install_offer"].endswith("?") and words["not_now"], language
-    assert ".rr-offer {" in sheet
-    rule = block(sheet, ".rr .rr-offer .rr-yes,\n.rr .rr-offer .rr-yes:hover")
-    assert "background: var(--rr-accent);" in rule and "color: var(--rr-on-accent);" in rule
     # as a part of another page nothing is asked, and nothing of that page's address is read
     assert script.count("wantsInstall(") == 2 and script.count("window.location.search") == 4
+
+
+def test_on_a_phone_the_page_asks_everybody_whether_to_install_it():
+    """Once in an opening of the page, when the browser is ready for it - never inside the app."""
+    script = web("player.js")
+    # a phone or a tablet, on the page of the player itself, with an app to offer
+    assert "invite: alone && !!appUrl && !!handheld," in script
+    asked = part(
+        script, 'addEventListener("beforeinstallprompt"', 'addEventListener("appinstalled"'
+    )
+    # once: what the browser hands over later in the same opening brings no question
+    assert "var asks = cameFor || state.invite;" in asked
+    once = asked.index("state.invite = false;")
+    assert asked.index("state.came = false;") < once < asked.index("if (asks) {")
+    assert asked.index("if (asks) {") < asked.index("state.offer = true;")
+    # inside the app there is nothing to install; an iPhone hands over nothing to ask with,
+    # so there the page asks at once and says the way of that browser
+    go = part(script, "    if (installed()) {\n      // inside the app", "renderTexts();")
+    assert go.index("state.invite = false;") < go.index('} else if (handheld === "ios"')
+    there = go[go.index('} else if (handheld === "ios" && (state.came || state.invite)) {') :]
+    assert "state.offer = true;" in there
+    shown = part(script, "var byHand = ", "function showOffer(")
+    assert 'var byHand = handheld === "ios" && !state.installer;' in shown
+    assert 'offerWay.textContent = byHand ? text.install_ios : "";' in shown
+    assert "offerYes.hidden = !state.installer;" in shown
+    assert "offerNo.textContent = byHand ? text.close : text.not_now;" in shown
+    # asked only while what follows can be done, and where the button to install stands
+    assert (
+        "showOffer(state.offer && !install.hidden && (!!state.installer || byHand));" in shown
+    )
+    done = part(script, 'addEventListener("appinstalled"', "if (kept) {")
+    for line in ("state.offer = false;", "state.came = false;", "state.invite = false;"):
+        assert line in done, line
+    for language, words in texts().items():
+        assert words["install_offer"].endswith("?"), language
+        assert words["not_now"] and words["close"], language
+
+
+def test_the_question_to_install_stands_in_a_sheet_above_the_page():
+    """A sheet of the browser, at the lower edge; a touch on its way when it appears is none."""
+    sheet, script = web("player.css"), web("player.js")
+    assert 'var offer = element("dialog", "rr-offer");' in script
+    # in the page of the player itself only - a page of another website gets no sheet
+    placed = part(script, "root.appendChild(inner);", "// ---- small helpers")
+    assert "if (appUrl && alone) {\n      root.appendChild(offer);" in placed
+    assert script.count("appendChild(offer)") == 1
+    show = part(script, "function showOffer(wanted) {", "/** Mark a show")
+    # above everything, nothing below takes a touch; a browser without such sheets shows it too
+    assert show.index("offer.showModal();") < show.index('offer.setAttribute("open", "");')
+    assert script.count(".showModal()") == 1
+    # put away by a key or by the way back of a phone is "not now" - also where the page
+    # was not told
+    assert "if (wanted && !open && state.offeredAt) {" in show
+    closed = part(script, 'offer.addEventListener("close"', "if (appUrl && alone) {")
+    assert "state.offer = false;" in closed
+    # the symbol of the app is fetched when the question is asked, not with every page
+    assert "offerSign.src = symbol.href;" in show and script.count("offerSign.src") == 1
+    assert (
+        "var symbol = alone && appUrl ? document.querySelector("
+        "'link[rel=\"apple-touch-icon\"]') : null;" in script
+    )
+    # it appears at no moment the listener chose: a touch right then is no answer
+    assert "state.offeredAt = Date.now();" in show
+    yes = part(script, 'offerYes.addEventListener("click"', 'offerNo.addEventListener("click"')
+    assert "if (isAnswer(state.offeredAt, Date.now())) {\n        askToInstall();" in yes
+    no = part(script, 'offerNo.addEventListener("click"', 'offer.addEventListener("close"')
+    assert no.index("if (!isAnswer(state.offeredAt, Date.now())) {") < no.index(
+        "state.offer = false;"
+    )
+    assert "state.installer" not in no
+    assert "return nowMs - shownMs >= OFFER_CALM_MS;" in script
+    # the looks: at the lower edge, over the page, in the colours of the player
+    rule = block(sheet, ".rr .rr-offer")
+    for line in ("position: fixed;", "inset: 0;", "background: var(--rr-bg);"):
+        assert line in rule, line
+    assert "margin: auto auto calc(var(--rr-pad) + env(safe-area-inset-bottom, 0px));" in rule
+    # a browser that does not know such sheets must not show an empty one
+    assert "display: none;" in block(sheet, ".rr .rr-offer:not([open])")
+    assert "background:" in block(sheet, ".rr .rr-offer::backdrop")
+    yes_rule = block(sheet, ".rr .rr-offer .rr-yes,\n.rr .rr-offer .rr-yes:hover")
+    assert "background: var(--rr-accent);" in yes_rule
+    assert "color: var(--rr-on-accent);" in yes_rule
 
 
 def test_the_row_a_listener_chooses_stays_in_sight():

@@ -260,6 +260,12 @@
     check("row: higher than the room, its beginning first", core.blockFor(604, 596), "start");
     check("row: no room at all, its beginning first", core.blockFor(120, 0), "start");
 
+    // -- the question to install ----------------------------------------------
+    check("install: a touch as the question appears is no answer", core.isAnswer(1000, 1000), false);
+    check("install: ... nor one a moment later", core.isAnswer(1000, 1499), false);
+    check("install: half a second later it is", core.isAnswer(1000, 1500), true);
+    check("install: and any time after", core.isAnswer(1000, 60000), true);
+
     // -- from one episode to the next -----------------------------------------
     check("playing on: the hours the page says", core.playOnOf("6"), 6);
     check("playing on: none at all", core.playOnOf("0"), 0);

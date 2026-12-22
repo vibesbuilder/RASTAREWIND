@@ -1539,18 +1539,41 @@ in a frame - the player ends with one link, "Open as app", to the address
 the app starts at, in a new window: a part of another page cannot be
 installed, and a frame may not ask.
 
-**From a website to installing.** That link carries a word in its address
-(`install=1`): who follows it came for the app. The page takes the word
-out of its address at once - loaded again or kept as a bookmark, it does
-not ask anew - and, as soon as the browser has handed over its question,
-asks in the page, below the player: "Put this player on your device as an
-app?", with a button that lets the browser ask and one that says not
-now. The page cannot let the browser ask by itself: a browser takes that
-only right after a touch of the very page, and coming from another page
-is none. Where the page was touched a moment before the question
-arrives, it is asked at once. An iPhone hands over nothing to ask with:
-there the page says the way of Safari at once. Inside the app, and where
-no app is offered, the word does nothing.
+**The page asks.** The page cannot let the browser ask by itself: a
+browser takes that only right after a touch of the very page. So the page
+asks first, and its button is that touch: "Put this player on your device
+as an app?", with a button that lets the browser ask and one that says
+not now. It asks two kinds of visitors, each once in an opening of the
+page:
+
+- **Everybody on a phone or a tablet:** there the app is what the page
+  is for. Nothing is kept about having asked; the next opening asks
+  again, until the app is installed. On a computer nobody is asked
+  unasked.
+- **Who came from a website.** The link of the player there carries a
+  word in its address (`install=1`): who follows it came for the app, on
+  any device. The page takes the word out of its address at once - loaded
+  again or kept as a bookmark, a computer does not ask anew. Where such a
+  visitor touched the page a moment before the browser was ready, the
+  browser asks at once, without the question of the page.
+
+The question appears when the browser has handed over its own, and that
+is not when the page opens: Chrome and its relatives want the page
+touched once and looked at for half a minute first, on this visit or an
+earlier one. An iPhone never hands anything over: there the page asks at
+once and says the way of Safari instead of offering a button. It asks
+there in every opening of the page in Safari, also who has the app - a
+page in Safari cannot know. Inside the app, and where no app is offered,
+nobody is asked.
+
+The question stands in a sheet of the browser (`dialog`, opened as a
+modal one) at the lower edge of the window, with the symbol of the app:
+it is above everything in every layout, the page below takes no touch
+meanwhile, and a key or the way back of a phone puts it away - that is
+"not now", like the button; the entry among the buttons stays. It
+appears at no moment the visitor chose, so a touch in its first half
+second is no answer: it was on its way to the page. The symbol is
+fetched when the question is asked, not with every page.
 
 **Where they stand.** The stage is on the page from the start, so it has
 the app among its buttons, between the volume and the button for the
@@ -1621,15 +1644,22 @@ and on a dark ground: the logo from edge to edge, nothing behind it. The self-te
 list (`favouritesFrom`, `favouritesWith`) and the address the app starts
 at (`appStartOf`).
 
-The way from a website to installing: the link of the player in a page
-of another website named the address with the word; followed on the
-emulated phone, the address lost the word, with and without an episode
-named in it; the question of a browser, put on by hand, brought the
-question of the page - its button let the browser ask once, "not now"
-left the button of the stage, and a second question of the browser
-brought none of the page. The self-test covers the word in the address
-(`installLink`, `wantsInstall`, `withoutInstall`). Not tried: a real
-browser handing over its question after such a link, and the question
+The question of the page, with the question of a browser put on by
+hand: on the emulated phone it came in every layout, in light and in
+dark, above the bar of the player; its button let the browser ask once, a
+touch right as it appeared did nothing, "not now" and putting it away
+left the entry among the buttons, and a second question of the browser
+in the same opening brought none of the page. On a computer it came only
+by the address with the word, which the link of the player in a page of
+another website named; the address lost the word, with and without an
+episode named in it. With the name of an iPhone's browser put on by
+hand: asked at once, the way of Safari and one button to close. Put on
+as opened from a home screen: nobody asked. In a page of another
+website: no sheet, and the question of the browser left alone. The
+self-test covers the word in the address (`installLink`, `wantsInstall`,
+`withoutInstall`) and the touch that is no answer (`isAnswer`). Not
+tried: a real phone and a real browser handing over its question - when
+it does so on a first visit above all -, an iPhone, and the question
 asked at once after a touch.
 
 Installed on one Android phone: the symbol on the home screen, and the

@@ -61,11 +61,16 @@
   4 unless set - while the listener touches nothing, then stops at the
   end of an episode and asks; play goes on. `play_on_hours = 0` keeps
   the player as it was. An episode gone on to is counted as a play.
+- On a phone or a tablet the page of the player asks its visitors
+  whether to install the app: a sheet at the lower edge of the screen,
+  once in every opening of the page until the app is installed, never
+  inside the app. It comes when the browser is ready to ask its own
+  question, which the button of the sheet then brings; on an iPhone it
+  comes at once and says the way of Safari.
 - The link to the app in the player on a website leads to installing:
-  the page of the player asks at once whether the app shall be
-  installed, one touch before the browser asks its own question - a
-  browser lets a page ask that only after a touch of the page itself. On
-  an iPhone the page says the way of Safari at once.
+  who follows it is asked by the same sheet, on a computer too - one
+  touch before the browser asks its own question, which a browser lets a
+  page ask only after a touch of the page itself.
 - A row a listener chooses stays where it was looked at and then comes
   into the middle of the room the list has, below the stage or above the
   bar of the other layouts; a row higher than that room shows its

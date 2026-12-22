@@ -708,21 +708,79 @@ body > .rr > .rr-inner {
   color: var(--rr-muted);
 }
 
-/* somebody came to install the app: the page asks, one touch before the
-   browser does */
-.rr-offer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--rr-space) calc(var(--rr-space) * 1.25);
-  padding: calc(var(--rr-space) * 1.5) var(--rr-pad);
-  border-bottom: var(--rr-line-width) solid var(--rr-line);
+/* Who can have the player as an app is asked in a sheet above the page,
+   at its lower edge, one touch before the browser asks itself.  What a
+   browser gives such a sheet of its own - place, colours, a frame - is
+   said here, so it looks the same where it stands on the page instead. */
+.rr .rr-offer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: calc(100% - 2 * var(--rr-pad));
+  max-width: 26em;
+  height: fit-content;
+  max-height: calc(100% - 2 * var(--rr-pad));
+  margin: auto auto calc(var(--rr-pad) + env(safe-area-inset-bottom, 0px));
+  padding: 0;
+  overflow: auto;
+  border: var(--rr-line-width) solid var(--rr-line);
+  border-radius: calc(var(--rr-radius) * 2.25);
+  background: var(--rr-bg);
+  color: var(--rr-fg);
+  box-shadow: 0 10px 30px var(--rr-shadow);
 }
 
-.rr-offer p {
-  flex: 1 1 14em;
+.rr .rr-offer:not([open]) {
+  display: none;
+}
+
+/* the page below it steps back; no colour of the station is known there */
+.rr .rr-offer::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.rr-offer-box {
+  display: grid;
+  gap: calc(var(--rr-space) * 1.5);
+  padding: calc(var(--rr-space) * 2.5);
+}
+
+.rr-offer-head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--rr-space) * 1.75);
+}
+
+.rr-offer-sign {
+  flex: none;
+  width: 3.5em;
+  height: 3.5em;
+  border-radius: calc(var(--rr-radius) * 1.5);
+}
+
+.rr-offer-ask {
   margin: 0;
+  font-size: 1.0625em;
   font-weight: var(--rr-weight-strong);
+}
+
+.rr-offer-way {
+  margin: 0;
+  color: var(--rr-muted);
+}
+
+.rr-offer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rr-space);
+}
+
+.rr .rr-offer .rr-chip {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: var(--rr-button-size);
+  padding: 0 calc(var(--rr-space) * 2);
 }
 
 .rr .rr-offer .rr-yes,

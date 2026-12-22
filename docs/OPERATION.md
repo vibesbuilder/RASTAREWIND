@@ -308,14 +308,30 @@ of the player, and HTTPS is asked for there already.
   offers it, or the sign in the address bar.
 
 The entry is shown on the page of the player only, and not inside the app.
-The player on the website (section 8) shows a link "Open as app" instead:
-it opens the page of the player and tells it what its visitor came for.
-The page then asks at once, below the player, whether the app shall be
-installed - one touch on "Install as app", and the browser asks its own
-question. On an iPhone the page says where Safari has it. Nearer a
-website cannot bring its visitors: a browser lets a page ask that question
-only right after a touch of that very page. Tell the listeners the
-address of the player, or show the link.
+
+**The page asks.** On a phone or a tablet the page of the player asks its
+visitors whether to install the app: a sheet at the lower edge of the
+screen - "Put this player on your device as an app?" - with "Install as
+app" and "Not now". One touch on the first, and the browser asks its own
+question. The sheet comes once in every opening of the page until the app
+is installed, and never inside the app. Good to know:
+
+- Chrome and its relatives let a page ask only when they are ready for
+  it: after the visitor has touched the page once and has looked at it for
+  about half a minute. On a first visit the sheet comes then, not at
+  once. A browser that never gets ready - Firefox - shows no sheet.
+- An iPhone hands a page nothing to ask with: the sheet comes at once and
+  says where Safari has it (the share button, then "Add to Home Screen").
+  It also cannot tell a page that the app is installed, so in Safari the
+  sheet comes for those who have the app as well.
+- On a computer nobody is asked unasked; the entry is there.
+
+The player on the website (section 8) shows a link "Open as app": it
+opens the page of the player and tells it what its visitor came for. That
+visitor is asked by the same sheet, on a computer too. Nearer a website
+cannot bring its visitors: a browser lets a page ask its question only
+right after a touch of that very page. Tell the listeners the address of
+the player, or show the link.
 
 In the stage layout both are a button with the sign of a phone, in the
 colour of the player, among the buttons of the stage and before the one
