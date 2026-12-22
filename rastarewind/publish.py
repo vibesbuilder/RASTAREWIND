@@ -611,7 +611,12 @@ def listed(cfg: Config, store: Store, now: datetime) -> list[Listed]:
 
 
 def list_pass(cfg: Config, store: Store, now: datetime, result: RunResult) -> None:
-    """Tell the player what is online."""
+    """Tell the player what is online, and what is planned for the days ahead."""
+    try:
+        # first: the list of what is online names this file
+        player.write_upcoming(cfg, store, now)
+    except OSError as exc:
+        result.errors.append(f"{player.UPCOMING_NAME}: {exc}")
     try:
         player.write_programme(cfg, store, now, listed(cfg, store, now))
     except OSError as exc:

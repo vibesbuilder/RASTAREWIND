@@ -20,6 +20,8 @@
   var REFRESH_MS = 120000;
   /** ... and while a listener waits for the next part of a running episode */
   var AWAITING_MS = 60000;
+  /** What is planned for the days ahead is asked for again after this long. */
+  var UPCOMING_MS = 300000;
   /** hours the player goes on from episode to episode untouched, where the page does not say */
   var PLAY_ON_HOURS = 4;
   var BACK_SECONDS = 15;
@@ -89,6 +91,7 @@
       until_time: "until {time}",
       today: "Today",
       yesterday: "Yesterday",
+      tomorrow: "Tomorrow",
       day_before: "Day before",
       day_after: "Day after",
       week_before: "Week before",
@@ -112,6 +115,10 @@
       favourite_remove: "Take this show out of your favourites",
       favourites_none: "No favourites yet. Choose an episode, then the star.",
       favourites_nothing: "Nothing of your favourite shows is online at the moment.",
+      tab_online: "Online",
+      tab_upcoming: "Coming up",
+      upcoming_nothing: "No date of your favourite shows is known at the moment.",
+      upcoming_failed: "The dates could not be loaded.",
       install: "Install as app",
       install_ios: "Tap the share button of the browser, then “Add to Home Screen”.",
       install_menu: "In the menu of the browser: “Install app” or “Add to Home screen”.",
@@ -158,6 +165,7 @@
       until_time: "bis {time}",
       today: "Heute",
       yesterday: "Gestern",
+      tomorrow: "Morgen",
       day_before: "Tag davor",
       day_after: "Tag danach",
       week_before: "Woche davor",
@@ -181,6 +189,10 @@
       favourite_remove: "Diese Sendung aus den Favoriten nehmen",
       favourites_none: "Noch keine Favoriten. Wähle eine Episode und dann den Stern.",
       favourites_nothing: "Von deinen Favoriten ist zurzeit nichts online.",
+      tab_online: "Nachhören",
+      tab_upcoming: "Demnächst",
+      upcoming_nothing: "Für deine Favoriten ist zurzeit kein Termin bekannt.",
+      upcoming_failed: "Die Termine konnten nicht geladen werden.",
       install: "Als App installieren",
       install_ios: "Tippe im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.",
       install_menu: "Im Browser-Menü: „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
@@ -628,6 +640,40 @@
     return found;
   }
 
+  /**
+   * The name of the file with what is planned for the days ahead, as the
+   * programme gives it: a plain name, for a file beside the programme.
+   * Nothing where the station tells no dates.
+   */
+  function upcomingName(programme) {
+    var name = programme && programme.upcoming;
+    return typeof name === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/.test(name) ? name : "";
+  }
+
+  /**
+   * When the marked shows are on air next: of what is planned (the document
+   * of that file), the episodes of ``shows`` that begin after ``nowMs``, the
+   * soonest first.  A date that has passed is none, whatever the file says:
+   * it can be hours old.
+   */
+  function upcomingOf(planned, shows, nowMs) {
+    if (!planned || planned.format !== FORMAT || !Array.isArray(planned.episodes)) {
+      return [];
+    }
+    return planned.episodes
+      .filter(function (episode) {
+        return (
+          !!episode &&
+          shows.indexOf(Number(episode.show)) >= 0 &&
+          Date.parse(episode.starts) > nowMs &&
+          Date.parse(episode.ends) > Date.parse(episode.starts)
+        );
+      })
+      .sort(function (a, b) {
+        return Date.parse(a.starts) - Date.parse(b.starts) || a.id - b.id;
+      });
+  }
+
   /** What the browser keeps for the page: the marked shows and nothing else. */
   function favouritesText(shows) {
     return JSON.stringify({ v: 1, shows: shows });
@@ -768,6 +814,8 @@
     favouritesFrom: favouritesFrom,
     favouritesText: favouritesText,
     favouritesWith: favouritesWith,
+    upcomingName: upcomingName,
+    upcomingOf: upcomingOf,
     appStartOf: appStartOf,
     installLink: installLink,
     wantsInstall: wantsInstall,
@@ -1032,6 +1080,15 @@
       /** the shows the listener has marked, and whether the list shows only theirs */
       favourites: kept ? favouritesFrom(kept.getItem(keptAs)) : [],
       favouritesOnly: false,
+      /** of the favourites: what is online ("online"), or when they are on air next */
+      tab: "online",
+      /** what is planned for the days ahead, when it was asked for, whether that failed */
+      upcoming: null,
+      upcomingAsked: 0,
+      upcomingFailed: false,
+      /** what the list of the dates was drawn from, and the two buttons above it */
+      drawnAhead: "",
+      madeTabs: "",
       /** what the browser handed over to ask whether the page shall be installed */
       installer: null,
       /** how to install the page where the browser does not ask */
@@ -1138,6 +1195,17 @@
     var hint = element("p", "rr-hint");
     hint.setAttribute("role", "status");
     hint.hidden = true;
+    // The favourites, twice: what is online of them, and when they are on
+    // air next - where the station tells what it has planned.
+    var tabs = element("div", "rr-tabs");
+    tabs.setAttribute("role", "group");
+    tabs.hidden = true;
+    var tabOnline = element("button", "rr-tab");
+    tabOnline.type = "button";
+    var tabAhead = element("button", "rr-tab");
+    tabAhead.type = "button";
+    tabs.appendChild(tabOnline);
+    tabs.appendChild(tabAhead);
     // Who can have the player as an app is asked by the page, in a sheet
     // above it: one touch before the browser asks itself.
     var offer = element("dialog", "rr-offer");
@@ -1295,7 +1363,7 @@
       // above the days: the favourites are another way through the same
       // episodes.  The stage has the buttons itself; how to install is
       // said below it, so the stage stays as high as it is.
-      (stage ? [hint] : [appBar, hint]).forEach(function (part) {
+      (stage ? [hint, tabs] : [appBar, hint, tabs]).forEach(function (part) {
         order.splice(order.indexOf(days), 0, part);
       });
     } else if (appUrl && !stage) {
@@ -1432,6 +1500,68 @@
       return state.favourites.indexOf(Number(show)) >= 0;
     }
 
+    /** The station tells what it has planned, and this page has favourites to tell it for. */
+    function tells() {
+      return !!kept && !!upcomingName(state.programme);
+    }
+
+    /** The list shows when the marked shows are on air next. */
+    function showsAhead() {
+      return state.favouritesOnly && state.tab === "upcoming" && tells();
+    }
+
+    /** The dates of the marked shows that lie ahead, the soonest first. */
+    function upcomingEpisodes() {
+      return upcomingOf(state.upcoming, state.favourites, Date.now());
+    }
+
+    /** What the list of the dates is drawn from. */
+    function aheadKey() {
+      var ids = upcomingEpisodes().map(function (episode) {
+        return episode.id;
+      });
+      return JSON.stringify([state.language, today(), !!state.upcoming, state.upcomingFailed, ids]);
+    }
+
+    /**
+     * Ask for what is planned, unless it was asked for a moment ago.  The
+     * file is fetched only here: by a listener who looks at the dates.
+     */
+    function loadUpcoming() {
+      var name = upcomingName(state.programme);
+      if (!name || Date.now() - state.upcomingAsked < UPCOMING_MS) {
+        return;
+      }
+      state.upcomingAsked = Date.now();
+      var url = new URL(name, programmeUrl).href + "?_=" + Date.now();
+      window
+        .fetch(url, { cache: "no-store", credentials: "omit" })
+        .then(function (response) {
+          if (!response.ok) {
+            throw new Error("HTTP " + response.status);
+          }
+          return response.json();
+        })
+        .then(function (planned) {
+          if (!planned || planned.format !== FORMAT || !Array.isArray(planned.episodes)) {
+            throw new Error("not what is planned");
+          }
+          state.upcoming = planned;
+          state.upcomingFailed = false;
+        })
+        .catch(function () {
+          // what was loaded before stays; the next look asks again
+          state.upcomingFailed = !state.upcoming;
+          state.upcomingAsked = 0;
+        })
+        .then(function () {
+          if (showsAhead() && aheadKey() !== state.drawnAhead) {
+            renderMessage();
+            renderList();
+          }
+        });
+    }
+
     /** The episodes of the marked shows that are online, the newest first. */
     function favouriteEpisodes() {
       if (!state.programme) {
@@ -1544,6 +1674,7 @@
       favs.setAttribute("aria-label", text.favourites);
       favs.title = text.favourites;
       favs.setAttribute("aria-pressed", state.favouritesOnly ? "true" : "false");
+      renderTabs();
       if (stage) {
         // a sign alone: what it does is said to a pointer and to a screen reader
         open.setAttribute("aria-label", text.open_app);
@@ -1572,6 +1703,22 @@
       offerNo.textContent = byHand ? text.close : text.not_now;
       showOffer(state.offer && !install.hidden && (!!state.installer || byHand));
       appBar.hidden = alone && favs.hidden && install.hidden;
+    }
+
+    /** The two views of the favourites: there while the station tells dates. */
+    function renderTabs() {
+      var ahead = showsAhead();
+      var made = JSON.stringify([state.language, state.favouritesOnly && tells(), ahead]);
+      if (made === state.madeTabs) {
+        return;
+      }
+      state.madeTabs = made;
+      tabs.hidden = !(state.favouritesOnly && tells());
+      tabs.setAttribute("aria-label", state.text.favourites);
+      tabOnline.textContent = state.text.tab_online;
+      tabAhead.textContent = state.text.tab_upcoming;
+      tabOnline.setAttribute("aria-pressed", ahead ? "false" : "true");
+      tabAhead.setAttribute("aria-pressed", ahead ? "true" : "false");
     }
 
     /** Put the question of the page above the page, or take it away. */
@@ -1652,6 +1799,14 @@
         text = state.failed === "outdated" ? state.text.outdated : state.text.load_failed;
       } else if (!state.loaded) {
         text = state.text.loading;
+      } else if (showsAhead()) {
+        if (!state.favourites.length) {
+          text = state.text.favourites_none;
+        } else if (!state.upcoming) {
+          text = state.upcomingFailed ? state.text.upcoming_failed : state.text.loading;
+        } else if (!upcomingEpisodes().length) {
+          text = state.text.upcoming_nothing;
+        }
       } else if (!state.days.length) {
         text = state.text.nothing;
       } else if (state.notice) {
@@ -1729,7 +1884,67 @@
       if (day === station) {
         return state.text.today;
       }
+      if (day === shiftDay(station, 1)) {
+        return state.text.tomorrow;
+      }
       return day === shiftDay(station, -1) ? state.text.yesterday : "";
+    }
+
+    /** When an episode is on air, for its row: from when, and until when. */
+    function timesOf(episode) {
+      var time = element("span", "rr-time");
+      time.appendChild(element("span", "rr-from", hhmm(clockAt(episode, 0))));
+      time.appendChild(element("span", "rr-to", UNTIL + hhmm(clockAt(episode, spanOf(episode)))));
+      return time;
+    }
+
+    /** A heading in a list of many days: where the next day begins. */
+    function dayHead(day) {
+      var head = element("li", schedule ? "rr-part rr-dayhead" : "rr-dayhead");
+      var said = relOf(day);
+      head.appendChild(element("span", null, (said ? said + ", " : "") + labelOfDay(day, true)));
+      return head;
+    }
+
+    /**
+     * When the marked shows are on air next: a row for a date, a heading
+     * where a day begins.  Nothing of it can be played - a date says when
+     * to come back - so a row is no button.
+     */
+    function drawAhead(fresh) {
+      var shows = (state.upcoming && state.upcoming.shows) || {};
+      var part = "";
+      upcomingEpisodes().forEach(function (episode) {
+        if (episode.day !== part) {
+          part = episode.day;
+          fresh.appendChild(dayHead(episode.day));
+        }
+        var show = shows[episode.show] || { name: "" };
+        var item = element("li", "rr-item");
+        item.setAttribute("data-current", "false");
+        item.setAttribute("data-ahead", "true");
+        item.setAttribute("data-show", String(episode.show));
+        item.setAttribute("data-favourite", "true");
+        var colour = colourOf(show.colour);
+        if (colour) {
+          item.style.setProperty("--_show", colour);
+        }
+        if (stage) {
+          item.setAttribute("data-playable", "false");
+        }
+        var row = element("div", "rr-episode rr-ahead");
+        row.appendChild(timesOf(episode));
+        var main = element("span", "rr-main");
+        main.appendChild(element("span", "rr-name", show.name));
+        var about = episode.description || show.description;
+        if (about) {
+          main.appendChild(element("span", "rr-desc", String(about).split("\n")[0]));
+        }
+        row.appendChild(main);
+        row.appendChild(element("span", "rr-dur", spanLabel(episode)));
+        item.appendChild(row);
+        fresh.appendChild(item);
+      });
     }
 
     /** The button of a day: a tile on the stage, a word in the list. */
@@ -2079,24 +2294,27 @@
       // moment is shorter than the page was, and the page jumps.
       var fresh = document.createDocumentFragment();
       var again = null;
+      // the favourites, looked at the other way: what is planned for them
+      var ahead = showsAhead();
+      state.drawnAhead = ahead ? aheadKey() : "";
+      if (ahead) {
+        drawAhead(fresh);
+      }
       // one day - or, for the favourites, the marked shows of every day
-      var shown = state.favouritesOnly
-        ? favouriteEpisodes()
-        : state.programme.episodes.filter(function (episode) {
-            return episode.day === state.day && state.byId[episode.id];
-          });
+      var shown = ahead
+        ? []
+        : state.favouritesOnly
+          ? favouriteEpisodes()
+          : state.programme.episodes.filter(function (episode) {
+              return episode.day === state.day && state.byId[episode.id];
+            });
       var part = "";
       shown.forEach(function (episode) {
         if (state.favouritesOnly) {
           // a heading where the next day begins
           if (episode.day !== part) {
             part = episode.day;
-            var day = element("li", schedule ? "rr-part rr-dayhead" : "rr-dayhead");
-            var said = relOf(episode.day);
-            day.appendChild(
-              element("span", null, (said ? said + ", " : "") + labelOfDay(episode.day, true))
-            );
-            fresh.appendChild(day);
+            fresh.appendChild(dayHead(episode.day));
           }
         } else if (schedule) {
           // a heading where the next part of the day begins
@@ -2132,10 +2350,7 @@
           button.setAttribute("aria-current", "true");
         }
         // every layout gets the same parts and shows those it wants
-        var time = element("span", "rr-time");
-        time.appendChild(element("span", "rr-from", hhmm(clockAt(episode, 0))));
-        time.appendChild(element("span", "rr-to", UNTIL + hhmm(clockAt(episode, spanOf(episode)))));
-        button.appendChild(time);
+        button.appendChild(timesOf(episode));
         var main = element("span", "rr-main");
         main.appendChild(element("span", "rr-name", show.name));
         var about = episode.description || show.description;
@@ -2753,6 +2968,15 @@
       var before = [state.currentId, state.source && state.source.file, state.day, state.notice];
       reconcile();
       var after = [state.currentId, state.source && state.source.file, state.day, state.notice];
+      // the dates are a file of their own: whether there is one is said here
+      renderTabs();
+      if (showsAhead()) {
+        // asked for again now and then; and a date that has begun goes
+        loadUpcoming();
+        if (aheadKey() !== state.drawnAhead) {
+          state.drawn = "";
+        }
+      }
       // drawn again only when there is something new: a list that is rebuilt
       // every two minutes takes the place a keyboard or a screen reader is at
       // (schedule and stage say "today" and "yesterday", which a midnight changes)
@@ -3086,8 +3310,25 @@
         stopPlaying();
       }
     });
+    function chooseTab(tab) {
+      state.tab = tab;
+      if (showsAhead()) {
+        loadUpcoming();
+      }
+      renderTabs();
+      renderMessage();
+      renderList();
+    }
+    tabOnline.addEventListener("click", function () {
+      chooseTab("online");
+    });
+    tabAhead.addEventListener("click", function () {
+      chooseTab("upcoming");
+    });
     favs.addEventListener("click", function () {
       state.favouritesOnly = !state.favouritesOnly;
+      // the star leads to what can be listened to; the dates are a step on
+      state.tab = "online";
       renderApp();
       renderMessage();
       renderDays();

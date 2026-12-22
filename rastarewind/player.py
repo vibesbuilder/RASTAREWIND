@@ -5,6 +5,8 @@ What the player needs, written into the public folder by every run:
   folder ``web`` of this package, ``theme.css`` for the looks of the station
   and the font files that lie next to the station's style sheet;
 * ``programme.json`` - the episodes that are online, with their shows;
+* ``upcoming.json`` - the episodes that are planned for the days ahead, where
+  the studio tells them and the page has a place for them;
 * ``manifest.json`` - what a phone needs to put the page on its home
   screen, where the configuration asks for the app (``app.py``).
 
@@ -16,7 +18,8 @@ one that is not this machine.
 The public folder holds no file that tells more than the player shows:
 ``programme.json`` names the published files - which are public - and the
 programme of the station as far as it is online.  An excluded show does not
-appear in it.
+appear in it, nor in ``upcoming.json``, which is only written where the page
+shows what it says.
 """
 
 from __future__ import annotations
@@ -28,18 +31,21 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
 from . import app, pictures
 from .config import Config
-from .store import STATION_NAME, STATION_TIMEZONE, Store
+from .store import STATION_NAME, STATION_TIMEZONE, UPCOMING_END, Store
 from .timeutil import from_iso, to_iso
 
 #: version of the layout of ``programme.json``; the player checks it
 FORMAT = 1
 PROGRAMME_NAME = "programme.json"
+#: what is planned for the days ahead; ``programme.json`` names it where it
+#: is there, and the page fetches it only where a listener looks at it
+UPCOMING_NAME = "upcoming.json"
 THEME_NAME = "theme.css"
 WEB_DIR = Path(__file__).resolve().parent / "web"
 #: the files of the player: the style sheet and the script, the page of the
@@ -122,6 +128,20 @@ def _day(row) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _show(row, colours: dict, named: dict, made) -> dict:
+    """A show as the page gets it."""
+    return {
+        "name": row["show_name"] or "",
+        "description": clean_text(row["show_description"]),
+        "genre": clean_text(row["show_genre"], 100),
+        "url": clean_url(row["show_url"]),
+        # six hex digits or nothing: the page sets it as a colour
+        "colour": colours.get(row["show_id"]),
+        # next to this document, like the audio; or nothing
+        "picture": pictures.path_of(made, named.get(row["show_id"])),
+    }
+
+
 def programme(cfg: Config, store: Store, now: datetime, listed: list) -> dict:
     """The document for the player from what ``publish.listed`` found."""
     shows: dict[str, dict] = {}
@@ -131,19 +151,7 @@ def programme(cfg: Config, store: Store, now: datetime, listed: list) -> dict:
     named, made = store.show_pictures(), pictures.available(cfg)
     for item in listed:
         row = item.row
-        shows.setdefault(
-            str(row["show_id"]),
-            {
-                "name": row["show_name"] or "",
-                "description": clean_text(row["show_description"]),
-                "genre": clean_text(row["show_genre"], 100),
-                "url": clean_url(row["show_url"]),
-                # six hex digits or nothing: the page sets it as a colour
-                "colour": colours.get(row["show_id"]),
-                # next to this document, like the audio; or nothing
-                "picture": pictures.path_of(made, named.get(row["show_id"])),
-            },
-        )
+        shows.setdefault(str(row["show_id"]), _show(row, colours, named, made))
         sources = []
         if item.playable:
             sources.append(
@@ -174,7 +182,7 @@ def programme(cfg: Config, store: Store, now: datetime, listed: list) -> dict:
                 "sources": sources,
             }
         )
-    return {
+    document = {
         "format": FORMAT,
         "updated": to_iso(now),
         "station": {
@@ -187,6 +195,60 @@ def programme(cfg: Config, store: Store, now: datetime, listed: list) -> dict:
         "shows": shows,
         "episodes": episodes,
     }
+    if tells_upcoming(cfg, store):
+        # next to this document; a page from before does not look for it
+        document["upcoming"] = UPCOMING_NAME
+    return document
+
+
+# ---------------------------------------------------------------------------
+# upcoming.json
+# ---------------------------------------------------------------------------
+
+
+def tells_upcoming(cfg: Config, store: Store) -> bool:
+    """
+    True where the page says what is planned for the days ahead: the
+    favourites are there to say it for - they come with the app -, the
+    configuration asks for days ahead, and the studio tells something
+    about them.
+    """
+    if not cfg.app.enabled or cfg.upcoming_days < 1:
+        return False
+    return store.get_instant(UPCOMING_END) is not None
+
+
+def upcoming(cfg: Config, store: Store, now: datetime) -> dict:
+    """
+    The document with what is planned: the episodes that have not begun,
+    the soonest first, with their shows.  Of the days the studio tells, the
+    rest of today and ``upcoming_days`` after it, counted by the calendar
+    of the station - an episode carries the offset its day has.  A show
+    that is never published is not told ahead either.
+    """
+    shows: dict[str, dict] = {}
+    episodes = []
+    colours = store.show_colours()
+    named, made = store.show_pictures(), pictures.available(cfg)
+    for row in store.upcoming_rows(now):
+        if cfg.is_excluded(row["show_id"], row["show_name"]):
+            continue
+        today = (now + timedelta(minutes=row["utc_offset"] or 0)).date()
+        if (date.fromisoformat(_day(row)) - today).days > cfg.upcoming_days:
+            continue
+        shows.setdefault(str(row["show_id"]), _show(row, colours, named, made))
+        episodes.append(
+            {
+                "id": row["id"],
+                "show": str(row["show_id"]),
+                "day": _day(row),
+                "starts": row["starts_utc"],
+                "ends": row["ends_utc"],
+                "offset": row["utc_offset"],
+                "description": clean_text(row["description"]),
+            }
+        )
+    return {"format": FORMAT, "shows": shows, "episodes": episodes}
 
 
 def _put(cfg: Config, name: str, content: bytes) -> bool:
@@ -230,6 +292,23 @@ def write_programme(cfg: Config, store: Store, now: datetime, listed: list) -> b
         pass
     content = json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return _put(cfg, PROGRAMME_NAME, content.encode("utf-8"))
+
+
+def write_upcoming(cfg: Config, store: Store, now: datetime) -> bool:
+    """
+    Write ``upcoming.json`` when what it says has changed, and take it away
+    where the page has nothing to say about the days ahead.  True when
+    written.
+    """
+    target = cfg.public_dir / UPCOMING_NAME
+    if not tells_upcoming(cfg, store):
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass  # being sent at this moment: the next run
+        return False
+    content = json.dumps(upcoming(cfg, store, now), ensure_ascii=False, separators=(",", ":"))
+    return _put(cfg, UPCOMING_NAME, content.encode("utf-8"))
 
 
 def write_manifest(cfg: Config, store: Store) -> bool:

@@ -275,6 +275,8 @@ def _take_extract(cfg: Config, store: Store, now: datetime, got: Received) -> Op
     store.apply_programme(
         extract.shows, extract.episodes, extract.window_start, extract.window_end
     )
+    # what is planned for the days ahead: only the list of this extract counts
+    store.set_upcoming(extract.upcoming, extract.upcoming_end)
     store.set_meta(STATION_DAY, extract.day.isoformat())
     store.set_instant(STATION_DAY_ENDS, extract.day_ends)
     store.set_instant(WINDOW_START, extract.window_start)
@@ -302,6 +304,17 @@ def _take_extract(cfg: Config, store: Store, now: datetime, got: Received) -> Op
         len(extract.episodes),
         extract.day.isoformat(),
     )
+    if extract.upcoming_left_out:
+        logger.warning(
+            "data extract: %d planned episode(s) cannot be read; left out",
+            extract.upcoming_left_out,
+        )
+    if extract.upcoming_end is not None:
+        logger.info(
+            "data extract: %d episode(s) planned up to %s",
+            len(extract.upcoming),
+            to_iso(extract.upcoming_end),
+        )
     return extract.delivered_until
 
 

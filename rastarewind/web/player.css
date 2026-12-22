@@ -817,6 +817,40 @@ body > .rr > .rr-inner {
   padding: calc(var(--rr-space) * 1.75) var(--rr-pad) calc(var(--rr-space) * 0.5);
 }
 
+/* favourites, twice: what is online of them, and when they are on air next */
+.rr-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--rr-space) * 0.75);
+  padding: calc(var(--rr-space) * 1.25) var(--rr-pad) 0;
+}
+
+.rr .rr-tab {
+  min-height: var(--rr-button-size);
+  padding: 0 calc(var(--rr-space) * 1.75);
+  border: var(--rr-line-width) solid var(--rr-line);
+  border-radius: calc(var(--rr-radius) * 3);
+  white-space: nowrap;
+}
+
+.rr .rr-tab:hover {
+  background: var(--rr-surface);
+}
+
+.rr .rr-tab[aria-pressed="true"] {
+  background: var(--rr-accent);
+  border-color: var(--rr-accent);
+  color: var(--rr-on-accent);
+  font-weight: var(--rr-weight-strong);
+}
+
+/* a date that lies ahead: a row like an episode, but nothing to press */
+.rr .rr-ahead,
+.rr .rr-ahead:hover {
+  background: none;
+  cursor: default;
+}
+
 /* -- episodes: list ---------------------------------------------------------- */
 
 .rr[data-layout="list"] {

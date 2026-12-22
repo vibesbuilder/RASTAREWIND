@@ -951,3 +951,65 @@ def test_recording_no_row_stands_for_goes_with_the_retention(box):
     box.run(now=at(12, 1) + timedelta(days=10), enabled=False)
     assert not stray.exists() and not half.exists()
     assert other.exists()  # not ours
+
+
+# ---------------------------------------------------------------------------
+# what is planned for the days ahead
+# ---------------------------------------------------------------------------
+
+AHEAD = [(30, 1, at(14), at(15)), (31, 2, at(20), at(21))]
+
+
+def dates(box) -> list[int]:
+    opened = box.store()
+    try:
+        return [row["id"] for row in opened.upcoming_rows(at(12, 9))]
+    finally:
+        opened.close()
+
+
+def test_extract_brings_what_is_planned_for_the_days_ahead(box, caplog):
+    caplog.set_level("INFO", logger="rastarewind")
+    box.extract(at(12, 9), upcoming=testdata.upcoming_of(at(12, 9), ZONE, 30, AHEAD))
+    assert box.receive().extract is True
+    assert dates(box) == [30, 31]
+    # up to the end of the thirtieth day after the day of the station
+    assert box.value(store.UPCOMING_END) == "2026-07-05T22:00:00.000Z"
+    assert "2 episode(s) planned up to 2026-07-05T22:00:00.000Z" in caplog.text
+
+
+def test_only_the_list_of_the_latest_extract_counts(box):
+    box.extract(at(12, 9), upcoming=testdata.upcoming_of(at(12, 9), ZONE, 30, AHEAD))
+    box.receive()
+    box.extract(at(12, 10), upcoming=testdata.upcoming_of(at(12, 10), ZONE, 30, AHEAD[1:]))
+    box.receive(now=at(12, 11))
+    assert dates(box) == [31]
+    # an extract without the key: the studio tells no dates any more
+    box.extract(at(12, 12))
+    box.receive(now=at(12, 13))
+    assert dates(box) == []
+    assert box.value(store.UPCOMING_END) is None
+
+
+def test_a_date_that_cannot_be_read_does_not_stop_the_extract(box, caplog):
+    said = testdata.upcoming_of(at(12, 9), ZONE, 30, AHEAD)
+    said["episodes"][0]["starts"] = "tomorrow"
+    said["episodes"].append({**said["episodes"][1], "id": 32, "show_id": 99})
+    box.extract(at(12, 9), upcoming=said)
+    got = box.receive()
+    assert (got.extract, got.errors, box.refused()) == (True, [], [])
+    assert dates(box) == [31]
+    assert "2 planned episode(s) cannot be read; left out" in caplog.text
+    # the programme of the window is in the state all the same
+    assert box.episode(10) is not None
+
+
+def test_the_generated_delivery_can_say_what_is_planned():
+    # 14:09 at the station: the rest of the day, and two days after it
+    planned = testdata.demo_upcoming(at(12, 9), ZONE, 2)
+    assert [begin.astimezone(ZONE).hour for _, _, begin, _ in planned] == [21, 7, 12, 21, 7, 12, 21]
+    assert len({number for number, *_ in planned}) == 7
+    said = testdata.upcoming_of(at(12, 9), ZONE, 2)
+    assert said["end"] == "2026-06-08T00:00:00.000+02:00"
+    assert len(said["episodes"]) == 7
+    assert said["episodes"][0]["starts"] == "2026-06-05T21:00:00.000+02:00"

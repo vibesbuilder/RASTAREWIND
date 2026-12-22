@@ -18,7 +18,9 @@ that listens on a port.
   and everything is cut again. What came
   later and needed no table of its own - the colours of the shows (section
   5.9) - is kept as one value among the single values of the state, so that
-  the layout stayed what it was.
+  the layout stayed what it was. A table more - the planned episodes
+  (section 3.10) - is no other layout either: a program from before does
+  not look at it, and this one makes it in a file from before.
 - Configuration: one TOML file, read at the start of every run.
 - Everything lives below one data folder:
 
@@ -658,6 +660,40 @@ the receiver, and two hours delivered in pieces of 15 and of 10 minutes,
 with a restart of the recorder, cut and listened into at every join
 (`pytest -m slow`). Not tried: a delivery of the real export.
 
+### 3.10 What is planned for the days ahead
+
+The extract ends at the moment it is made. For the dates of the shows a
+listener has marked (section 5.15) the receiver reads one more key of it,
+`upcoming`: the episodes that are planned from that moment up to an
+instant the studio names. The key is this side's proposal for a revision
+h of the contract
+([RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md)); the
+version stays 1, and a studio that does not send it changes nothing.
+
+- **Read with patience** (`export._upcoming`). The episodes of the window
+  are refused as a whole when one entry is wrong: what the list does not
+  name counts as removed, and files are cut from it. Nothing is cut from
+  a date. So an entry that cannot be read is left out - counted, and said
+  in the log as a warning - and the others count; a key that is not what
+  the addition describes counts as missing. Nothing in it makes the
+  receiver refuse an extract.
+- **One list only.** An entry whose id is among the episodes of the
+  window is left out, and so is one whose show came without a name. What
+  the state knows as begun is never told as a date either, whatever a
+  list says that is older than the programme.
+- **Kept as the latest extract says it** (`Store.set_upcoming`): a table
+  `upcoming`, emptied and filled anew with every accepted extract, and
+  the instant up to which the studio has looked as a single value. An
+  extract without the key ends the dates. The table is no new layout of
+  the state file (section 1).
+- **Nothing else waits for it.** Completeness, cutting and expiry do not
+  read the table.
+
+Tried with generated deliveries only (`testdata --days-ahead`): the tests
+of `export`, `store` and `receiver`, and runs over a delivery with 30 days
+ahead. Not tried: a delivery of the real export - the studio side is not
+built.
+
 ## 4. An episode that is still on air
 
 RASTATIME delivers a recording when its hour is over. If an episode were
@@ -737,6 +773,7 @@ In `public\`, next to the published episodes:
 | `theme.css` | the looks of the station (setting `theme_css`), empty by default |
 | `*.woff2`, `*.woff` | font files of the station, where it has any (section 5.9) |
 | `programme.json` | what is online - written by the run |
+| `upcoming.json` | what is planned for the days ahead, for the favourites - written by the run where the studio tells it and the app is on (section 5.15) |
 | `manifest.json`, `app\icon-*.png` | the player as an app, where the configuration asks for it (section 5.12) |
 | `favicon.png` | the symbol in the tab of a browser, with the app or where the configuration names a picture for it (section 5.12) |
 
@@ -1791,6 +1828,50 @@ the choice between middle and beginning (`blockFor`).
 Not tried: the gliding itself - the browser used asked for less
 movement -, a real phone, a website that shows the player inside a box
 that is moved by itself.
+
+### 5.15 When the favourites are on air next
+
+Where the studio tells what it has planned (section 3.10), the page of
+the player lists the dates of the marked shows: a second view of the
+favourites, "Coming up" beside "Online".
+
+- **A file of its own.** The run writes `upcoming.json` next to
+  `programme.json`: the planned episodes that have not begun, the soonest
+  first, with their shows - the keys of `programme.json`, without files
+  and without an end of a time online. `programme.json` names the file
+  (`"upcoming": "upcoming.json"`) while it is there. A date takes about
+  150 bytes: a station with 25 episodes a day and 30 days ahead writes
+  about 110 KB. The player on a website and a listener who does not look
+  at the dates never load them.
+- **Only where the page shows it.** The file is written while the app is
+  switched on - the favourites come with it (section 5.12) -, the
+  configuration asks for days ahead (`upcoming_days`, 30 unless set) and
+  the studio tells dates. Otherwise the run takes it away, and the page
+  shows no second view. A show that is never published has no dates.
+- **How far ahead** is counted in days of the station: the rest of the
+  day and `upcoming_days` after it. A date carries the UTC offset of its
+  own day, so a clock change within the days ahead moves nothing.
+- **What has begun is no date** - for the run, which writes the file anew
+  when one has, and for the page, which goes by its own clock: the list
+  of a studio that has been offline for hours gets shorter by itself.
+- **The view.** Two buttons above the list, there while it shows the
+  favourites. The star leads to what can be listened to; the dates are a
+  step on. A date is a row like an episode - when, the show, how long -
+  under a heading for its day, and no button: nothing of it can be
+  played. The page fetches the file when the listener chooses the view,
+  and again every five minutes at the most while it is shown.
+- **Nothing new is kept, nothing new is told.** The dates are picked on
+  the device, by the numbers of the marked shows. Every listener gets
+  the same file: which shows somebody marked reaches no server by it.
+
+Tried in one browser (Chromium engine) with a generated delivery of 30
+days ahead: the three layouts in a wide window, the stage in dark at the
+size of a phone; no show marked, shows marked that have no date, the file
+missing; the player in a page of another website and in a frame, which
+show no second view and fetch nothing. The self-test covers the picking
+(`upcomingOf`) and the name of the file (`upcomingName`).
+
+Not tried: dates of a real studio, a real phone, a screen reader.
 
 ## 6. Telling somebody
 

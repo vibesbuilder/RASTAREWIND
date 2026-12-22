@@ -11,13 +11,14 @@ import json
 import re
 import textwrap
 from datetime import timedelta
+from typing import Optional
 
 import pytest
-from conftest import EPISODES, NOW, RUNNING, SHOWS
+from conftest import EPISODES, NOW, RUNNING, SHOWS, episode_rows
 from helpers import at
 
 from rastarewind import player, publish
-from rastarewind.config import LANGUAGES, LAYOUTS, SCHEMES
+from rastarewind.config import LANGUAGES, LAYOUTS, SCHEMES, App
 
 ROOT = player.WEB_DIR.parent.parent
 
@@ -497,6 +498,140 @@ def test_fonts_stay_while_their_folder_cannot_be_read(world, tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# upcoming.json
+# ---------------------------------------------------------------------------
+
+APP = App(enabled=True)
+#: planned for after 12:10: two episodes of show 1, one of show 2
+AHEAD = {30: (1, at(14), at(15)), 31: (2, at(20), at(21)), 32: (1, at(23), at(24))}
+FAR = at(24) + timedelta(days=30)
+
+
+def plan(world, episodes=AHEAD, local_day: Optional[str] = "2026-06-05") -> None:
+    """What the studio says is planned, as the receiver puts it into the state."""
+    opened = world.store()
+    opened.set_upcoming(episode_rows(episodes, local_day), FAR)
+    opened.close()
+
+
+def dates(world) -> Optional[dict]:
+    path = world.cfg().public_dir / player.UPCOMING_NAME
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def planned_ids(world) -> list[int]:
+    return [episode["id"] for episode in dates(world)["episodes"]]
+
+
+def test_what_is_planned_is_told_where_the_page_has_favourites(world):
+    plan(world)
+    world.run(app=APP)
+    found = dates(world)
+    assert found["format"] == player.FORMAT
+    assert planned_ids(world) == [30, 31, 32]
+    assert found["episodes"][0] == {
+        "id": 30,
+        "show": "1",
+        "day": "2026-06-05",
+        "starts": "2026-06-05T14:00:00.000Z",
+        "ends": "2026-06-05T15:00:00.000Z",
+        "offset": None,
+        "description": None,
+    }
+    assert sorted(found["shows"]) == ["1", "2"]
+    assert found["shows"]["2"]["name"] == "Example Magazine"
+    # nothing of it can be played: no file is named, and nothing expires
+    assert "sources" not in json.dumps(found) and "until" not in json.dumps(found)
+    # the list of what is online says where the dates are
+    assert document(world)["upcoming"] == player.UPCOMING_NAME
+
+
+def test_without_dates_from_the_studio_nothing_is_told(world):
+    world.run(app=APP)
+    assert dates(world) is None
+    assert "upcoming" not in document(world)
+    # the studio says that nothing is planned: that is told
+    plan(world, {})
+    world.run(app=APP)
+    assert dates(world)["episodes"] == []
+    assert document(world)["upcoming"] == player.UPCOMING_NAME
+
+
+def test_dates_are_for_the_favourites_which_come_with_the_app(world):
+    plan(world)
+    world.run(app=APP)
+    assert dates(world) is not None
+    # without the app the page has no favourites: the folder tells no more than the page
+    world.run()
+    assert dates(world) is None and "upcoming" not in document(world)
+    world.run(app=APP)
+    assert dates(world) is not None
+    # ... and the configuration may ask for no dates
+    world.run(app=APP, upcoming_days=0)
+    assert dates(world) is None and "upcoming" not in document(world)
+
+
+def test_a_date_that_has_begun_is_none(world):
+    plan(world)
+    world.run(now=at(14), app=APP)
+    assert planned_ids(world) == [31, 32]
+    world.run(now=at(23, 30), app=APP)
+    assert planned_ids(world) == []
+
+
+def test_dates_reach_as_many_days_ahead_as_the_configuration_says(world):
+    def on(day: int):
+        return (1, at(14) + timedelta(days=day), at(15) + timedelta(days=day))
+
+    plan(world, {40: on(0), 41: on(7), 42: on(8), 43: on(30), 44: on(31)}, local_day=None)
+    # the rest of the day and thirty days after it, unless the configuration says otherwise
+    world.run(app=APP)
+    assert planned_ids(world) == [40, 41, 42, 43]
+    world.run(app=APP, upcoming_days=7)
+    assert planned_ids(world) == [40, 41]
+
+
+def test_the_days_ahead_are_days_of_the_station(world):
+    # 23:00 UTC is the next day at a station two hours ahead of UTC
+    late = at(23) + timedelta(days=7)
+    row = {
+        "id": 50,
+        "show_id": 1,
+        "starts_utc": late.isoformat(),
+        "ends_utc": (late + timedelta(hours=1)).isoformat(),
+        "local_day": "2026-06-13",
+        "utc_offset": 120,
+    }
+    opened = world.store()
+    opened.set_upcoming([row], FAR)
+    opened.close()
+    world.run(app=APP, upcoming_days=7)
+    assert planned_ids(world) == []
+    world.run(app=APP, upcoming_days=8)
+    (found,) = dates(world)["episodes"]
+    assert (found["day"], found["offset"]) == ("2026-06-13", 120)
+
+
+def test_excluded_show_has_no_dates(world):
+    plan(world)
+    world.run(app=APP, exclude_show_ids=frozenset({2}))
+    assert planned_ids(world) == [30, 32]
+    assert "Example Magazine" not in json.dumps(dates(world))
+    world.run(app=APP, exclude_show_names=frozenset({"morning show"}))
+    assert planned_ids(world) == [31]
+    assert sorted(dates(world)["shows"]) == ["2"]
+
+
+def test_dates_are_written_only_when_they_say_something_new(world):
+    plan(world)
+    world.run(app=APP)
+    path = world.cfg().public_dir / player.UPCOMING_NAME
+    written = path.stat().st_mtime_ns
+    world.run(now=NOW + timedelta(minutes=5), app=APP)
+    assert path.stat().st_mtime_ns == written
+    assert document(world)["updated"] == "2026-06-05T12:10:00.000Z"
+
+
 # the page and its script, as far as they can be read without a browser
 # ---------------------------------------------------------------------------
 
@@ -604,6 +739,54 @@ def test_the_browser_keeps_the_favourites_and_nothing_else():
     assert "if (kept) {" in about and "toggleFavourite(episode.show);" in about
 
 
+def test_the_dates_of_the_favourites_stand_in_a_view_of_their_own():
+    script = web("player.js")
+    # two buttons, there while the list shows the favourites and the station tells dates
+    assert 'var tabs = element("div", "rr-tabs");' in script
+    assert "tabs.hidden = !(state.favouritesOnly && tells());" in script
+    # ... which it only tells a page that keeps favourites
+    assert "return !!kept && !!upcomingName(state.programme);" in script
+    assert 'return state.favouritesOnly && state.tab === "upcoming" && tells();' in script
+    # the star leads to what can be listened to; the dates are a step on
+    assert 'state.tab = "online";' in part(script, 'favs.addEventListener("click"', "renderApp();")
+    # a date is no button: nothing of it can be played, and it says when to come back
+    drawn = part(script, "function drawAhead(", "\n    }\n")
+    assert 'element("div", "rr-episode rr-ahead")' in drawn
+    for word in ("button", "select(", "rr-go", "addEventListener"):
+        assert word not in drawn, word
+    assert "fresh.appendChild(dayHead(episode.day));" in drawn
+    assert "return state.text.tomorrow;" in script
+    # one that has passed is none, whatever the file says: it can be hours old
+    assert "return upcomingOf(state.upcoming, state.favourites, Date.now());" in script
+    assert "Date.parse(episode.starts) > nowMs" in part(script, "function upcomingOf(", "\n  }\n")
+    found = texts()
+    assert (found["de"]["tab_online"], found["de"]["tab_upcoming"]) == ("Nachhören", "Demnächst")
+    assert (found["en"]["tab_online"], found["en"]["tab_upcoming"]) == ("Online", "Coming up")
+    sheet = web("player.css")
+    assert ".rr-tabs {" in sheet and '.rr .rr-tab[aria-pressed="true"] {' in sheet
+    # nothing to press: no hand, no ground under a pointer
+    assert "cursor: default;" in block(sheet, ".rr .rr-ahead,\n.rr .rr-ahead:hover")
+
+
+def test_the_dates_are_fetched_only_by_a_listener_who_looks_at_them():
+    script = web("player.js")
+    # asked for in two places, and in both only while the list shows the dates:
+    # when the listener chooses them, and when the programme was asked for again
+    assert script.count("loadUpcoming();") == 2
+    guarded = r"if \(showsAhead\(\)\) \{\n(?:\s*//.*\n)*\s*loadUpcoming\(\);"
+    assert len(re.findall(guarded, script)) == 2
+    # the file beside the programme, by the plain name the programme gives
+    load = part(script, "function loadUpcoming(", "\n    }\n")
+    assert "var name = upcomingName(state.programme);" in load
+    assert 'new URL(name, programmeUrl).href + "?_=" + Date.now()' in load
+    assert '{ cache: "no-store", credentials: "omit" }' in load
+    assert "/^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/.test(name)" in script
+    # not again within minutes
+    assert "Date.now() - state.upcomingAsked < UPCOMING_MS" in load
+    # the script that puts the player into another page knows nothing of it
+    assert "upcoming" not in web("embed.js")
+
+
 def test_as_a_part_of_another_page_the_app_is_one_link():
     script = web("player.js")
     assert 'var appStart = appStartOf(root.getAttribute("data-app"));' in script
@@ -660,7 +843,8 @@ def test_the_stage_has_the_app_among_its_buttons():
     assert "if (!stage) {" in built and "appBar.appendChild(part);" in built
     placed = script[script.index("var order = stage ?") :]
     placed = placed[: placed.index("order.forEach(")]
-    assert "(stage ? [hint] : [appBar, hint]).forEach(" in placed
+    # ... and the two views of the favourites, where the days are otherwise
+    assert "(stage ? [hint, tabs] : [appBar, hint, tabs]).forEach(" in placed
     assert "} else if (appUrl && !stage) {" in placed
     # a sign alone says nothing to a screen reader: the words are there for it
     told = script[script.index("function renderApp()") :]

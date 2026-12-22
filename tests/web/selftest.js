@@ -266,6 +266,47 @@
     check("install: half a second later it is", core.isAnswer(1000, 1500), true);
     check("install: and any time after", core.isAnswer(1000, 60000), true);
 
+    // -- what is planned for the days ahead -----------------------------------
+    var planned = {
+      format: 1,
+      shows: { 1: { name: "Morning Show" }, 2: { name: "Night Mix" } },
+      episodes: [
+        { id: 31, show: "2", starts: "2026-03-03T21:00:00Z", ends: "2026-03-03T23:00:00Z" },
+        { id: 30, show: "1", starts: "2026-03-03T07:00:00Z", ends: "2026-03-03T09:00:00Z" },
+        { id: 32, show: "1", starts: "2026-03-04T07:00:00Z", ends: "2026-03-04T09:00:00Z" },
+        { id: 33, show: "3", starts: "2026-03-04T12:00:00Z", ends: "2026-03-04T13:00:00Z" },
+        { id: 34, show: "1", starts: "2026-03-05T07:00:00Z", ends: "2026-03-05T07:00:00Z" },
+        { id: 35, show: "1", starts: "soon", ends: "2026-03-05T09:00:00Z" },
+        null
+      ]
+    };
+    var early = Date.parse("2026-03-03T06:00:00Z");
+    function idsOf(list) {
+      return list
+        .map(function (episode) {
+          return episode.id;
+        })
+        .join(",");
+    }
+    check("dates: of the marked shows, the soonest first", idsOf(core.upcomingOf(planned, [1, 2], early)), "30,31,32");
+    check("dates: of one show", idsOf(core.upcomingOf(planned, [2], early)), "31");
+    check("dates: no show marked, none", core.upcomingOf(planned, [], early).length, 0);
+    check(
+      "dates: one that has begun is none",
+      idsOf(core.upcomingOf(planned, [1, 2], Date.parse("2026-03-03T07:00:00Z"))),
+      "31,32"
+    );
+    check("dates: all passed", core.upcomingOf(planned, [1, 2], Date.parse("2026-03-09T00:00:00Z")).length, 0);
+    check("dates: nothing loaded", core.upcomingOf(null, [1], early).length, 0);
+    check("dates: a file of another layout", core.upcomingOf({ format: 2, episodes: planned.episodes }, [1], early).length, 0);
+    check("dates: a file without a list", core.upcomingOf({ format: 1 }, [1], early).length, 0);
+    check("dates: the file the programme names", core.upcomingName({ upcoming: "upcoming.json" }), "upcoming.json");
+    check("dates: a programme that names none", core.upcomingName({ episodes: [] }), "");
+    check("dates: no programme yet", core.upcomingName(null), "");
+    check("dates: a name that leads elsewhere is none", core.upcomingName({ upcoming: "https://example.org/x.json" }), "");
+    check("dates: ... nor one in another folder", core.upcomingName({ upcoming: "../upcoming.json" }), "");
+    check("dates: ... nor what is no name", core.upcomingName({ upcoming: 5 }), "");
+
     // -- from one episode to the next -----------------------------------------
     check("playing on: the hours the page says", core.playOnOf("6"), 6);
     check("playing on: none at all", core.playOnOf("0"), 0);

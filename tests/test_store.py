@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import timedelta
 
 import pytest
 from helpers import at
 
-from rastarewind.store import Store, StoreError
+from rastarewind.store import SCHEMA_VERSION, UPCOMING_END, Store, StoreError
 from rastarewind.timeutil import to_iso
 
 
@@ -298,3 +299,68 @@ def test_old_rows_are_dropped_but_never_a_published_one(store):
     assert store.episode(2) is not None
     assert store.episode(3) is None
     assert store.episode(20) is not None
+
+
+# ---------------------------------------------------------------------------
+# what is planned for the days ahead
+# ---------------------------------------------------------------------------
+
+
+def test_what_is_planned_is_kept_with_its_show(store):
+    store.apply_programme(SHOWS, [], at(0), at(12))
+    late = episode(31, 1, at(20), at(21), local_day="2026-06-05", utc_offset=120, description="x")
+    store.set_upcoming([late, episode(30, 1, at(14), at(15))], at(24))
+    assert store.get_instant(UPCOMING_END) == at(24)
+    rows = store.upcoming_rows(at(12))
+    # the soonest first
+    assert [row["id"] for row in rows] == [30, 31]
+    assert (rows[0]["show_name"], rows[0]["show_description"]) == ("Morning Show", "News")
+    assert (rows[0]["show_genre"], rows[0]["show_url"]) == ("Talk", None)
+    assert rows[1]["starts_utc"] == "2026-06-05T20:00:00.000Z"
+    assert (rows[1]["local_day"], rows[1]["utc_offset"], rows[1]["description"]) == (
+        "2026-06-05",
+        120,
+        "x",
+    )
+    # only what begins after the moment asked for
+    assert [row["id"] for row in store.upcoming_rows(at(14))] == [31]
+    assert store.upcoming_rows(at(20)) == []
+
+
+def test_the_list_of_the_report_before_goes_as_a_whole(store):
+    store.apply_programme(SHOWS, [], at(0), at(12))
+    store.set_upcoming([episode(30, 1, at(14), at(15)), episode(31, 1, at(20), at(21))], at(24))
+    store.set_upcoming([episode(32, 1, at(16), at(17))], at(23))
+    assert [row["id"] for row in store.upcoming_rows(at(12))] == [32]
+    assert store.get_instant(UPCOMING_END) == at(23)
+    # a report that says nothing about the days ahead ends the dates
+    store.set_upcoming([episode(33, 1, at(18), at(19))], None)
+    assert store.upcoming_rows(at(12)) == []
+    assert store.get_meta(UPCOMING_END) is None
+
+
+def test_an_episode_the_programme_knows_as_begun_is_no_date(store):
+    store.apply_programme(SHOWS, [episode(30, 1, at(11), at(13))], at(0), at(12))
+    store.set_upcoming([episode(30, 1, at(14), at(15)), episode(31, 1, at(20), at(21))], at(24))
+    assert [row["id"] for row in store.upcoming_rows(at(12))] == [31]
+
+
+def test_a_date_of_a_show_the_state_does_not_know_is_not_told(store):
+    store.set_upcoming([episode(30, 9, at(14), at(15))], at(24))
+    assert store.upcoming_rows(at(12)) == []
+
+
+def test_the_dates_are_a_table_more_and_no_new_layout_of_the_file(tmp_path):
+    # a program from before does not look at the table, and this one makes
+    # it in a state file from before
+    assert SCHEMA_VERSION == 3
+    path = tmp_path / "state.sqlite"
+    Store(path).close()
+    older = sqlite3.connect(path)
+    older.execute("DROP TABLE upcoming")
+    older.commit()
+    older.close()
+    opened = Store(path)
+    opened.set_upcoming([episode(30, 1, at(14), at(15))], at(24))
+    assert opened.get_instant(UPCOMING_END) == at(24)
+    opened.close()

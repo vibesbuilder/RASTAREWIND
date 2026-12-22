@@ -4,6 +4,10 @@ State: one SQLite file.
 * ``raw_file``    - the recordings RASTAREWIND holds, with their studio
                     file times and, once measured, their place on the time axis
 * ``show``, ``episode`` - the programme as RASTATIME last reported it
+* ``upcoming``    - the episodes RASTATIME says are planned for the days
+                    ahead; the whole list goes with every report.  A table
+                    more is no new layout of the file: a program from before
+                    does not look at it
 * ``publication`` - what was done with an episode: published, expired, ...
 * ``superseded``  - published files that a newer cut of their episode has
                     replaced and that stay online a little longer
@@ -60,6 +64,9 @@ APP_ICON = "app_icon"
 #: a mark of the picture the symbol for the tab of a browser was made from;
 #: with a "!" before it: of one that no symbol could be made from
 TAB_ICON = "tab_icon"
+#: the instant up to which RASTATIME has looked ahead in its calendar;
+#: nothing where it says nothing about the days ahead
+UPCOMING_END = "upcoming_end"
 
 _COLOUR = re.compile(r"#?([0-9A-Fa-f]{6})$")
 
@@ -135,6 +142,15 @@ CREATE TABLE IF NOT EXISTS superseded (
     name       TEXT PRIMARY KEY,
     episode_id INTEGER NOT NULL,
     remove_utc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS upcoming (
+    id          INTEGER PRIMARY KEY,
+    show_id     INTEGER NOT NULL,
+    starts_utc  TEXT NOT NULL,
+    ends_utc    TEXT NOT NULL,
+    description TEXT,
+    local_day   TEXT,
+    utc_offset  INTEGER
 );
 """
 
@@ -352,6 +368,55 @@ class Store:
                 ),
             )
         self.db.commit()
+
+    def set_upcoming(self, episodes: Iterable[dict], end: Optional[datetime]) -> None:
+        """
+        What is planned for the days ahead, as the report in use says it:
+        the list of the report before goes as a whole.  ``end`` is the
+        instant up to which the studio has looked; None when it says
+        nothing about the days ahead - then nothing is kept.
+        """
+        self.db.execute("DELETE FROM upcoming")
+        for episode in episodes if end is not None else ():
+            self.db.execute(
+                "INSERT OR REPLACE INTO upcoming (id, show_id, starts_utc, ends_utc, "
+                "description, local_day, utc_offset) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    int(episode["id"]),
+                    int(episode["show_id"]),
+                    to_iso(from_iso(episode["starts_utc"])),
+                    to_iso(from_iso(episode["ends_utc"])),
+                    episode.get("description"),
+                    episode.get("local_day"),
+                    episode.get("utc_offset"),
+                ),
+            )
+        # in one piece with the list
+        if end is None:
+            self.db.execute("DELETE FROM meta WHERE key = ?", (UPCOMING_END,))
+        else:
+            self.db.execute(
+                "INSERT INTO meta (key, value) VALUES (?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                (UPCOMING_END, to_iso(end)),
+            )
+        self.db.commit()
+
+    def upcoming_rows(self, after: datetime) -> list[sqlite3.Row]:
+        """
+        The planned episodes that begin after ``after``, the soonest first,
+        each with its show.  An episode that the programme knows as begun
+        is not among them, whatever the list says.
+        """
+        return self.db.execute(
+            "SELECT u.id, u.show_id, u.starts_utc, u.ends_utc, u.description, u.local_day, "
+            "u.utc_offset, s.name AS show_name, s.description AS show_description, "
+            "s.genre AS show_genre, s.url AS show_url "
+            "FROM upcoming u JOIN show s ON s.id = u.show_id "
+            "WHERE u.starts_utc > ? AND u.id NOT IN (SELECT id FROM episode WHERE present = 1) "
+            "ORDER BY u.starts_utc, u.id",
+            (to_iso(after),),
+        ).fetchall()
 
     def prune(self, before: datetime) -> None:
         """Drop the rows of episodes that ended before ``before`` and are not online."""

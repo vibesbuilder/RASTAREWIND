@@ -6,7 +6,9 @@ version 1).
 Nothing here touches the inbox; ``receiver`` does.  A file that is not what
 the contract describes raises ``ContractError`` and is never half used: a
 programme with a broken entry is refused as a whole, because the entries it
-does not name count as removed.
+does not name count as removed.  What is planned for the days ahead is read
+with more patience: nothing is cut from a date, so one that is wrong is left
+out and the others count.
 
 Times in these files carry the UTC offset of the station.  The offset is
 kept: it is the only thing that tells RASTAREWIND the calendar day of the
@@ -193,6 +195,12 @@ class Extract:
     #: the picture of the station, and the covers the played tracks have
     station_image: Optional[str] = None
     track_images: tuple[str, ...] = ()
+    #: what is planned for the days ahead: the instant up to which the
+    #: studio has looked - None when it says nothing about them -, rows
+    #: like those of ``episodes``, and how many entries could not be read
+    upcoming_end: Optional[datetime] = None
+    upcoming: tuple[dict, ...] = ()
+    upcoming_left_out: int = 0
 
     @property
     def day(self) -> date:
@@ -245,6 +253,21 @@ def _shows(data: dict) -> tuple[tuple[dict, ...], set[int]]:
     return tuple(shows.values()), unnamed
 
 
+def _row(episode_id: int, show_id: int, starts: datetime, ends: datetime, entry: dict) -> dict:
+    """An episode as the state keeps it."""
+    return {
+        "id": episode_id,
+        "show_id": show_id,
+        "starts_utc": to_iso(starts),
+        "ends_utc": to_iso(ends),
+        "description": _text(entry.get("description")),
+        # the calendar day of the station on which the episode began,
+        # and how far its clock was ahead of UTC then (minutes)
+        "local_day": starts.date().isoformat(),
+        "utc_offset": starts.utcoffset() // timedelta(minutes=1),
+    }
+
+
 def _episodes(data: dict, show_ids: set[int], unnamed: set[int]) -> tuple[dict, ...]:
     listed = data.get("episodes")
     if not isinstance(listed, list):
@@ -266,18 +289,56 @@ def _episodes(data: dict, show_ids: set[int], unnamed: set[int]) -> tuple[dict, 
         ends = instant(entry.get("ends"), f"{what}: ends")
         if episode_id in episodes:
             raise ContractError(f"{what}: listed twice")
-        episodes[episode_id] = {
-            "id": episode_id,
-            "show_id": show_id,
-            "starts_utc": to_iso(starts),
-            "ends_utc": to_iso(ends),
-            "description": _text(entry.get("description")),
-            # the calendar day of the station on which the episode began,
-            # and how far its clock was ahead of UTC then (minutes)
-            "local_day": starts.date().isoformat(),
-            "utc_offset": starts.utcoffset() // timedelta(minutes=1),
-        }
+        episodes[episode_id] = _row(episode_id, show_id, starts, ends, entry)
     return tuple(episodes.values())
+
+
+def _upcoming(
+    data: dict, show_ids: set[int], unnamed: set[int], begun: set[int], generated: datetime
+) -> tuple[Optional[datetime], tuple[dict, ...], int]:
+    """
+    What is planned for the days ahead
+    (``docs/RASTAREWIND_EXPORT_UPCOMING.md``): the instant up to which the
+    studio has looked, the episodes that have not begun - the soonest
+    first -, and how many entries could not be read.
+
+    Nothing here refuses an extract: the recordings do not wait for the
+    dates.  A key that is not what the addition describes counts as
+    missing, an entry that is wrong is left out.  ``begun`` are the ids of
+    the episodes of the window: an episode is in one list only, and what
+    has begun wins.
+    """
+    said = data.get("upcoming")
+    if not isinstance(said, dict) or not isinstance(said.get("episodes"), list):
+        return None, (), 0
+    try:
+        end = instant(said.get("end"), "upcoming.end")
+    except ContractError:
+        return None, (), 0
+    if end <= generated:
+        return None, (), 0
+    ahead: dict[int, dict] = {}
+    left_out = 0
+    for entry in said["episodes"]:
+        try:
+            if not isinstance(entry, dict):
+                raise ContractError("not an object")
+            episode_id = _whole(entry.get("id"), "id")
+            show_id = _whole(entry.get("show_id"), "show_id")
+            if show_id in unnamed or episode_id in begun:
+                # a show without a name is left out with all it has
+                continue
+            starts = instant(entry.get("starts"), "starts")
+            ends = instant(entry.get("ends"), "ends")
+            if show_id not in show_ids or not starts < ends or episode_id in ahead:
+                raise ContractError("not a date")
+            row = _row(episode_id, show_id, starts, ends, entry)
+        except (ContractError, OverflowError, ValueError):
+            left_out += 1
+            continue
+        ahead[episode_id] = row
+    rows = sorted(ahead.values(), key=lambda row: (row["starts_utc"], row["id"]))
+    return end, tuple(rows), left_out
 
 
 def read_extract(path: Path, now: datetime) -> Extract:
@@ -315,6 +376,13 @@ def read_extract(path: Path, now: datetime) -> Extract:
             delivered_until = None
         if delivered_until is not None and delivered_until > generated:
             delivered_until = None
+    upcoming_end, upcoming, left_out = _upcoming(
+        data,
+        {show["id"] for show in shows},
+        unnamed,
+        {episode["id"] for episode in episodes},
+        generated,
+    )
     return Extract(
         generated=generated,
         window_start=window_start,
@@ -327,4 +395,7 @@ def read_extract(path: Path, now: datetime) -> Extract:
         unnamed_shows=tuple(sorted(unnamed)),
         station_image=picture_name(station.get("image")),
         track_images=tuple(sorted(cover for cover in covers if cover)),
+        upcoming_end=upcoming_end,
+        upcoming=upcoming,
+        upcoming_left_out=left_out,
     )

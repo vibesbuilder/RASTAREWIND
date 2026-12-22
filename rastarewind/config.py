@@ -33,6 +33,7 @@ _MAIN_KEYS = {
     "layout",
     "scheme",
     "play_on_hours",
+    "upcoming_days",
     "theme_css",
     "station_logo",
     "favicon",
@@ -169,6 +170,10 @@ class Config:
     #: broadcast next - for this many hours without a touch of the listener.
     #: 0 = it stops at the end of every episode
     play_on_hours: int = 4
+    #: the page of the player and the app say when the shows a listener has
+    #: marked are on air next, as far as the studio tells it: for the rest
+    #: of the day and this many days after it.  0 = they say nothing of it
+    upcoming_days: int = 30
     #: style sheet with the looks of the station, served as ``theme.css``; font
     #: files that lie next to it are served as well
     theme_css: Optional[Path] = None
@@ -504,6 +509,7 @@ def parse_config(data: dict) -> Config:
         layout=layout,
         scheme=scheme,
         play_on_hours=_number(main, "play_on_hours", 4, 0, 24),
+        upcoming_days=_number(main, "upcoming_days", 30, 0, 60),
         theme_css=Path(theme_css) if theme_css else None,
         station_logo=Path(station_logo) if station_logo else None,
         favicon=Path(favicon) if favicon else None,

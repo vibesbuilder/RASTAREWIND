@@ -486,6 +486,57 @@ def extract_of(
     }
 
 
+def demo_upcoming(
+    now: datetime, zone: tzinfo, days: int
+) -> list[tuple[int, int, datetime, datetime]]:
+    """
+    Id, show, beginning and end of what is planned for the rest of the day
+    of ``now`` and the ``days`` days after it: three episodes a day, one of
+    every demo show.
+    """
+    local = as_utc(now).astimezone(zone)
+    planned = []
+    number = 5000
+    for ahead in range(days + 1):
+        day = local.date() + timedelta(days=ahead)
+        for show, hour, hours in ((1, 7, 2), (2, 12, 1), (3, 21, 2)):
+            begin = datetime.combine(day, time(hour), zone)
+            number += 1
+            if begin > local:
+                planned.append((number, show, begin, begin + timedelta(hours=hours)))
+    return planned
+
+
+def upcoming_of(
+    now: datetime,
+    zone: tzinfo,
+    days: int,
+    episodes: Optional[Iterable[tuple[int, int, datetime, datetime]]] = None,
+) -> dict:
+    """
+    The key ``upcoming`` of a data extract made at ``now``
+    (docs/RASTAREWIND_EXPORT_UPCOMING.md): what is planned up to the end of
+    the ``days``-th day after the day of the station - ``episodes``, or the
+    demo dates.
+    """
+    local = as_utc(now).astimezone(zone)
+    until = datetime.combine(local.date() + timedelta(days=days + 1), time(0), zone)
+    planned = demo_upcoming(now, zone, days) if episodes is None else episodes
+    return {
+        "end": rfc3339(until, zone),
+        "episodes": [
+            {
+                "id": number,
+                "show_id": show,
+                "starts": rfc3339(begin, zone),
+                "ends": rfc3339(end, zone),
+                "description": None,
+            }
+            for number, show, begin, end in planned
+        ],
+    }
+
+
 def make_picture(
     path: Path, ffmpeg: str, colour: str = "336699", size: tuple[int, int] = (640, 480)
 ) -> None:
@@ -526,6 +577,7 @@ def export_demo(
     zone: tzinfo,
     pictures: bool = False,
     minutes: int = PIECE_MINUTES[0],
+    ahead: int = 0,
 ) -> int:
     """
     Deliver the demo recordings into ``inbox``, piece by piece - ``minutes``
@@ -533,7 +585,8 @@ def export_demo(
     cue file; the data extract at the end.  Returns the number of audio
     parts.  With ``pictures`` every show that has a colour gets a picture in
     it, and the station one too: delivered before the extract that names
-    them.
+    them.  With ``ahead`` the extract says what is planned for that many
+    days ahead.
     """
     inbox = Path(inbox)
     by_piece: dict[datetime, list[tuple[datetime, float, int]]] = {}
@@ -578,6 +631,8 @@ def export_demo(
             make_picture(logo, ffmpeg, "111827", (512, 512))
             station = {"name": "Example Radio", "timezone": "Europe/Berlin"}
             more["station"] = {**station, "image": deliver_picture(inbox, logo)}
+    if ahead:
+        more["upcoming"] = upcoming_of(now, zone, ahead)
     deliver_extract(inbox, extract_of(as_utc(now), zone, shows, episodes, **more))
     return delivered
 
@@ -602,10 +657,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--pictures", action="store_true", help="with --inbox: deliver pictures of shows too"
     )
+    parser.add_argument(
+        "--days-ahead",
+        type=int,
+        default=0,
+        help="with --inbox: say what is planned for this many days ahead (default 0: nothing)",
+    )
     parser.add_argument("--ffmpeg-dir", default="", help="folder with ffmpeg (default: PATH)")
     args = parser.parse_args(argv)
     if not 1 <= args.hours <= 48:
         parser.error("--hours must be between 1 and 48")
+    if not 0 <= args.days_ahead <= 60:
+        parser.error("--days-ahead must be between 0 and 60")
     try:
         ffmpeg = find_tool("ffmpeg", args.ffmpeg_dir)
     except ToolMissing as exc:
@@ -616,7 +679,14 @@ def main(argv: list[str] | None = None) -> int:
         # the zone of this machine stands for the zone of the station
         zone = now.astimezone().tzinfo
         delivered = export_demo(
-            Path(args.inbox), ffmpeg, args.hours, now, zone, args.pictures, args.piece_minutes
+            Path(args.inbox),
+            ffmpeg,
+            args.hours,
+            now,
+            zone,
+            args.pictures,
+            args.piece_minutes,
+            args.days_ahead,
         )
         print(f"delivered {delivered} recording(s) and a data extract into {args.inbox}")
         return 0

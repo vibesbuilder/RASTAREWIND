@@ -315,3 +315,152 @@ def test_pictures_are_named_by_what_their_content_is(tmp_path):
     assert (found.station_image, found.track_images) == (two, (three,))
     for wrong in ("A" * 64 + ".jpg", "a" * 63 + ".jpg", "a" * 64 + ".gif", "a" * 64, 7, None):
         assert picture_name(wrong) is None
+
+
+# ---------------------------------------------------------------------------
+# what is planned for the days ahead (docs/RASTAREWIND_EXPORT_UPCOMING.md)
+# ---------------------------------------------------------------------------
+
+
+def planned(**changes) -> dict:
+    entry = {
+        "id": 4790,
+        "show_id": 12,
+        "starts": "2026-12-07T08:00:00.000+01:00",
+        "ends": "2026-12-07T10:00:00.000+01:00",
+        "description": None,
+    }
+    entry.update(changes)
+    return {key: value for key, value in entry.items() if value is not ...}
+
+
+def upcoming(*episodes, end="2027-01-06T00:00:00.000+01:00") -> dict:
+    return {"end": end, "episodes": list(episodes)}
+
+
+def test_extract_from_before_the_addition_says_nothing_about_the_days_ahead(tmp_path):
+    found = read_extract(write(tmp_path / "e.json", extract()), NOW)
+    assert (found.upcoming_end, found.upcoming, found.upcoming_left_out) == (None, (), 0)
+
+
+def test_extract_says_what_is_planned_for_the_days_ahead(tmp_path):
+    tonight = planned(
+        id=4791,
+        show_id=13,
+        starts="2026-12-06T23:00:00.000+01:00",
+        ends="2026-12-07T01:00:00.000+01:00",
+        description="Late.",
+    )
+    data = extract(upcoming=upcoming(planned(), tonight))
+    found = read_extract(write(tmp_path / "e.json", data), NOW)
+    assert found.upcoming_end == datetime(2027, 1, 5, 23, tzinfo=UTC)
+    assert found.upcoming_left_out == 0
+    # the soonest first, whatever the order of the list; rows like those of the window
+    assert [row["id"] for row in found.upcoming] == [4791, 4790]
+    assert found.upcoming[0] == {
+        "id": 4791,
+        "show_id": 13,
+        "starts_utc": "2026-12-06T22:00:00.000Z",
+        "ends_utc": "2026-12-07T00:00:00.000Z",
+        "description": "Late.",
+        "local_day": "2026-12-06",
+        "utc_offset": 60,
+    }
+    # the episodes of the window are what they were
+    assert [row["id"] for row in found.episodes] == [4711, 4712]
+
+
+def test_a_date_after_a_clock_change_carries_the_offset_of_its_day(tmp_path):
+    summer = planned(starts="2027-03-28T08:00:00.000+02:00", ends="2027-03-28T10:00:00.000+02:00")
+    data = extract(upcoming=upcoming(summer, end="2027-04-06T00:00:00.000+02:00"))
+    (row,) = read_extract(write(tmp_path / "e.json", data), NOW).upcoming
+    assert (row["starts_utc"], row["local_day"]) == ("2027-03-28T06:00:00.000Z", "2027-03-28")
+    assert row["utc_offset"] == 120
+
+
+def test_nothing_planned_is_not_the_same_as_nothing_said(tmp_path):
+    found = read_extract(write(tmp_path / "e.json", extract(upcoming=upcoming())), NOW)
+    assert found.upcoming_end is not None and found.upcoming == ()
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        None,
+        "soon",
+        [],
+        {},
+        {"episodes": []},
+        {"end": "2027-01-06T00:00:00.000+01:00"},
+        {"end": "2027-01-06T00:00:00.000+01:00", "episodes": {}},
+        {"end": "2027-01-06T00:00:00.000", "episodes": []},
+        {"end": 5, "episodes": []},
+        # not later than the extract itself
+        {"end": "2026-12-06T18:05:12.000+01:00", "episodes": []},
+    ],
+)
+def test_a_key_that_is_not_what_the_addition_describes_counts_as_missing(tmp_path, said):
+    found = read_extract(write(tmp_path / "e.json", extract(upcoming=said)), NOW)
+    assert (found.upcoming_end, found.upcoming, found.upcoming_left_out) == (None, (), 0)
+    # the extract is an extract all the same
+    assert len(found.episodes) == 2
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "not an entry",
+        planned(id=...),
+        planned(id="4790"),
+        planned(id=True),
+        planned(show_id=...),
+        planned(show_id=99),  # a show the extract does not name
+        planned(starts=...),
+        planned(starts="2026-12-07T08:00:00"),
+        planned(ends="tomorrow"),
+        planned(ends="2026-12-07T08:00:00.000+01:00"),  # ends as it starts
+        planned(ends="2026-12-07T07:00:00.000+01:00"),
+        planned(starts="9999-12-31T23:00:00.000-12:00", ends="9999-12-31T23:30:00.000-12:00"),
+    ],
+)
+def test_a_date_that_cannot_be_read_is_left_out_and_the_others_count(tmp_path, wrong):
+    data = extract(upcoming=upcoming(wrong, planned(id=4800)))
+    found = read_extract(write(tmp_path / "e.json", data), NOW)
+    assert [row["id"] for row in found.upcoming] == [4800]
+    assert found.upcoming_left_out == 1
+    assert len(found.episodes) == 2
+
+
+def test_a_date_that_is_listed_twice_counts_once(tmp_path):
+    again = planned(starts="2026-12-08T08:00:00.000+01:00", ends="2026-12-08T10:00:00.000+01:00")
+    data = extract(upcoming=upcoming(planned(), again))
+    found = read_extract(write(tmp_path / "e.json", data), NOW)
+    assert [row["local_day"] for row in found.upcoming] == ["2026-12-07"]
+    assert found.upcoming_left_out == 1
+
+
+def test_an_episode_is_in_one_list_only_and_what_has_begun_wins(tmp_path):
+    data = extract(upcoming=upcoming(planned(id=4711), planned()))
+    found = read_extract(write(tmp_path / "e.json", data), NOW)
+    assert [row["id"] for row in found.upcoming] == [4790]
+    # no mistake of the list: the clock went on between the two
+    assert found.upcoming_left_out == 0
+
+
+def test_a_date_of_a_show_without_a_name_is_left_out_with_the_show(tmp_path):
+    data = extract(
+        shows=[{"id": 12}, {"id": 13, "name": "Night Mix"}],
+        upcoming=upcoming(planned(), planned(id=4791, show_id=13)),
+    )
+    found = read_extract(write(tmp_path / "e.json", data), NOW)
+    assert [row["id"] for row in found.upcoming] == [4791]
+    assert (found.unnamed_shows, found.upcoming_left_out) == ((12,), 0)
+
+
+def test_a_show_may_have_dates_and_nothing_in_the_window(tmp_path):
+    data = extract()
+    data["shows"].append({"id": 14, "name": "Sunday Special"})
+    data["upcoming"] = upcoming(planned(id=4795, show_id=14))
+    found = read_extract(write(tmp_path / "e.json", data), NOW)
+    assert [show["id"] for show in found.shows] == [12, 13, 14]
+    assert [row["show_id"] for row in found.upcoming] == [14]

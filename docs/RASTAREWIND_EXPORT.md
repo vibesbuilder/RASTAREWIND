@@ -42,7 +42,9 @@ setting (default 7 days, section 2); hours without a cue file
 > [RASTAREWIND_EXPORT_PICTURES.md](RASTAREWIND_EXPORT_PICTURES.md) and
 > [RASTAREWIND_EXPORT_STATS.md](RASTAREWIND_EXPORT_STATS.md).  The
 > receiver of RASTAREWIND reads the pieces of revision g since
-> 2026-12-18.
+> 2026-12-18.  A further addition proposed by this side is not part of
+> the contract yet: what is planned for the days ahead, in
+> [RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md).
 
 RASTATIME (the studio) pushes the 24/7 recording and a data extract by
 SFTP into an inbox on the VPS of RASTAREWIND, a listen-again player

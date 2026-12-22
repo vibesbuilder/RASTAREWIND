@@ -51,7 +51,8 @@ Version 0.1.0 - what changed is in the [changelog](CHANGELOG.md).
 - As an app, where a station switches it on: a phone puts the page of
   the player on its home screen and opens it without the bars of a
   browser, and the page keeps the favourite shows of its listener on
-  the device.
+  the device - and says when they are on air next, where the studio
+  delivers what it has planned.
 - English and German, chosen by the browser of the listener.
 - One plain script: no library, no build step, nothing loaded from
   elsewhere, no cookies.
@@ -257,6 +258,7 @@ In short - the whole of it is in [docs/OPERATION.md](docs/OPERATION.md):
 | [docs/RASTAREWIND_EXPORT.md](docs/RASTAREWIND_EXPORT.md) | the interface contract with RASTATIME |
 | [docs/RASTAREWIND_EXPORT_PICTURES.md](docs/RASTAREWIND_EXPORT_PICTURES.md) | addition to the contract: pictures of shows and tracks |
 | [docs/RASTAREWIND_EXPORT_STATS.md](docs/RASTAREWIND_EXPORT_STATS.md) | addition to the contract: the listening figures RASTATIME may fetch |
+| [docs/RASTAREWIND_EXPORT_UPCOMING.md](docs/RASTAREWIND_EXPORT_UPCOMING.md) | proposed addition to the contract: what is planned for the days ahead |
 | [config/rastarewind.example.toml](config/rastarewind.example.toml) | every setting, with its explanation |
 | [CHANGELOG.md](CHANGELOG.md) | what changed |
 
@@ -265,7 +267,7 @@ In short - the whole of it is in [docs/OPERATION.md](docs/OPERATION.md):
 ```powershell
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install "pytest>=8,<9"
-.venv\Scripts\python.exe -m pytest            # the suite, about 590 tests
+.venv\Scripts\python.exe -m pytest            # the suite, about 730 tests
 .venv\Scripts\python.exe -m pytest -m slow    # full-hour recordings, takes minutes
 ```
 

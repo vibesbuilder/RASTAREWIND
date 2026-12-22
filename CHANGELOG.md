@@ -33,6 +33,19 @@
   be seen of it, without the room around it and with nothing behind it.
 - `docs/OPERATION.md`, section 6: moving the player to another address -
   what belongs to the address, and the order of the steps.
+- When the favourite shows are on air next: where the studio delivers
+  what it has planned, the list of the favourites has a second view,
+  "Coming up", with the dates of the marked shows day by day - on the
+  page of the player and in the app. The receiver reads a new, optional
+  key `upcoming` of the data extract for it
+  (`docs/RASTAREWIND_EXPORT_UPCOMING.md`, proposed to RASTATIME as
+  revision h of the contract; the contract version stays 1), and the run
+  writes the dates as `upcoming.json` next to `programme.json`. A new
+  setting `upcoming_days` says how many days ahead they reach (30 unless
+  set, 0 for none). Nothing changes until a studio delivers the key. The
+  state file gets a table more and keeps its layout.
+- `testdata --days-ahead N`: a generated delivery whose extract says what
+  is planned for N days ahead.
 
 ### Changed
 

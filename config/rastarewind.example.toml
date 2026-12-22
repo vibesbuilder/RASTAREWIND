@@ -71,6 +71,14 @@ scheme = "light"
 # every episode.  24 at the most.
 play_on_hours = 4
 
+# When the shows a listener has marked are on air next: the page of the
+# player and the app list the dates of the rest of the day and of this many
+# days after it, under "Coming up" beside the favourites.  They can only
+# list what the studio delivers (docs/RASTAREWIND_EXPORT_UPCOMING.md); where
+# it delivers no dates, or [app] is off, nothing changes.  0: no dates.
+# 60 at the most.
+upcoming_days = 30
+
 # Style sheet with the looks of the station: colours for light and dark,
 # fonts, sizes, spacing, width.  Template: theme.example.css in this folder.
 # Every run copies it into public\ as theme.css, and with it the font files
