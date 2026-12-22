@@ -227,10 +227,12 @@ RASTAREWIND is built to know as little about listeners as it can:
   keeps for that device: the address its browser was given at its push
   service, two keys, the language of the page and the names of the
   marked shows. No name of a person, no address of a network, nothing
-  of what was heard. A message goes through the push service of the
-  browser - Google, Mozilla, Apple or Microsoft -, encrypted for the
-  device, so that the push service cannot read it. Switched off, the
-  device is forgotten at once.
+  of what was heard. The address a new device comes from is counted by
+  for ten minutes, in memory, to keep misuse away, and written nowhere.
+  A message goes through the push service of the browser - Google,
+  Mozilla, Apple or Microsoft -, encrypted for the device, so that the
+  push service cannot read it. Switched off, the device is forgotten at
+  once.
 - **Nothing comes from a third party.** Script, style sheet, fonts,
   pictures and audio all come from the address of the player.
 - **Listening figures are sums.** They are read from the access log of the
@@ -285,7 +287,7 @@ In short - the whole of it is in [docs/OPERATION.md](docs/OPERATION.md):
 ```powershell
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install "pytest>=8,<9" "cryptography>=42"
-.venv\Scripts\python.exe -m pytest            # the suite, about 870 tests
+.venv\Scripts\python.exe -m pytest            # the suite, about 900 tests
 .venv\Scripts\python.exe -m pytest -m slow    # full-hour recordings, takes minutes
 ```
 

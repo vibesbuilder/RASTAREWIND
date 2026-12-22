@@ -19,6 +19,15 @@
   the device that was switched on last; `status` says how many devices
   are told. The operation guide has the steps and what is kept of a
   device (section 3, "Notifications").
+- Devices that are none do not fill the list of notifications. The
+  first thing a device gets, with the next run, is a message that says
+  notifications are on; a device for which its push service does not
+  take that message is forgotten again. The service lets one network
+  address bring five new devices in ten minutes - counted in memory,
+  written nowhere - beside the twenty a minute for all, and no more
+  than 500 devices wait to be confirmed at a time. The notifier tells
+  when more new devices ask than usual and when the list is four fifths
+  full. `status` says how many devices wait to be confirmed.
 - The logo of the station can be set in the configuration: `station_logo`
   names a PNG, JPEG or WebP file. It is made for the player like a
   delivered picture and comes before the logo RASTATIME delivers. A file

@@ -483,6 +483,28 @@
       undefined,
       { url: "./" }
     ]);
+    check(
+      "worker: the first message of a device",
+      worker.notice({ welcome: true, lang: "de", url: "./?layout=stage", icon: "app/icon-192.png" }),
+      {
+        title: "Nachhören",
+        options: {
+          body: "Die Benachrichtigungen sind eingeschaltet.",
+          lang: "de",
+          data: { url: "./?layout=stage" },
+          icon: "app/icon-192.png",
+          tag: "rastarewind-welcome"
+        }
+      }
+    );
+    check(
+      "worker: ... in English, and it names no show",
+      [
+        worker.notice({ welcome: true, lang: "en", show: "Morning Show" }).title,
+        worker.notice({ welcome: true, lang: "en", show: "Morning Show" }).options.body
+      ],
+      ["Listen again", "Notifications are switched on."]
+    );
     check("worker: the message that tries", worker.notice({ test: true, lang: "de", url: "./" }), {
       title: "Nachhören",
       options: {

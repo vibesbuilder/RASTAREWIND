@@ -2021,15 +2021,16 @@ question to the listener, who has said yes to this page already.
 its own - the state of the run is not written by a program that takes
 input from the network - in a folder of its own, so that this program can
 be given that folder and nothing of the key beside it): the address at
-the push service, the two keys, the
-language, the names of the marked shows, the day it came and the day its
-page was opened last. The address is what a device is known by; who
-knows it may say what has changed, or take the device away - it is long
-and random, and nobody but the browser and this server has it. No
-address of a network is kept or written into the log of the service, and
-no finer time than a day. Forgotten: when the listener switches off; when
-the push service says the address is gone; after 180 days without the
-page being opened.
+the push service, the two keys, the language, the names of the marked
+shows, the day it came, the day its page was opened last, and whether a
+message was taken for it yet (below). The address is what a device is
+known by; who knows it may say what has changed, or take the device
+away - it is long and random, and nobody but the browser and this server
+has it. No address of a network is written anywhere - the service holds
+one in its memory while it counts by it (below) -, and no finer time
+than a day. Forgotten: when the listener switches off; when the push
+service says the address is gone; after 180 days without the page being
+opened.
 
 **What the service is careful about.**
 
@@ -2043,14 +2044,56 @@ page being opened.
   and it follows no redirection. A browser with a push service that is
   not on the list cannot be told; the page says that notifications
   could not be switched on.
-- 64 KiB for a request, 500 names for a device, 10,000 devices, 20 new
-  ones in a minute, ten seconds for a request to arrive.
-- What it cannot tell: whether an address that looks right is one. Who
-  wants to can fill the list with devices that do not exist, up to the
-  limit - new listeners are then turned away. Such an entry goes when it
-  is first told (the push service says it is gone) or after 180 days. A
-  first message to every new device would find them at once; it was not
-  built, because a browser wants every message shown to its listener.
+- 64 KiB for a request, 500 names for a device, 10,000 devices, ten
+  seconds for a request to arrive.
+- New devices: 20 in a minute, whoever asks, and of one network address
+  5 in ten minutes (`pushserve.Gate`) - without the second, one sender
+  could use up the first and keep everybody out. The address is the one
+  the web server names: the last entry of `X-Forwarded-For`, which it
+  wrote itself; of IPv6 the first 64 bits, since a device there has as
+  many addresses as it likes. It is held in memory for the ten minutes
+  it is counted, and only for addresses that were let through - so
+  there are never more of them than were let through -, and written
+  nowhere. A web server that names none: nothing is counted by address.
+  Who shares an address shares the number; that is the price.
+
+**A device is counted on once a message was taken for it.** Whether an
+address that looks right is one, the service cannot tell: only the push
+service knows, and it says so when a message is sent. Without more,
+who wanted to could fill the list with devices that do not exist, and
+they would stay until one of them was told of an episode, or for 180
+days.
+
+- So every device that came is written to by the next run (`_greet`):
+  "Notifications are switched on." A browser wants every message shown
+  to its listener, so the question cannot be put silently - and a
+  listener who has just touched the switch sees by it that it works.
+- A device has a stage (`CAME`, `ASKED`, `SURE`): it came; its first
+  message is on its way; a push service has taken a message for it. Any
+  message that is taken makes it sure. Until then an answer that is
+  neither "yes" nor "not now" - gone, refused, whatever its number -
+  forgets the device at once, where a sure one is given ten refusals
+  because what is wrong may be on this side. No answer at all - the
+  push service cannot be reached, or says "later": tried in three runs,
+  then forgotten too. The cost: a listener who switches on while a push
+  service is down for a quarter of an hour is forgotten, and comes back
+  when the page is opened next, which hands its device in every time.
+- No more than 500 wait to be confirmed at a time (`MAX_WAITING`), and a
+  run empties that pool: with 20 new ones a minute and runs five minutes
+  apart it holds 100, and 300 where none of them gets an answer.
+- The news of a run go to devices of every stage. The first message was
+  written before them and is sent before them, and with a device that
+  is none its news go as well.
+- Somebody is told (section 6) when more devices come than usual - ten
+  a minute over the time since the last look: half of what the service
+  lets through, and more than one address can bring - and when the list
+  is four fifths full.
+- What stays: a sender with many addresses can use up the 20 a minute
+  for as long as he sends, and new listeners are turned away meanwhile.
+  He fills nothing, and nobody who is told loses anything. A sender who
+  hands in real addresses of real browsers, made for a page of his own,
+  is found the same way: a push service refuses a message signed with
+  another key than the one an address was made for (RFC 8292, 4.2).
 
 **The page.** The switch is in the view of the favourites, on the page of
 the player and in the app, where the favourites are.
@@ -2087,7 +2130,9 @@ keeps nothing: the page comes from the network as it does without it.
 Tried: the encryption against the example of the standard, and read back
 by a device that is played by a test; the answers of a push service that
 runs on the machine of the test; the service over a real connection; a
-run from a running episode to a whole one. In one browser (Chromium
+run from a running episode to a whole one; a device from its coming to
+its first message, with every answer a push service may give, and the
+counting by address with a clock that is set. In one browser (Chromium
 engine), on a generated station: the worker is registered, runs and goes
 again; the switch in both states, at the width of a phone; the marks
 reach the service, once for several touches; a page that is opened with
@@ -2095,8 +2140,9 @@ a device from before, and with another key; a touched message that finds
 the player open. That browser refuses notifications, so its answers to
 "may this page" and "give me an address" were stood in for.
 
-Not tried: a real push service, a real phone, a message on a screen, an
-iPhone, many devices.
+Not tried: a real push service - what each of them answers for an
+address that is none is taken from what they document, not seen -, a
+real phone, a message on a screen, an iPhone, many devices.
 
 ## 6. Telling somebody
 
@@ -2115,6 +2161,13 @@ each off until it is set up (`rastarewind/notify.py`).
   row with errors (one bad run between good ones is the file somebody was
   listening to, not a trouble); a refused file; little space on the drive.
   A run that broke off counts as a bad run.
+- **Two more where a station sends notifications** (section 5.16): more
+  new devices than usual, and a list of devices that is nearly full.
+  The run hands the notifier what its look at the devices found. A rush
+  is one run; it is told as a trouble that is over when an hour has
+  passed without another, so that a sender who comes and goes makes one
+  message and not a row of them. A run that did not look - it broke
+  off, or the look went wrong - neither tells nor calls off.
 - **Told when it begins, when it lasts, when it is over.** Every run would
   be every five minutes. A trouble that ended before anybody could be told
   is not called off. One message per run carries everything.

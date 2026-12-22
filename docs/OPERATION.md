@@ -411,6 +411,11 @@ favourites come with it.
 
 **What is told, and when.**
 
+- First of all that notifications are on: the next run after the switch
+  was touched - five minutes at the most, where runs are five minutes
+  apart - sends the device "Notifications are switched on." The listener
+  sees by it that it works, and the station learns that there is such a
+  device ("Devices that are none", below).
 - Every episode singly and once: when it is online from its start to its
   end. An episode that is still on air is not told of while it grows.
 - At once, at any hour. There is no rest at night, and several episodes
@@ -507,9 +512,9 @@ favourites come with it.
    of a user -, the name of this task needs to read and execute its
    folder as well, as the task of the runs does (section 5).
 
-   Its log is `push\service\service.log`: that it listens, and when a
-   device came or left and how many there are. It names no device and no
-   address.
+   Its log is `push\service\service.log`: that it listens, when a
+   device came or left and how many there are, and that devices are
+   turned away, should that happen. It names no device and no address.
 
 4. *One path of the web server.* The page sends to `push/` below its own
    address, and the web server passes that on. For Caddy one line in the
@@ -531,6 +536,12 @@ favourites come with it.
    run, and `404` when the web server does not pass the path on. The
    service answers a page of the player and no other: a request without
    the address of the player as its `Origin` gets `403`.
+
+   With a request the web server has to say from which network address
+   it was asked, in `X-Forwarded-For` - Caddy does so by itself. The
+   service counts the new devices of an address by it (below) and
+   writes it nowhere. Where a web server says nothing, nothing is
+   counted by address.
 
 5. *The way out.* The run sends the messages, to the push service of
    each browser: `fcm.googleapis.com` (Chrome and most browsers on
@@ -555,7 +566,9 @@ favourites come with it.
    }
    ```
 
-**Trying it.** Switch notifications on in the app of a phone, then:
+**Trying it.** Switch notifications on in the app of a phone. With the
+next run the phone shows "Notifications are switched on." - that alone
+says that everything works. For a message at once:
 
 ```powershell
 cd C:\rastarewind-app
@@ -566,10 +579,12 @@ It sends "Notifications work on this device." to the device that was
 switched on last, and says how its push service answered - `201` is
 "taken". `cannot be reached (SSLCertVerificationError)`: see "Being told"
 in section 9, with the address of the push service in place of the one
-there. `status` says how many devices are told and how many messages are
-on their way. The log of the run has a line whenever it told somebody:
+there. `status` says how many devices are told, how many wait to be
+confirmed and how many messages are on their way. The log of the run has
+a line whenever a device came and whenever it told somebody:
 
 ```
+push: 3 new device(s) written to; 3 confirmed, 0 forgotten as none
 push: 2 new episode(s), 14 message(s) written; 14 sent, 0 waiting, 0 device(s) gone, 0 message(s) given up
 ```
 
@@ -591,7 +606,9 @@ network, nothing of what was heard. The push service of the browser -
 Google, Mozilla, Apple or Microsoft - passes a message on and cannot read
 it; it learns that this station sent this device a message, and when.
 The requests to `push/` stand in the access log of the web server like
-every other (section 6).
+every other (section 6). The service itself is told by the web server
+from which network address a new device comes, counts by it for ten
+minutes - in its memory - and writes it nowhere.
 
 A device is forgotten at once when its listener switches notifications
 off; with the next message after its browser has given the address up -
@@ -603,15 +620,39 @@ opened. Words a privacy notice can start from:
 > depending on the browser) and two keys. We keep them with the names of
 > the shows you marked and the language of the page, to send your device
 > a message when a new episode of one of these shows is online. We keep
-> no name and no IP address with them. The push service passes the
+> no name and no IP address with them; the address your device comes
+> from is used for a few minutes to keep misuse away, and is not
+> stored. The push service passes the
 > encrypted message on and cannot read it. When you switch the
 > notifications off in the player we delete this data at once; otherwise
 > we delete it when your browser gives the address up, or after 180 days
 > in which you did not open the player.
 
-**Limits.** 10,000 devices; 20 new ones in a minute; 500 shows for one
-device. Beyond that a device is turned away, and the page says that
-notifications could not be switched on.
+**Devices that are none.** Whether an address a page hands in belongs
+to a device, only the push service of the browser knows - and somebody
+who wants to can hand in addresses that are made up. So no device is
+counted on before a message was taken for it: the next run writes to
+every device that came (above), and one for which its push service does
+not take that message is forgotten at once. Where no answer comes at
+all, the message is tried in three runs; then the device is forgotten
+too, and a real one comes back when its page is opened next. What keeps
+such a sender small:
+
+- 10,000 devices at the most, and 500 at a time that wait to be
+  confirmed; 500 shows for one device.
+- 20 new devices in a minute, whoever asks - and of one network address
+  no more than 5 in ten minutes, so that one sender cannot take the
+  places of everybody. Listeners who share an address - a mobile
+  network, an office - share that number. Beyond these a device is
+  turned away, and the page says that notifications could not be
+  switched on; a while later it works.
+- Somebody is told (section 9, "Being told") when more new devices ask
+  than usual - ten a minute over the time since the last run, more than
+  one address can bring - and when the list is four fifths full.
+
+What stays: a sender with many addresses can keep new listeners out for
+as long as he sends. The list he cannot fill, and nobody who is told
+loses anything by it.
 
 **Keeping it.** `push\` belongs into the backup. Without
 `service\devices.sqlite` in it nobody is told until each device has
@@ -1261,7 +1302,10 @@ With a way to send messages set up, a run tells somebody when
   delivers in shorter pieces the number can go down, to 30 at the least),
 - three runs in a row ended with errors,
 - a delivered file was refused,
-- the drive of the data folder has less than `min_free_gb` free.
+- the drive of the data folder has less than `min_free_gb` free,
+- more devices than usual ask for notifications (section 3) - over when
+  an hour has passed without that,
+- the list of those devices is four fifths full.
 
 Each is told once when it begins, again every `repeat_hours` while it
 lasts, and once when it is over; refused files at most once an hour. A

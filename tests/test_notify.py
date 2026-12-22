@@ -13,8 +13,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 from helpers import at
 
-from rastarewind import notify
-from rastarewind.config import Config, ConfigError, Email, Notify, Telegram, parse_config
+from rastarewind import notify, push
+from rastarewind.config import Config, ConfigError, Email, Notify, Push, Telegram, parse_config
 from rastarewind.publish import RunResult
 
 TOKEN = "123456:secret-token-of-the-bot"
@@ -543,3 +543,111 @@ def test_a_local_stand_in_may_be_spoken_to_plainly():
         telegram={"token_file": DATA + "/t", "chat_id": "1", "api_url": "http://127.0.0.1:8081/"}
     )
     assert got.telegram.api_url == "http://127.0.0.1:8081"
+
+
+# -- the devices of listeners -------------------------------------------------------
+
+
+def telling(tmp_path, **settings) -> Config:
+    """A station that sends messages to its listeners."""
+    cfg = config(tmp_path, **settings)
+    return Config(
+        data_dir=tmp_path,
+        language=cfg.language,
+        notify=cfg.notify,
+        push=Push(enabled=True, contact="mailto:tech@example.org"),
+    )
+
+
+def looked(**found) -> RunResult:
+    """A run whose look at the devices found this."""
+    return RunResult(push=push.Told(**{"devices": 40, **found}))
+
+
+def test_more_new_devices_than_usual_are_told_and_called_off_after_a_calm_hour(tmp_path):
+    cfg, box = telling(tmp_path, repeat_hours=0), Box()
+    start = at(12, 3)
+    assert run(cfg, box, start, looked(new=3)) == []
+    told = run(cfg, box, start + timedelta(minutes=5), looked(new=60, made_up=55, many=True))
+    assert told == [
+        "Unusually many devices ask for notifications: 60 since the last run, "
+        "55 of them could not be confirmed and were forgotten."
+    ]
+    # the runs after it are calm: it is not over at once, and it is not told again
+    for minutes in (10, 30, 64):
+        assert run(cfg, box, start + timedelta(minutes=minutes), looked(new=1)) == []
+    told = run(cfg, box, start + timedelta(minutes=65), looked(new=1))
+    assert told == ["Devices ask for notifications at the usual pace again."]
+    assert run(cfg, box, start + timedelta(minutes=70), looked()) == []
+    assert "alarms" in state_of(cfg) and state_of(cfg)["alarms"] == {}
+    assert "devices_busy" not in state_of(cfg)
+
+
+def test_a_rush_that_goes_on_is_one_trouble(tmp_path):
+    cfg, box = telling(tmp_path, repeat_hours=1), Box()
+    start = at(12, 3)
+    assert len(run(cfg, box, start, looked(new=60, made_up=60, many=True))) == 1
+    # busy again half an hour later: no new message, and the hour starts anew
+    assert run(cfg, box, start + timedelta(minutes=30), looked(new=80, made_up=2, many=True)) == []
+    told = run(cfg, box, start + timedelta(minutes=60), looked(new=2))
+    assert told == [
+        "Still unusually many devices ask for notifications: 80 in the last busy run, "
+        "2 of them not confirmed."
+    ]
+    assert run(cfg, box, start + timedelta(minutes=89), looked()) == []
+    told = run(cfg, box, start + timedelta(minutes=90), looked())
+    assert told == ["Devices ask for notifications at the usual pace again."]
+
+
+def test_a_list_of_devices_that_is_nearly_full(tmp_path):
+    cfg, box = telling(tmp_path, language="de", repeat_hours=0), Box()
+    start = at(12, 3)
+    assert run(cfg, box, start, looked(devices=7999, most=10000)) == []
+    told = run(cfg, box, start + timedelta(minutes=5), looked(devices=8000, most=10000, full=True))
+    assert told == [
+        "Die Liste der Geräte für Benachrichtigungen ist fast voll: 8000 von 10000. "
+        "Ist sie voll, werden neue Geräte abgewiesen."
+    ]
+    assert notify.told_about(cfg) == {"list": "2026-06-05T12:08:00.000Z"}
+    assert run(cfg, box, start + timedelta(minutes=10), looked(devices=8100, full=True)) == []
+    told = run(cfg, box, start + timedelta(minutes=15), looked(devices=7000, most=10000))
+    assert told == [
+        "In der Liste der Geräte für Benachrichtigungen ist wieder Platz: 7000 von 10000."
+    ]
+
+
+def test_a_run_that_did_not_look_at_the_devices_changes_nothing(tmp_path):
+    cfg, box = telling(tmp_path, repeat_hours=0), Box()
+    start = at(12, 3)
+    assert len(run(cfg, box, start, looked(devices=9000, full=True))) == 1
+    # a run that broke off, and one whose look went wrong: neither over nor told again
+    assert run(cfg, box, start + timedelta(minutes=5), aborted=True) == []
+    assert run(cfg, box, start + timedelta(minutes=10), RunResult()) == []
+    assert list(notify.told_about(cfg)) == ["list"]
+    told = run(cfg, box, start + timedelta(minutes=15), looked(devices=10, most=10000))
+    assert told == ["There is room in the list of devices for notifications again: 10 of 10000."]
+
+
+def test_with_the_messages_to_listeners_switched_off_their_troubles_are_gone(tmp_path):
+    cfg, box = telling(tmp_path, repeat_hours=0), Box()
+    start = at(12, 3)
+    assert len(run(cfg, box, start, looked(new=70, many=True, devices=9000, full=True))) == 2
+    assert sorted(notify.told_about(cfg)) == ["devices", "list"]
+    off = config(tmp_path, repeat_hours=0)
+    # nothing is called off that nobody can judge any more
+    assert run(off, box, start + timedelta(minutes=5), looked(devices=1)) == []
+    assert notify.told_about(off) == {}
+
+
+def test_a_station_without_messages_to_listeners_hears_nothing_of_devices(tmp_path):
+    cfg, box = config(tmp_path), Box()
+    result = looked(new=500, made_up=500, many=True, devices=9999, full=True)
+    assert run(cfg, box, at(12, 3), result) == []
+    assert box.sent == []
+
+
+def test_every_trouble_has_its_words_in_both_languages():
+    for name in (notify.SILENCE, notify.RUNS, notify.DISK, notify.DEVICES, notify.LIST):
+        for kind in ("on", "still", "off"):
+            assert f"{name}_{kind}" in notify.TEXT["en"] and f"{name}_{kind}" in notify.TEXT["de"]
+    assert set(notify.TEXT["en"]) == set(notify.TEXT["de"])

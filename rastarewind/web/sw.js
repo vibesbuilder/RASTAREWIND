@@ -17,12 +17,14 @@
       title: "Listen again",
       fresh: "New episode online: {when}",
       news: "A new episode of your favourites is online.",
+      welcome: "Notifications are switched on.",
       test: "Notifications work on this device."
     },
     de: {
       title: "Nachhören",
       fresh: "Neue Episode online: {when}",
       news: "Eine neue Episode deiner Favoriten ist online.",
+      welcome: "Die Benachrichtigungen sind eingeschaltet.",
       test: "Die Benachrichtigungen funktionieren auf diesem Gerät."
     }
   };
@@ -63,7 +65,10 @@
     var words = WORDS[language];
     var show = typeof said.show === "string" ? said.show.trim() : "";
     var at = typeof said.starts === "string" ? when(said.starts, said.offset, language) : "";
-    var body = said.test ? words.test : at ? words.fresh.replace("{when}", at) : words.news;
+    // the first message of a device says that messages are on (and tells
+    // the station that there is such a device); the one that tries says so
+    var plain = said.welcome ? words.welcome : said.test ? words.test : "";
+    var body = plain || (at ? words.fresh.replace("{when}", at) : words.news);
     var options = {
       body: body,
       lang: language,
@@ -72,11 +77,14 @@
     if (typeof said.icon === "string" && said.icon) {
       options.icon = said.icon;
     }
-    if (typeof said.id === "number") {
+    if (said.welcome) {
+      // switched on twice, it stands there once
+      options.tag = "rastarewind-welcome";
+    } else if (typeof said.id === "number") {
       // the same episode told twice stands there once
       options.tag = "rastarewind-e" + said.id;
     }
-    return { title: show || words.title, options: options };
+    return { title: plain ? words.title : show || words.title, options: options };
   }
 
   /** Where a touched message leads: into the folder of the player, never out of it. */

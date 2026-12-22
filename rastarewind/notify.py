@@ -1,7 +1,8 @@
 """
 Telling somebody: a message when recordings stop arriving, when runs keep
-failing, when a delivered file is refused or the drive fills up - and one
-when it is over.
+failing, when a delivered file is refused or the drive fills up, when more
+devices than usual ask for the messages to listeners or their list is
+nearly full - and one when it is over.
 
 The check rides on the scheduled run (``after_run``).  What it remembers
 from run to run lies in a file of its own, not in the state file: a run that
@@ -48,6 +49,11 @@ logger = logging.getLogger("rastarewind")
 
 #: the troubles that have a beginning and an end
 SILENCE, RUNS, DISK = "delivery", "runs", "disk"
+#: ... and the two of the messages to listeners (``push``), which only a
+#: run that looked at the devices can judge
+DEVICES, LIST = "devices", "list"
+#: more new devices than usual: over when no run has seen that for so long
+CALM = timedelta(hours=1)
 #: this many runs in a row have to end with errors before a message goes out
 BAD_RUNS = 3
 #: refused files are told at most this often
@@ -67,6 +73,17 @@ TEXT = {
         "disk_on": "Little space left on the data drive: {free} GB free.",
         "disk_still": "Still little space on the data drive: {free} GB free.",
         "disk_off": "Enough space on the data drive again: {free} GB free.",
+        "devices_on": "Unusually many devices ask for notifications: {n} since the last run, "
+        "{none} of them could not be confirmed and were forgotten.",
+        "devices_still": "Still unusually many devices ask for notifications: "
+        "{n} in the last busy run, {none} of them not confirmed.",
+        "devices_off": "Devices ask for notifications at the usual pace again.",
+        "list_on": "The list of devices for notifications is nearly full: {n} of {most}. "
+        "When it is full, new devices are turned away.",
+        "list_still": "The list of devices for notifications is still nearly full: "
+        "{n} of {most}.",
+        "list_off": "There is room in the list of devices for notifications again: "
+        "{n} of {most}.",
         "refused": "{n} delivered file(s) were refused; they were put aside.",
         "test": "Test message. Messages of this server arrive.",
         "hours": "{h} h {m} min",
@@ -83,6 +100,17 @@ TEXT = {
         "disk_on": "Wenig Platz auf dem Datenlaufwerk: noch {free} GB frei.",
         "disk_still": "Weiterhin wenig Platz auf dem Datenlaufwerk: {free} GB frei.",
         "disk_off": "Wieder genug Platz auf dem Datenlaufwerk: {free} GB frei.",
+        "devices_on": "Ungewöhnlich viele Geräte verlangen Benachrichtigungen: {n} seit dem "
+        "letzten Lauf, {none} davon ließen sich nicht bestätigen und wurden vergessen.",
+        "devices_still": "Weiterhin verlangen ungewöhnlich viele Geräte Benachrichtigungen: "
+        "{n} im letzten solchen Lauf, {none} davon nicht bestätigt.",
+        "devices_off": "Es verlangen wieder so viele Geräte Benachrichtigungen wie üblich.",
+        "list_on": "Die Liste der Geräte für Benachrichtigungen ist fast voll: {n} von {most}. "
+        "Ist sie voll, werden neue Geräte abgewiesen.",
+        "list_still": "Die Liste der Geräte für Benachrichtigungen ist weiterhin fast voll: "
+        "{n} von {most}.",
+        "list_off": "In der Liste der Geräte für Benachrichtigungen ist wieder Platz: "
+        "{n} von {most}.",
         "refused": "{n} gelieferte Datei(en) wurden abgelehnt und beiseitegelegt.",
         "test": "Testnachricht. Meldungen dieses Servers kommen an.",
         "hours": "{h} Std. {m} Min.",
@@ -310,12 +338,33 @@ def _after_run(cfg, now, result, free_bytes, senders) -> list[str]:
         if free_bytes < notify.min_free_gb * GB:
             active[DISK] = {"free": _free(free_bytes)}
 
+    # the devices of listeners: what the look of this run found
+    looked = getattr(result, "push", None) if cfg.push.enabled else None
+    numbers = {"n": 0, "most": 0}
+    if looked is not None:
+        numbers = {"n": looked.devices, "most": looked.most}
+        if looked.many:
+            state["devices_busy"] = {"at": to_iso(now), "n": looked.new, "none": looked.made_up}
+        busy = state.get("devices_busy") if isinstance(state.get("devices_busy"), dict) else {}
+        at = _instant(busy.get("at"))
+        if at is not None and timedelta(0) <= now - at < CALM:
+            active[DEVICES] = {"n": busy.get("n", 0), "none": busy.get("none", 0)}
+        else:
+            state.pop("devices_busy", None)
+        if looked.full:
+            active[LIST] = dict(numbers)
+
     repeat = timedelta(hours=notify.repeat_hours)
     lines: list[str] = []
     told: list[str] = []  # troubles this message tells of, begun or lasting
     over: list[str] = []  # troubles this message ends
-    for name in (SILENCE, RUNS, DISK):
+    for name in (SILENCE, RUNS, DISK, DEVICES, LIST):
         known = alarms.get(name) if isinstance(alarms.get(name), dict) else None
+        if name in (DEVICES, LIST) and looked is None:
+            if not cfg.push.enabled:
+                alarms.pop(name, None)  # switched off: nothing lasts, nothing is over
+            # else no look in this run: as it was, neither told nor ended
+            continue
         if name in active:
             if known is None:
                 known = alarms[name] = {"since": to_iso(now)}
@@ -329,7 +378,7 @@ def _after_run(cfg, now, result, free_bytes, senders) -> list[str]:
         elif known is not None:
             if known.get("told"):
                 free = {"free": _free(free_bytes)} if free_bytes is not None else {"free": "?"}
-                lines.append(text[f"{name}_off"].format(**free))
+                lines.append(text[f"{name}_off"].format(**free, **numbers))
                 over.append(name)
             else:
                 del alarms[name]  # it ended before anybody was told

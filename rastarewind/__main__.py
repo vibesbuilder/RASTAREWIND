@@ -154,8 +154,10 @@ def _status_push(cfg: Config) -> None:
         print("devices:         none yet")
         return
     with push.Devices(push.db_path(cfg)) as devices:
+        unsure = devices.count_unsure()
         print(
-            f"devices:         {devices.count()} are told, "
+            f"devices:         {devices.count() - unsure} are told, "
+            f"{unsure} wait to be confirmed, "
             f"{devices.count_waiting()} message(s) on their way"
         )
 

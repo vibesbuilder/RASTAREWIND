@@ -6,8 +6,10 @@ import hashlib
 import hmac
 import http.client
 import json
+import ipaddress
 import logging
 import re
+import sqlite3
 import struct
 import sys
 import threading
@@ -88,11 +90,24 @@ class Device:
         ).encode()
 
 
-def take_in(cfg: Config, device: Device, key: bool = True, **said) -> None:
-    """A device switches messages on - at a station whose run has made its key."""
+def all_known(cfg: Config) -> None:
+    """Every device there is has been confirmed: its push service took a message for it."""
+    with push.Devices(push.db_path(cfg)) as devices:
+        devices.db.execute("UPDATE device SET stage = ?", (push.SURE,))
+        devices.commit()
+
+
+def take_in(cfg: Config, device: Device, key: bool = True, known: bool = True, **said) -> None:
+    """
+    A device switches messages on - at a station whose run has made its
+    key.  ``known``: and a run has confirmed it since, which is what most
+    of the tests here start from.
+    """
     if key:
         push.load_key(cfg, make=True)
     assert pushserve.take(cfg, "subscribe", device.says(**said), pushserve.Gate()) == 204
+    if known:
+        all_known(cfg)
 
 
 def item(number: int, name: str, ends, covered=None, playable: bool = True):
@@ -390,7 +405,10 @@ def test_a_device_comes_changes_and_goes(tmp_path):
             "since_day",
             "seen_day",
             "refused",
+            "stage",
         }
+        # nothing is known of it yet
+        assert row["stage"] == push.CAME
     assert ask(cfg, device.says(names=["Evening Jazz"], lang="en")) == 204
     with push.Devices(push.db_path(cfg)) as devices:
         assert devices.count() == 1
@@ -510,10 +528,115 @@ def test_new_devices_come_a_few_at_a_time(tmp_path):
 
 def test_the_gate_opens_again_with_time():
     gate, clock = pushserve.Gate(most=1, seconds=60), [100.0]
-    assert gate.passes(lambda: clock[0])
-    assert not gate.passes(lambda: clock[0])
+    assert gate.passes(clock=lambda: clock[0])
+    assert not gate.passes(clock=lambda: clock[0])
     clock[0] += 61
-    assert gate.passes(lambda: clock[0])
+    assert gate.passes(clock=lambda: clock[0])
+
+
+def test_no_more_devices_wait_to_be_confirmed_than_the_most(tmp_path, monkeypatch):
+    cfg = config(tmp_path)
+    monkeypatch.setattr(push, "MAX_WAITING", 2)
+    for number in range(2):
+        assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}{number}")) == 204
+    assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}-more")) == 503
+    # a run has confirmed them: there is room again
+    all_known(cfg)
+    assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}-more")) == 204
+    with push.Devices(push.db_path(cfg)) as devices:
+        assert (devices.count(), devices.count_unsure()) == (3, 1)
+
+
+def v6(network: int, host: int) -> str:
+    """An address of a network of its own - made, so that none stands in this file."""
+    return str(ipaddress.IPv6Address((0xFD00 << 112) | (network << 64) | host))
+
+
+def test_where_a_device_comes_from_is_what_the_web_server_says():
+    def of(said):
+        return pushserve.address_of({} if said is None else {"X-Forwarded-For": said})
+
+    assert of("192.168.1.7") == "192.168.1.7"
+    # what was sent along stands before what the web server wrote itself
+    assert of("192.168.1.99, 192.168.1.7") == "192.168.1.7"
+    # a network, not one of its many addresses
+    assert of(v6(5, 1)) == of(v6(5, 0xFFFF_0000_1234)) == of(f"[{v6(5, 9)}]")
+    assert of(v6(5, 1)) != of(v6(6, 1)) and of(v6(5, 1)).endswith("/64")
+    assert of("::ffff:192.168.1.7") == "192.168.1.7"
+    for nothing in (None, "", "unknown", "192.168.1.7:4711", "192.168.1.7, somebody"):
+        assert of(nothing) is None
+    # the header twice, as a request may carry it: still the last word
+    twice = http.client.HTTPMessage()
+    twice["X-Forwarded-For"] = "192.168.1.99"
+    twice["X-Forwarded-For"] = "192.168.1.98, 192.168.1.7"
+    assert pushserve.address_of(twice) == "192.168.1.7"
+    assert pushserve.address_of(http.client.HTTPMessage()) is None
+
+
+def test_one_address_brings_a_few_new_devices_and_no_more(tmp_path):
+    cfg, gate = config(tmp_path), pushserve.Gate(each=2)
+    one, other = {"X-Forwarded-For": "192.168.1.7"}, {"X-Forwarded-For": "192.168.1.8"}
+    assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}0"), gate=gate, **one) == 204
+    assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}1"), gate=gate, **one) == 204
+    assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}2"), gate=gate, **one) == 429
+    # another address is not held up by that, and neither is a device that is known
+    assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}3"), gate=gate, **other) == 204
+    assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}0", names=["X"]), gate=gate, **one) == 204
+    gone = json.dumps({"endpoint": f"{ENDPOINT}1"}).encode()
+    assert ask(cfg, gone, "unsubscribe", gate=gate, **one) == 204
+    # a place that was used stays used: going and coming again brings no more
+    assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}1"), gate=gate, **one) == 429
+    with push.Devices(push.db_path(cfg)) as devices:
+        assert devices.count() == 2
+
+
+def test_without_a_word_of_the_web_server_nothing_is_counted_by_address(tmp_path):
+    cfg, gate = config(tmp_path), pushserve.Gate(each=1)
+    for number in range(3):
+        assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}{number}"), gate=gate) == 204
+    assert gate.addresses() == 0
+
+
+def test_one_sender_cannot_take_the_places_of_everybody():
+    gate, clock = pushserve.Gate(most=3, seconds=60, each=2, each_seconds=600), [100.0]
+
+    def passes(address):
+        return gate.passes(address, clock=lambda: clock[0])
+
+    assert [passes("a") for _ in range(5)] == [True, True, False, False, False]
+    # two of three places are taken, and the third is still there for another
+    assert passes("b") and not passes("c")
+    # a minute later the places of all are free again, the share of "a" is not
+    clock[0] += 61
+    assert not passes("a") and passes("c")
+    clock[0] += 600
+    assert passes("a")
+
+
+def test_an_address_is_held_only_while_it_is_counted():
+    gate, clock = pushserve.Gate(most=2, seconds=60, each=1, each_seconds=600), [0.0]
+
+    def passes(address):
+        return gate.passes(address, clock=lambda: clock[0])
+
+    assert passes("a") and passes("b")
+    # who is turned away is not held: there are never more than were let through
+    assert not any(passes(f"more-{number}") for number in range(50))
+    assert gate.addresses() == 2
+    clock[0] += 599
+    assert not passes("a") and gate.addresses() == 2
+    clock[0] += 2
+    assert gate.passes(clock=lambda: clock[0]) and gate.addresses() == 0
+
+
+def test_that_devices_are_turned_away_is_said_once_in_a_while(tmp_path, monkeypatch, caplog):
+    cfg = config(tmp_path)
+    monkeypatch.setattr(push, "MAX_DEVICES", 0)
+    monkeypatch.setattr(pushserve, "_said_at", {})
+    with caplog.at_level(logging.WARNING, logger="rastarewind.pushserve"):
+        for number in range(5):
+            assert ask(cfg, Device().says(endpoint=f"{ENDPOINT}{number}")) == 503
+    assert caplog.text.count("devices are turned away") == 1
 
 
 @pytest.fixture
@@ -561,6 +684,29 @@ def test_the_service_listens_on_this_machine_and_says_nothing(running, caplog):
     assert said == ["a device came; 1 in all", "a device left; 0 in all"]
     # the file is there before the first device comes
     assert push.db_path(cfg).is_file()
+
+
+def test_the_address_a_device_comes_from_is_counted_and_written_nowhere(running, caplog):
+    cfg, request, _ = running
+    address = "192.168.1.77"
+    headers = {"Origin": ORIGIN, "Content-Type": "application/json", "X-Forwarded-For": address}
+    with caplog.at_level(logging.DEBUG, logger="rastarewind"):
+        answers = [
+            request("POST", "/listen/push/subscribe", Device().says(endpoint=f"{ENDPOINT}{n}"),
+                    **headers)[0]
+            for n in range(pushserve.NEW_PER_ADDRESS + 2)
+        ]
+    # counted: as many as one address may bring, and the others are turned away
+    assert answers == [204] * pushserve.NEW_PER_ADDRESS + [429, 429]
+    # ... and written nowhere: not into the log, not into the file of the devices
+    assert address not in caplog.text
+    with push.Devices(push.db_path(cfg)) as devices:
+        assert devices.count() == pushserve.NEW_PER_ADDRESS
+        for table in ("device", "meta", "queue", "told"):
+            for row in devices.db.execute(f"SELECT * FROM {table}"):
+                assert address not in " ".join(str(value) for value in tuple(row))
+    for file in push.service_dir(cfg).iterdir():
+        assert address.encode() not in file.read_bytes(), file.name
 
 
 def test_the_service_does_not_run_while_messages_are_off(tmp_path, capsys):
@@ -790,7 +936,10 @@ def test_keys_nothing_can_be_sent_with_are_as_good_as_gone(tmp_path):
         devices.put(ENDPOINT, push.b64(b"\x04" + bytes(64)), push.b64(bytes(16)), "de", ["X"], "d")
     later = NOW + timedelta(minutes=5)
     found = push.tell(cfg, later, [item(1, "X", later)], service)
-    assert (found.written, found.gone) == (1, 1) and service.got == []
+    # its first message cannot be made: forgotten before anything is sent
+    assert (found.new, found.written, found.made_up) == (1, 1, 1) and service.got == []
+    with push.Devices(push.db_path(cfg)) as devices:
+        assert devices.count() == 0 and devices.count_waiting() == 0
 
 
 def test_a_run_sends_for_a_time_and_leaves_the_rest(tmp_path):
@@ -813,6 +962,7 @@ def test_a_device_whose_page_was_not_opened_for_long_is_forgotten(tmp_path, capl
         devices.put(f"{ENDPOINT}-today", "p", "a", "de", [], NOW.date().isoformat())
         devices.put(f"{ENDPOINT}-edge", "p", "a", "de", [], last.isoformat())
         devices.put(f"{ENDPOINT}-old", "p", "a", "de", [], (last - timedelta(days=1)).isoformat())
+    all_known(cfg)
     with caplog.at_level(logging.INFO, logger="rastarewind.push"):
         assert push.tell(cfg, NOW, [], Service()).unseen == 1
     assert "1 device(s) forgotten" in caplog.text
@@ -849,6 +999,197 @@ def test_the_sending_needs_the_key_only_when_there_is_something_to_send(tmp_path
     push.load_key(cfg, make=True)
     found = push.tell(cfg, later + timedelta(minutes=10), [], Service())
     assert (found.sent, found.waiting) == (1, 0)
+
+
+# ---------------------------------------------------------------------------
+# a device is counted on once its push service has taken a message for it
+# ---------------------------------------------------------------------------
+
+
+def stage_of(cfg: Config, endpoint: str = ENDPOINT):
+    with push.Devices(push.db_path(cfg)) as devices:
+        row = devices.device(endpoint)
+        return None if row is None else row["stage"]
+
+
+def test_the_first_thing_a_device_gets_says_that_messages_are_on(tmp_path, caplog):
+    cfg, device, service = config(tmp_path), Device(), Service()
+    take_in(cfg, device, known=False, lang="en")
+    assert stage_of(cfg) == push.CAME
+    with caplog.at_level(logging.INFO, logger="rastarewind.push"):
+        found = push.tell(cfg, NOW, [], service)
+    assert (found.new, found.confirmed, found.sent, found.made_up) == (1, 1, 1, 0)
+    assert (found.devices, found.unsure) == (1, 0)
+    assert "1 new device(s) written to; 1 confirmed, 0 forgotten as none" in caplog.text
+    endpoint, headers, body = service.got[0]
+    assert endpoint == ENDPOINT
+    assert json.loads(device.read(body)) == {
+        "v": 1,
+        "welcome": True,
+        "lang": "en",
+        "url": "./?layout=stage",
+        "icon": "app/icon-192.png",
+    }
+    assert stage_of(cfg) == push.SURE
+    # once: not with the next look, and not when the page hands the device in again
+    take_in(cfg, device, known=False, names=["Evening Jazz"])
+    found = push.tell(cfg, NOW + timedelta(minutes=5), [], service)
+    assert (found.new, found.sent) == (0, 0) and len(service.got) == 1
+    assert stage_of(cfg) == push.SURE
+
+
+def test_a_device_that_came_hears_that_messages_are_on_before_any_news(tmp_path):
+    cfg, device, service = config(tmp_path), Device(), Service()
+    looked(cfg)
+    take_in(cfg, device, known=False)
+    later = NOW + timedelta(minutes=5)
+    found = push.tell(cfg, later, [item(1, "Morning Show", later)], service)
+    assert (found.new, found.written, found.sent, found.confirmed) == (1, 1, 2, 1)
+    said = [json.loads(device.read(body)) for _, _, body in service.got]
+    assert said[0].get("welcome") is True and said[1]["id"] == 1
+
+
+@pytest.mark.parametrize("answer", [404, 410, 400, 401, 403])
+def test_what_was_handed_in_and_is_no_device_is_forgotten_at_once(tmp_path, answer, caplog):
+    cfg, service = config(tmp_path), Service((answer, ""))
+    looked(cfg)
+    take_in(cfg, Device(), known=False)
+    later = NOW + timedelta(minutes=5)
+    with caplog.at_level(logging.INFO, logger="rastarewind.push"):
+        found = push.tell(cfg, later, [item(1, "Morning Show", later)], service)
+    # asked once: the news for it went with it
+    assert len(service.got) == 1
+    assert (found.new, found.confirmed, found.made_up, found.gone) == (1, 0, 1, 0)
+    assert (found.devices, found.unsure, found.waiting) == (0, 0, 0)
+    assert "1 new device(s) written to; 0 confirmed, 1 forgotten as none" in caplog.text
+    assert stage_of(cfg) is None
+
+
+@pytest.mark.parametrize("answer", [(0, "TimeoutError"), (429, ""), (503, "")])
+def test_a_first_message_without_an_answer_is_tried_in_a_few_runs(tmp_path, answer):
+    cfg, service = config(tmp_path), Service(answer)
+    take_in(cfg, Device(), known=False)
+    moment = NOW
+    for attempt in range(1, push.CONFIRM_TRIES):
+        found = push.tell(cfg, moment, [], service)
+        assert (found.made_up, found.waiting, found.unsure) == (0, 1, 1), attempt
+        assert stage_of(cfg) == push.ASKED
+        moment += timedelta(minutes=5)
+    found = push.tell(cfg, moment, [], service)
+    assert (found.made_up, found.gone, found.waiting, found.devices) == (1, 0, 0, 0)
+    assert len(service.got) == push.CONFIRM_TRIES
+
+
+def test_a_device_that_is_known_is_waited_for_much_longer(tmp_path):
+    cfg, service = config(tmp_path), Service((503, ""))
+    take_in(cfg, Device())
+    looked(cfg)
+    moment = NOW + timedelta(minutes=5)
+    push.tell(cfg, moment, [item(1, "Morning Show", moment)], service)
+    for _ in range(push.CONFIRM_TRIES + 2):
+        moment += timedelta(minutes=5)
+        found = push.tell(cfg, moment, [], service)
+    assert (found.devices, found.waiting, found.gone, found.made_up) == (1, 1, 0, 0)
+
+
+def test_a_device_is_known_from_the_moment_a_message_was_taken(tmp_path):
+    """The first message is taken, the news after it in the same run is not: the device stays."""
+    cfg = config(tmp_path)
+    looked(cfg)
+    take_in(cfg, Device(), known=False)
+    answers = [(201, ""), (400, "")]
+    later = NOW + timedelta(minutes=5)
+    found = push.tell(
+        cfg, later, [item(1, "Morning Show", later)], lambda *asked: answers.pop(0)
+    )
+    assert (found.confirmed, found.refused, found.made_up, found.gone) == (1, 1, 0, 0)
+    assert stage_of(cfg) == push.SURE
+
+
+def test_a_first_message_that_is_lost_leaves_no_device_behind(tmp_path):
+    """Its first message is gone without an answer - a run was cut short, say: nothing to keep."""
+    cfg = config(tmp_path)
+    take_in(cfg, Device(), known=False)
+    assert push.tell(cfg, NOW, [], Service(), budget=0).waiting == 1
+    with push.Devices(push.db_path(cfg)) as devices:
+        devices.db.execute("DELETE FROM queue")
+        devices.commit()
+    found = push.tell(cfg, NOW + timedelta(minutes=5), [], Service())
+    assert (found.made_up, found.devices) == (1, 0)
+
+
+def test_a_file_from_before_devices_were_confirmed_is_read(tmp_path):
+    cfg, device, service = config(tmp_path), Device(), Service()
+    push.load_key(cfg, make=True)
+    push.service_dir(cfg).mkdir(parents=True)
+    db = sqlite3.connect(push.db_path(cfg))
+    db.execute(
+        "CREATE TABLE device (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, "
+        "auth TEXT NOT NULL, language TEXT NOT NULL, names TEXT NOT NULL, "
+        "since_day TEXT NOT NULL, seen_day TEXT NOT NULL, refused INTEGER NOT NULL DEFAULT 0)"
+    )
+    db.execute(
+        "INSERT INTO device VALUES (?, ?, ?, 'de', '[]', '2026-06-01', '2026-06-05', 0)",
+        (ENDPOINT, push.b64(device.point), push.b64(device.auth)),
+    )
+    db.commit()
+    db.close()
+    # whoever opens it first brings it up to date; the other finds it so
+    with push.Devices(push.db_path(cfg)) as devices, push.Devices(push.db_path(cfg)) as other:
+        assert devices.device(ENDPOINT)["stage"] == other.device(ENDPOINT)["stage"] == push.CAME
+    # every device of it is asked once
+    found = push.tell(cfg, NOW, [], service)
+    assert (found.new, found.confirmed) == (1, 1)
+    assert json.loads(device.read(service.got[0][2]))["welcome"] is True
+
+
+def many_come(cfg: Config, count: int) -> None:
+    push.load_key(cfg, make=True)
+    with push.Devices(push.db_path(cfg)) as devices:
+        for number in range(count):
+            devices.put(f"{ENDPOINT}-{number}", "p", "a", "de", [], NOW.date().isoformat())
+
+
+def test_more_new_devices_than_usual_are_noticed(tmp_path):
+    cfg = config(tmp_path)
+    looked(cfg)
+    usual = push.MANY_A_MINUTE * 5
+    many_come(cfg, usual - 1)
+    found = push.tell(cfg, NOW + timedelta(minutes=5), [], Service(), budget=0)
+    assert (found.new, found.many) == (usual - 1, False)
+    # they are written to once: the next look has none of them as new
+    many_come(cfg, usual + 1)
+    found = push.tell(cfg, NOW + timedelta(minutes=10), [], Service(), budget=0)
+    assert (found.new, found.many) == (2, False)
+
+
+def test_as_many_as_ten_a_minute_since_the_last_look_are_many(tmp_path):
+    cfg = config(tmp_path)
+    looked(cfg)
+    many_come(cfg, push.MANY_A_MINUTE * 5)
+    found = push.tell(cfg, NOW + timedelta(minutes=5), [], Service(), budget=0)
+    assert (found.new, found.many) == (push.MANY_A_MINUTE * 5, True)
+
+
+def test_what_gathered_over_hours_is_not_a_rush(tmp_path):
+    cfg = config(tmp_path)
+    looked(cfg)
+    many_come(cfg, push.MANY_A_MINUTE * 5)
+    found = push.tell(cfg, NOW + timedelta(hours=1), [], Service(), budget=0)
+    assert (found.new, found.many) == (push.MANY_A_MINUTE * 5, False)
+
+
+def test_a_list_that_is_nearly_full_is_noticed(tmp_path, monkeypatch):
+    monkeypatch.setattr(push, "MAX_DEVICES", 5)
+    cfg = config(tmp_path)
+    many_come(cfg, 3)
+    all_known(cfg)
+    found = push.tell(cfg, NOW, [], Service())
+    assert (found.devices, found.most, found.full) == (3, 5, False)
+    many_come(cfg, 4)
+    all_known(cfg)
+    found = push.tell(cfg, NOW + timedelta(minutes=5), [], Service())
+    assert (found.devices, found.most, found.full) == (4, 5, True)
 
 
 # ---------------------------------------------------------------------------
@@ -974,26 +1315,29 @@ def test_a_run_tells_of_an_episode_once_it_is_whole(world, short_step, monkeypat
     monkeypatch.setattr(push, "post", service)
     settings = telling(world)
     device = Device()
-    take_in(world.cfg(**settings), device)
+    take_in(world.cfg(**settings), device, known=False)
     world.programme(RUNNING)
     world.complete_until(at(12))
     result = world.run(now=at(12, 1), **settings)
     assert result.notes == []
-    # online as far as it is recorded, and nobody is told yet
+    # the device has come: it hears that messages are on, and is one from then on
+    assert (result.push.new, result.push.confirmed, result.push.devices) == (1, 1, 1)
+    assert json.loads(device.read(service.got[0][2]))["welcome"] is True
+    # online as far as it is recorded, and nobody is told of it yet
     assert world.row(20)["covered_utc"] == to_iso(at(12))
     world.complete_until(at(12, 2, 30))
-    world.run(now=at(12, 3), **settings)
-    assert service.got == []
+    result = world.run(now=at(12, 3), **settings)
+    assert len(service.got) == 1 and result.push.new == 0
     world.complete_until(at(12, 9))
     result = world.run(now=at(12, 10), **settings)
     assert result.notes == []
     assert world.row(20)["covered_utc"] == to_iso(at(12, 5))
-    assert len(service.got) == 1
-    said = json.loads(device.read(service.got[0][2]))
+    assert len(service.got) == 2
+    said = json.loads(device.read(service.got[1][2]))
     assert (said["id"], said["show"]) == (20, "Morning Show")
     assert said["starts"] == to_iso(at(11, 58, 30))
     world.run(now=at(12, 15), **settings)
-    assert len(service.got) == 1
+    assert len(service.got) == 2
 
 
 def test_what_goes_wrong_with_the_messages_does_not_spoil_a_run(world, monkeypatch, caplog):
@@ -1096,6 +1440,11 @@ def test_status_says_how_many_devices_are_told(tmp_path, capsys):
     on = write_config(tmp_path)
     assert main(["status", "--config", on]) == 0
     assert "devices:         none yet" in capsys.readouterr().out
-    take_in(config(tmp_path), Device())
+    take_in(config(tmp_path), Device(), known=False)
     assert main(["status", "--config", on]) == 0
-    assert "devices:         1 are told, 0 message(s) on their way" in capsys.readouterr().out
+    said = "devices:         0 are told, 1 wait to be confirmed, 0 message(s) on their way"
+    assert said in capsys.readouterr().out
+    all_known(config(tmp_path))
+    assert main(["status", "--config", on]) == 0
+    said = "devices:         1 are told, 0 wait to be confirmed, 0 message(s) on their way"
+    assert said in capsys.readouterr().out

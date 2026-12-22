@@ -14,6 +14,10 @@ for saying who sends):
 - The run looks at what is online (``tell``): an episode that is whole and
   has not been told of is told to every device whose listener marked a
   show of that name - once, whatever is delivered again later.
+- Whether an address that was handed in is a device, only its push service
+  knows.  So the first thing a device gets is a message that says messages
+  are on, with the next run; a device for which that message is not taken
+  is forgotten again, and no list fills with devices that do not exist.
 - A message is encrypted for the one device (``encrypt``).  The push
   service passes it on and cannot read it; the worker of the page
   (``web/sw.js``) shows it.
@@ -102,6 +106,18 @@ GIVE_UP_AFTER = 10
 
 #: so many devices are kept, and so many names for one of them
 MAX_DEVICES = 10000
+#: A device that came is not counted on before its push service has taken a
+#: message for it.  So many may wait for that at a time ...
+MAX_WAITING = 500
+#: ... and in so many runs its first message is tried when no answer comes
+CONFIRM_TRIES = 3
+#: where a device stands: it came; its first message is on its way; its
+#: push service has taken a message for it
+CAME, ASKED, SURE = 0, 1, 2
+#: so many new devices a minute, over the time since the last look, are
+#: more than usual - and from this share on the list is nearly full
+MANY_A_MINUTE = 10
+NEARLY_FULL = 0.8
 MAX_NAMES = 500
 MAX_NAME = 200
 MAX_ENDPOINT = 2048
@@ -121,7 +137,8 @@ CREATE TABLE IF NOT EXISTS device (
     names     TEXT NOT NULL,
     since_day TEXT NOT NULL,
     seen_day  TEXT NOT NULL,
-    refused   INTEGER NOT NULL DEFAULT 0
+    refused   INTEGER NOT NULL DEFAULT 0,
+    stage     INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS told (
     episode_id INTEGER PRIMARY KEY,
@@ -415,6 +432,14 @@ class Devices:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(_SCHEMA)
         self.db.commit()
+        if "stage" not in {row["name"] for row in self.db.execute("PRAGMA table_info(device)")}:
+            # a file from before devices were confirmed: every device of it is
+            # asked once, like one that has just come
+            try:
+                self.db.execute("ALTER TABLE device ADD COLUMN stage INTEGER NOT NULL DEFAULT 0")
+                self.db.commit()
+            except sqlite3.OperationalError:
+                pass  # the other program was faster
 
     def close(self) -> None:
         self.db.close()
@@ -443,6 +468,33 @@ class Devices:
 
     def count(self) -> int:
         return self.db.execute("SELECT COUNT(*) FROM device").fetchone()[0]
+
+    def count_unsure(self) -> int:
+        """Devices no push service has taken a message for yet."""
+        return self.db.execute("SELECT COUNT(*) FROM device WHERE stage < ?", (SURE,)).fetchone()[0]
+
+    def came(self) -> list[sqlite3.Row]:
+        """The devices nothing was written to yet."""
+        return self.db.execute(
+            "SELECT * FROM device WHERE stage = ? ORDER BY rowid", (CAME,)
+        ).fetchall()
+
+    def ask(self, endpoint: str) -> None:
+        """Its first message is on its way.  Not written before ``commit``."""
+        self.db.execute(
+            "UPDATE device SET stage = ? WHERE endpoint = ? AND stage < ?", (ASKED, endpoint, ASKED)
+        )
+
+    def forget_unanswered(self) -> int:
+        """Forget the devices whose first message is gone without an answer."""
+        rows = self.db.execute(
+            "SELECT endpoint FROM device WHERE stage = ? "
+            "AND endpoint NOT IN (SELECT endpoint FROM queue)",
+            (ASKED,),
+        ).fetchall()
+        for row in rows:
+            self.remove(row["endpoint"])
+        return len(rows)
 
     def device(self, endpoint: str) -> Optional[sqlite3.Row]:
         return self.db.execute("SELECT * FROM device WHERE endpoint = ?", (endpoint,)).fetchone()
@@ -489,8 +541,11 @@ class Devices:
         return row["refused"] if row else 0
 
     def taken(self, endpoint: str) -> None:
+        """Its push service took a message for the device: it is one."""
         self.db.execute(
-            "UPDATE device SET refused = 0 WHERE endpoint = ? AND refused > 0", (endpoint,)
+            "UPDATE device SET refused = 0, stage = ? WHERE endpoint = ? "
+            "AND (refused > 0 OR stage < ?)",
+            (SURE, endpoint, SURE),
         )
         self.db.commit()
 
@@ -533,8 +588,8 @@ class Devices:
     def waiting(self) -> list[sqlite3.Row]:
         """What is to be sent, the oldest first, each with the keys of its device."""
         return self.db.execute(
-            "SELECT q.id, q.endpoint, q.payload, d.p256dh, d.auth FROM queue q "
-            "JOIN device d ON d.endpoint = q.endpoint ORDER BY q.id"
+            "SELECT q.id, q.endpoint, q.payload, q.attempts, d.p256dh, d.auth, d.stage "
+            "FROM queue q JOIN device d ON d.endpoint = q.endpoint ORDER BY q.id"
         ).fetchall()
 
     def count_waiting(self) -> int:
@@ -572,7 +627,14 @@ class Told:
     #: messages written for them
     written: int = 0
     sent: int = 0
-    #: devices that are no more: their push service says so
+    #: devices that came since the last look: each is written to once
+    new: int = 0
+    #: devices a push service took the first message for
+    confirmed: int = 0
+    #: devices that were handed in and are none: no push service took a
+    #: message for them
+    made_up: int = 0
+    #: devices that were told before and are no more: their push service says so
     gone: int = 0
     #: messages a push service did not take, and its last answer
     refused: int = 0
@@ -586,6 +648,14 @@ class Told:
     dropped: int = 0
     #: devices forgotten because their page was not opened for long
     unseen: int = 0
+    #: how many devices there are after this look, how many of them wait to
+    #: be confirmed, and the most there may be
+    devices: int = 0
+    unsure: int = 0
+    most: int = MAX_DEVICES
+    #: more new devices than usual; the list is nearly full
+    many: bool = False
+    full: bool = False
 
 
 def whole(item) -> bool:
@@ -611,6 +681,32 @@ def message(cfg: Config, row, language: str) -> str:
         "icon": f"{cfg.app_dir.name}/{app.PLAIN[0][0]}",
     }
     return json.dumps(said, ensure_ascii=False, separators=(",", ":"))
+
+
+def _plain(cfg: Config, language: str, kind: str) -> str:
+    """A message that is about no episode: ``kind`` is "welcome" or "test"."""
+    said = {
+        "v": 1,
+        kind: True,
+        "lang": language if language in LANGUAGES else cfg.language,
+        "url": app.start_path(cfg) or "./",
+        "icon": f"{cfg.app_dir.name}/{app.PLAIN[0][0]}",
+    }
+    return json.dumps(said, ensure_ascii=False, separators=(",", ":"))
+
+
+def _greet(cfg: Config, devices: Devices, now: datetime) -> int:
+    """
+    The first message for every device that came since the last look: it
+    says that messages are on, and the answer of the push service says
+    whether there is such a device.  Nothing is written before
+    ``Devices.commit``.
+    """
+    came = devices.came()
+    for device in came:
+        devices.enqueue(device["endpoint"], 0, _plain(cfg, device["language"], "welcome"), now)
+        devices.ask(device["endpoint"])
+    return len(came)
 
 
 def _news(devices: Devices, listed: list, now: datetime) -> list:
@@ -677,14 +773,26 @@ def _send(
 ) -> None:
     """Hand over what waits, several at a time, for as long as a run may take for it."""
     found.dropped = devices.drop_stale(now - QUEUE_FOR)
+    found.made_up += devices.forget_unanswered()
     rows = devices.waiting()
     if not rows:
         return
     key = load_key(cfg)
     ends = time.monotonic() + budget
-    # devices that are gone, and those whose push service said "not now"
+    # devices that are gone, those whose push service said "not now", and
+    # those a message was taken for in this run
     lost: set[str] = set()
     later: set[str] = set()
+    proven: set[str] = set()
+
+    def forget(endpoint: str, sure: bool) -> None:
+        devices.remove(endpoint)
+        lost.add(endpoint)
+        if sure:
+            found.gone += 1
+        else:
+            found.made_up += 1
+
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         while rows and time.monotonic() < ends:
             # one message for a device at a time, in the order they were written
@@ -700,30 +808,42 @@ def _send(
             rows = rest
             answers = pool.map(lambda row: _hand_over(cfg, key, row, now, send), batch)
             for row, (answer, why) in zip(batch, answers):
+                endpoint = row["endpoint"]
+                # as it stands now: the rows were read before anything was sent
+                sure = row["stage"] >= SURE or endpoint in proven
                 if 200 <= answer < 300:
+                    # the device first: a run that is cut short here leaves a
+                    # message to send again, not a device without an answer
+                    devices.taken(endpoint)
                     devices.sent(row["id"])
-                    devices.taken(row["endpoint"])
+                    proven.add(endpoint)
                     found.sent += 1
-                elif answer in (404, 410) or not endpoint_ok(cfg, row["endpoint"]):
-                    # the browser has given the address up
-                    devices.remove(row["endpoint"])
-                    lost.add(row["endpoint"])
-                    found.gone += 1
+                    if not sure:
+                        found.confirmed += 1
+                elif answer in (404, 410) or not endpoint_ok(cfg, endpoint):
+                    # the browser has given the address up - or there never was one
+                    forget(endpoint, sure)
                 elif answer == 0 or answer == 429 or answer >= 500:
-                    # not now: the next run tries again
-                    devices.tried(row["id"])
-                    later.add(row["endpoint"])
                     if answer == 0:
                         found.unreached += 1
                         found.why = why
+                    if not sure and row["attempts"] + 1 >= CONFIRM_TRIES:
+                        # never an answer: nothing to count on
+                        forget(endpoint, sure)
+                    else:
+                        # not now: the next run tries again
+                        devices.tried(row["id"])
+                        later.add(endpoint)
                 else:
-                    devices.sent(row["id"])
                     found.refused += 1
                     found.answer = answer
-                    if devices.refused(row["endpoint"]) >= GIVE_UP_AFTER:
-                        devices.remove(row["endpoint"])
-                        lost.add(row["endpoint"])
-                        found.gone += 1
+                    if not sure:
+                        # a first message that is not taken: no device to keep
+                        forget(endpoint, sure)
+                    else:
+                        devices.sent(row["id"])
+                        if devices.refused(endpoint) >= GIVE_UP_AFTER:
+                            forget(endpoint, sure)
     found.waiting = devices.count_waiting()
 
 
@@ -741,15 +861,31 @@ def tell(
     """
     found = Told()
     with Devices(db_path(cfg)) as devices:
+        before = devices.get(LOOKED)
         # what is told and the messages for it are written together or not at
         # all: a run that is cut short tells in the next one, and never twice
         news = _news(devices, listed, now)
         found.episodes = len(news)
+        # before the news, so that it is the first thing a device gets
+        found.new = _greet(cfg, devices, now)
         found.written = _write(cfg, devices, news, now)
         devices.set(LOOKED, to_iso(now))
         _send(cfg, devices, now, found, send or post, budget)
         devices.prune_told(now - TOLD_FOR)
         found.unseen = devices.forget_unseen((now - timedelta(days=UNSEEN_DAYS)).date().isoformat())
+        found.devices, found.unsure = devices.count(), devices.count_unsure()
+    found.most = MAX_DEVICES
+    # the time the new devices came in: since the last look, a run apart
+    minutes = (now - from_iso(before)).total_seconds() / 60 if before else 5.0
+    found.many = found.new >= MANY_A_MINUTE * max(2.0, minutes)
+    found.full = found.devices >= NEARLY_FULL * MAX_DEVICES
+    if found.new or found.confirmed or found.made_up:
+        logger.info(
+            "push: %d new device(s) written to; %d confirmed, %d forgotten as none",
+            found.new,
+            found.confirmed,
+            found.made_up,
+        )
     if found.episodes or found.sent or found.gone or found.waiting or found.dropped:
         logger.info(
             "push: %d new episode(s), %d message(s) written; %d sent, %d waiting, "
@@ -791,19 +927,10 @@ def send_test(
         device = devices.newest()
         if device is None:
             return count, -1, ""
-        language = device["language"] if device["language"] in LANGUAGES else cfg.language
         row = {
             "endpoint": device["endpoint"],
             "p256dh": device["p256dh"],
             "auth": device["auth"],
-            "payload": json.dumps(
-                {
-                    "v": 1,
-                    "test": True,
-                    "lang": language,
-                    "url": app.start_path(cfg) or "./",
-                    "icon": f"{cfg.app_dir.name}/{app.PLAIN[0][0]}",
-                }
-            ),
+            "payload": _plain(cfg, device["language"], "test"),
         }
         return (count, *_hand_over(cfg, load_key(cfg), row, now, send or post))

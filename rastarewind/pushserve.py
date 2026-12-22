@@ -18,14 +18,21 @@ It runs for as long as the machine runs::
 What it is careful about: it answers a page of the player and no other
 (``Origin``), takes addresses at the push services of the browsers alone
 (``push.endpoint_ok``), takes no more than a small body, no more devices
-than ``push.MAX_DEVICES`` and no more new ones in a minute than
-``NEW_PER_MINUTE``.  It needs neither the key of the station nor the
-package for the encryption, keeps no address of a network, and its log
-names no device.
+than ``push.MAX_DEVICES``, no more that wait to be confirmed than
+``push.MAX_WAITING``, no more new ones in a minute than ``NEW_PER_MINUTE``
+and of one network address no more than ``NEW_PER_ADDRESS`` in ten
+minutes.  It needs neither the key of the station nor the package for the
+encryption, and its log names no device.
+
+The network address a new device comes from is what the web server says
+it is (``address_of``).  It is held in the memory of this service for as
+long as it is counted - ten minutes - and written nowhere: not into the
+file of the devices, not into the log.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import sqlite3
@@ -49,29 +56,104 @@ HOST = "127.0.0.1"
 LOG_NAME = "service.log"
 #: the largest body of a request, in bytes
 MAX_BODY = 64 * 1024
-#: so many devices that were not known may come in a minute
+#: so many devices that were not known may come in a minute ...
 NEW_PER_MINUTE = 20
+#: ... and so many of one network address in this many seconds
+NEW_PER_ADDRESS = 5
+ADDRESS_SECONDS = 600.0
+#: that devices are turned away is said in the log this often at the most, in seconds
+SAY_EVERY = 60.0
 #: a request that does not arrive is waited for this long, in seconds
 PATIENCE = 10
 
 
 class Gate:
-    """Lets ``most`` through in ``seconds``, whoever asks."""
+    """
+    Lets ``most`` through in ``seconds``, whoever asks - and of one network
+    address no more than ``each`` in ``each_seconds``, so that one sender
+    cannot take the places of everybody.  What it knows of an address it
+    holds in memory, for ``each_seconds``; only addresses that were let
+    through are held, so there are never more of them than were let
+    through in that time.
+    """
 
-    def __init__(self, most: int = NEW_PER_MINUTE, seconds: float = 60.0) -> None:
+    def __init__(
+        self,
+        most: int = NEW_PER_MINUTE,
+        seconds: float = 60.0,
+        each: int = NEW_PER_ADDRESS,
+        each_seconds: float = ADDRESS_SECONDS,
+    ) -> None:
         self.most = most
         self.seconds = seconds
+        self.each = each
+        self.each_seconds = each_seconds
         self._passed: list[float] = []
+        self._by: dict[str, list[float]] = {}
         self._lock = threading.Lock()
 
-    def passes(self, clock: Callable[[], float] = time.monotonic) -> bool:
+    def passes(
+        self, address: Optional[str] = None, clock: Callable[[], float] = time.monotonic
+    ) -> bool:
+        """``address`` None: where a device comes from is not known; it counts for all only."""
         now = clock()
         with self._lock:
             self._passed = [at for at in self._passed if now - at < self.seconds]
+            self._by = {
+                known: [at for at in times if now - at < self.each_seconds]
+                for known, times in self._by.items()
+                if now - times[-1] < self.each_seconds
+            }
+            # the address first: who is over its share takes no place of the others
+            if address is not None and len(self._by.get(address, ())) >= self.each:
+                return False
             if len(self._passed) >= self.most:
                 return False
             self._passed.append(now)
+            if address is not None:
+                self._by.setdefault(address, []).append(now)
             return True
+
+    def addresses(self) -> int:
+        """How many addresses are held at the moment."""
+        with self._lock:
+            return len(self._by)
+
+
+def address_of(headers) -> Optional[str]:
+    """
+    The network address a request comes from, as the web server before this
+    service says it: the last entry of ``X-Forwarded-For`` - the one the
+    web server wrote itself, whatever was sent along.  For IPv6 the network
+    (the first 64 bits): a device there has many addresses.  None where the
+    web server says nothing; then nothing is counted by address.
+    """
+    # the last one of all: also where the header stands there more than once
+    every = getattr(headers, "get_all", None)
+    lines = every("X-Forwarded-For") if every else [headers.get("X-Forwarded-For")]
+    said = ",".join(line for line in (lines or []) if line).split(",")[-1].strip()
+    if said.startswith("[") and "]" in said:
+        said = said[1 : said.index("]")]
+    try:
+        address = ipaddress.ip_address(said)
+    except ValueError:
+        return None
+    if address.version == 6 and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if address.version == 6:
+        return str(ipaddress.ip_network((int(address) >> 64 << 64, 64)).network_address) + "/64"
+    return str(address)
+
+
+_said_at: dict[str, float] = {}
+
+
+def _turned_away(why: str, *values) -> None:
+    """Say in the log that devices are turned away - once in a while, not for every one."""
+    now = time.monotonic()
+    if now - _said_at.get(why, -SAY_EVERY) >= SAY_EVERY:
+        _said_at[why] = now
+        logger.warning(why, *values)
 
 
 def folder_path(cfg: Config) -> str:
@@ -80,10 +162,13 @@ def folder_path(cfg: Config) -> str:
     return path if path.endswith("/") else path + "/"
 
 
-def take(cfg: Config, action: str, body: bytes, gate: Gate) -> int:
+def take(
+    cfg: Config, action: str, body: bytes, gate: Gate, address: Optional[str] = None
+) -> int:
     """
     Do what one request asks for: ``action`` is "subscribe" or
-    "unsubscribe", ``body`` what the page sent.  The number of the answer.
+    "unsubscribe", ``body`` what the page sent, ``address`` where it comes
+    from (``address_of``).  The number of the answer.
     """
     try:
         said = json.loads(body.decode("utf-8"))
@@ -114,9 +199,15 @@ def take(cfg: Config, action: str, body: bytes, gate: Gate) -> int:
     with push.Devices(push.db_path(cfg)) as devices:
         if devices.device(endpoint) is None:
             if devices.count() >= push.MAX_DEVICES:
-                logger.warning("a device was turned away: %d are the most", push.MAX_DEVICES)
+                _turned_away("devices are turned away: %d are the most", push.MAX_DEVICES)
                 return 503
-            if not gate.passes():
+            if devices.count_unsure() >= push.MAX_WAITING:
+                # the run confirms them or forgets them; then there is room again
+                _turned_away(
+                    "devices are turned away: %d wait to be confirmed by a run", push.MAX_WAITING
+                )
+                return 503
+            if not gate.passes(address):
                 return 429
         day = utc_now().date().isoformat()
         if devices.put(endpoint, push.b64(point), push.b64(secret), language, names, day):
@@ -162,7 +253,7 @@ def answer(cfg: Config, gate: Gate, method: str, path: str, headers, read: Calla
     if kind != "application/json":
         return 415
     try:
-        return take(cfg, action, body, gate)
+        return take(cfg, action, body, gate, address_of(headers))
     except Exception:  # a request never ends the service
         logger.exception("a request could not be answered")
         return 500

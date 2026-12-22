@@ -129,6 +129,9 @@ class RunResult:
     errors: list[str] = field(default_factory=list)
     #: what went wrong beside the work of the run: said, and the run is good all the same
     notes: list[str] = field(default_factory=list)
+    #: what the look for the devices of listeners found (``push.Told``); None
+    #: where there was none - messages are off, or the look went wrong
+    push: Optional[push.Told] = None
 
     @property
     def ok(self) -> bool:
@@ -636,7 +639,7 @@ def push_pass(cfg: Config, store: Store, now: datetime, result: RunResult) -> No
         return
     said = []
     try:
-        push.tell(cfg, now, listed(cfg, store, now))
+        result.push = push.tell(cfg, now, listed(cfg, store, now))
     except push.PushError as exc:
         said.append(f"push: {exc}")
     except Exception as exc:  # the run has done its work; say it and go on
