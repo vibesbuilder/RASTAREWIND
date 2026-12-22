@@ -6,7 +6,10 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<9"]
+# notifications to the devices of listeners ([push] in the configuration):
+# the one thing the program needs a package for
+push = ["cryptography>=42"]
+dev = ["pytest>=8,<9", "cryptography>=42"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

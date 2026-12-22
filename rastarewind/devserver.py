@@ -21,6 +21,10 @@ the theme of a website has them - none of them may change the player.
 address on this machine to take the player from, for the case of real
 life: page and player at two addresses.  The server that hands out the
 player then has to allow the page to fetch from it: ``--allow-origin``.
+
+With ``--config`` and messages to devices switched on there (``[push]``),
+what the page sends to ``push/`` is answered here the way the service
+answers it (``pushserve``) - in operation the web server passes it on.
 """
 
 from __future__ import annotations
@@ -37,7 +41,8 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlsplit
 
-from .config import DEFAULT_CONFIG, LAYOUTS, SCHEMES, ConfigError, load_config
+from . import pushserve
+from .config import DEFAULT_CONFIG, LAYOUTS, SCHEMES, Config, ConfigError, load_config
 
 #: never another address: this server is for the machine it runs on
 HOST = "127.0.0.1"
@@ -178,6 +183,20 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND, "no listing")
         return None
 
+    def do_POST(self):  # noqa: N802 - the name is given
+        # nothing is posted to a public folder - but to the service for the
+        # devices of listeners, which this server stands before
+        told = getattr(self.server, "push", None)
+        status = HTTPStatus.NOT_FOUND
+        if told is not None:
+            cfg, gate = told
+            status = pushserve.answer(cfg, gate, "POST", self.path, self.headers, self.rfile.read)
+        self.send_response(status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        # what was sent along may not have been read: not the next request
+        self.close_connection = True
+
     def _embed(self):
         query = urlsplit(self.path).query
         page = EMBED_PAGE.format(query=html.escape("?" + query, quote=True) if query else "")
@@ -278,14 +297,20 @@ def make_server(
     port: int = DEFAULT_PORT,
     quiet: bool = False,
     allow_origin: Optional[str] = None,
+    push: Optional[Config] = None,
 ) -> Server:
-    """A server for ``directory`` on this machine; ``port`` 0 takes a free one."""
+    """
+    A server for ``directory`` on this machine; ``port`` 0 takes a free one.
+    ``push``: the configuration of a station that tells devices - what its
+    page sends for the service is answered here.
+    """
     if allow_origin is not None and not _ORIGIN.fullmatch(allow_origin):
         raise ValueError("an origin is a scheme, a host and perhaps a port: http://localhost:8138")
     handler = functools.partial(Handler, directory=str(directory))
     server = Server((HOST, port), handler)
     server.quiet = quiet
     server.allow_origin = allow_origin
+    server.push = (push, pushserve.Gate()) if push is not None and push.push.enabled else None
     return server
 
 
@@ -304,19 +329,21 @@ def main(argv: list[str] | None = None) -> int:
         help="let a page at this address fetch from here (http://localhost:8138)",
     )
     args = parser.parse_args(argv)
+    cfg = None
     if args.dir:
         directory = Path(args.dir)
     else:
         try:
-            directory = load_config(Path(args.config or DEFAULT_CONFIG)).public_dir
+            cfg = load_config(Path(args.config or DEFAULT_CONFIG))
         except ConfigError as exc:
             print(f"configuration: {exc}", file=sys.stderr)
             return 2
+        directory = cfg.public_dir
     if not directory.is_dir():
         print(f"error: {directory} is not a folder", file=sys.stderr)
         return 1
     try:
-        server = make_server(directory, args.port, allow_origin=args.allow_origin)
+        server = make_server(directory, args.port, allow_origin=args.allow_origin, push=cfg)
     except ValueError as exc:
         print(f"error: --allow-origin: {exc}", file=sys.stderr)
         return 2
@@ -325,6 +352,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"player:         {address}/", flush=True)
     print(f"in a frame:     {address}{EMBED_PATH}", flush=True)
     print(f"by a script:    {address}{SCRIPT_PATH}", flush=True)
+    if server.push is not None:
+        print(f"for devices:    {address}{pushserve.folder_path(cfg)}push/", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -858,6 +858,53 @@ body > .rr > .rr-inner {
   font-weight: var(--rr-weight-strong);
 }
 
+/* the favourites can tell: a switch for the messages of the station, and
+   beside it - below it where the page is narrow - what the switch does */
+.rr-tell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--rr-space) * 0.75) calc(var(--rr-space) * 1.5);
+  padding: calc(var(--rr-space) * 1.25) var(--rr-pad) 0;
+}
+
+.rr .rr-bell {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* the bell: a line, and an area where this device is told */
+.rr .rr-bell svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.rr .rr-bell[aria-pressed="true"] {
+  background: var(--rr-accent);
+  border-color: var(--rr-accent);
+  color: var(--rr-on-accent);
+  font-weight: var(--rr-weight-strong);
+}
+
+.rr .rr-bell[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.rr .rr-bell:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.rr-tell-says {
+  flex: 1 1 16em;
+  margin: 0;
+  font-size: 0.9375em;
+  color: var(--rr-muted);
+}
+
 /* a date that lies ahead: a row like an episode, but nothing to press */
 .rr .rr-ahead,
 .rr .rr-ahead:hover {

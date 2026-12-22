@@ -35,7 +35,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from . import app, pictures
+from . import app, pictures, push
 from .config import Config
 from .store import STATION_NAME, STATION_TIMEZONE, UPCOMING_END, Store
 from .timeutil import from_iso, to_iso
@@ -69,6 +69,9 @@ APP_MARK = "__APP__"
 #: in the page: what its head says - the symbol for the tab of a browser,
 #: and what an app needs
 APP_HEAD_MARK = "<!-- __APP_HEAD__ -->\n"
+#: in the page: the public half of the key the station tells devices with;
+#: nothing where the configuration asks for no messages
+PUSH_MARK = "__PUSH__"
 #: font files a station may put next to its style sheet; they are served
 #: under their own names, so the name has to be a plain one
 FONT_SUFFIXES = (".woff2", ".woff")
@@ -400,6 +403,24 @@ def install(cfg: Config) -> list[str]:
                 theme = present.read_bytes()
     contents[THEME_NAME] = theme
 
+    # the worker that shows the messages of the station is there for as long
+    # as there are messages; the page takes it away from a browser otherwise
+    told_with = ""
+    try:
+        told_with = push.page_key(cfg)
+    except push.PushError as exc:
+        errors.append(f"push: {exc}")
+    if told_with:
+        contents[push.WORKER_NAME] = (WEB_DIR / push.WORKER_NAME).read_bytes()
+    else:
+        try:
+            (cfg.public_dir / push.WORKER_NAME).unlink()
+            logger.info("player: %s removed", push.WORKER_NAME)
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            errors.append(f"player file {push.WORKER_NAME}: {exc}")
+
     digest = hashlib.sha256()
     for name in sorted(contents):
         digest.update(contents[name])
@@ -410,6 +431,7 @@ def install(cfg: Config) -> list[str]:
         told = told.replace(SCHEME_MARK.encode(), cfg.scheme.encode())
         told = told.replace(PLAY_ON_MARK.encode(), str(cfg.play_on_hours).encode())
         told = told.replace(APP_HEAD_MARK.encode(), app.head(cfg).encode())
+        told = told.replace(PUSH_MARK.encode(), told_with.encode())
         contents[name] = told.replace(APP_MARK.encode(), app.start_path(cfg).encode())
 
     for name, content in contents.items():

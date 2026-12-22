@@ -53,6 +53,8 @@ Version 0.1.0 - what changed is in the [changelog](CHANGELOG.md).
   browser, and the page keeps the favourite shows of its listener on
   the device - and says when they are on air next, where the studio
   delivers what it has planned.
+- Notifications, where a station switches them on: a device tells its
+  listener when a new episode of a favourite show can be listened to.
 - English and German, chosen by the browser of the listener.
 - One plain script: no library, no build step, nothing loaded from
   elsewhere, no cookies.
@@ -64,6 +66,9 @@ Version 0.1.0 - what changed is in the [changelog](CHANGELOG.md).
 - No web application. A job writes static files and a web server serves
   them; there is no login and no database server.
 - Python with its standard library, ffmpeg, and SQLite for the state.
+  Notifications alone need more: the package `cryptography`, and a small
+  service of this program behind the web server that takes in the
+  devices to tell.
 - Every delivery is checked against its size and SHA-256 before it is
   taken; what fails is set aside and reported.
 - Messages by Telegram or by mail when recordings stop arriving, runs keep
@@ -214,8 +219,18 @@ RASTAREWIND is built to know as little about listeners as it can:
 - **The player keeps nothing in the browser** - no cookies, no counting
   script. One thing a station can switch on: with the player as an app,
   the page of the player keeps the favourite shows of its listener on
-  the device. The numbers of the shows and nothing of what was heard,
-  sent nowhere, and never as a part of another website.
+  the device. The names of the shows and nothing of what was heard, and
+  never as a part of another website. They stay on the device unless
+  its listener asks for notifications.
+- **Notifications are asked for, device by device.** Where a station
+  sends them and a listener switches them on, the server of the station
+  keeps for that device: the address its browser was given at its push
+  service, two keys, the language of the page and the names of the
+  marked shows. No name of a person, no address of a network, nothing
+  of what was heard. A message goes through the push service of the
+  browser - Google, Mozilla, Apple or Microsoft -, encrypted for the
+  device, so that the push service cannot read it. Switched off, the
+  device is forgotten at once.
 - **Nothing comes from a third party.** Script, style sheet, fonts,
   pictures and audio all come from the address of the player.
 - **Listening figures are sums.** They are read from the access log of the
@@ -247,6 +262,9 @@ In short - the whole of it is in [docs/OPERATION.md](docs/OPERATION.md):
 4. A web server serves `public\` over HTTPS and nothing else.
 5. With the master switch off the server only receives. Fill in the
    exclusion list, then switch on.
+6. For notifications, if they are wanted: the package `cryptography`, a
+   second task that keeps `python -m rastarewind push-serve` running, and
+   one path of the web server passed on to it.
 
 ## Documentation
 
@@ -266,8 +284,8 @@ In short - the whole of it is in [docs/OPERATION.md](docs/OPERATION.md):
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install "pytest>=8,<9"
-.venv\Scripts\python.exe -m pytest            # the suite, about 730 tests
+.venv\Scripts\python.exe -m pip install "pytest>=8,<9" "cryptography>=42"
+.venv\Scripts\python.exe -m pytest            # the suite, about 870 tests
 .venv\Scripts\python.exe -m pytest -m slow    # full-hour recordings, takes minutes
 ```
 

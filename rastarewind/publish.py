@@ -27,7 +27,9 @@ Order of a run
    their cue files and with the files that were refused.
 
 After the removal and after the publishing, the list of what is online is
-written for the player (``player``).
+written for the player (``player``).  Last of all, where the station has
+switched that on, the devices of listeners are told of the episodes that
+have become whole (``push``).
 
 A published file is named by a random token.  Nothing in the name tells the
 show or the time, and nothing but the state file knows which token belongs
@@ -47,7 +49,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from . import app, cutter, pictures, player, receiver, report, stats
+from . import app, cutter, pictures, player, push, receiver, report, stats
 from .config import Config
 from .recordings import (
     AUDIO_FORMATS,
@@ -623,6 +625,27 @@ def list_pass(cfg: Config, store: Store, now: datetime, result: RunResult) -> No
         result.errors.append(f"{player.PROGRAMME_NAME}: {exc}")
 
 
+def push_pass(cfg: Config, store: Store, now: datetime, result: RunResult) -> None:
+    """
+    Tell the devices of listeners of the episodes that can be listened to
+    as a whole since the last run.  After everything else, and no part of
+    the work of a run: what goes wrong here is said, and the run is good
+    all the same.  Not while the switch is off - then nothing is online.
+    """
+    if not cfg.push.enabled or not cfg.enabled:
+        return
+    said = []
+    try:
+        push.tell(cfg, now, listed(cfg, store, now))
+    except push.PushError as exc:
+        said.append(f"push: {exc}")
+    except Exception as exc:  # the run has done its work; say it and go on
+        said.append(f"push: {type(exc).__name__}: {exc}")
+    for note in said:
+        logger.warning("%s", note)
+    result.notes.extend(said)
+
+
 # ---------------------------------------------------------------------------
 # 4. retention
 # ---------------------------------------------------------------------------
@@ -838,6 +861,7 @@ def run_once(cfg: Config, now: datetime) -> RunResult:
                     result.errors.append(str(exc))
                 list_pass(cfg, store, now, result)
             retention_pass(cfg, store, now, result)
+            push_pass(cfg, store, now, result)
             store.set_meta(LAST_RUN, json.dumps(asdict(result)))
         finally:
             store.close()

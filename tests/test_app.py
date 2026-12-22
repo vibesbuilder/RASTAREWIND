@@ -407,6 +407,8 @@ def test_the_page_is_called_in_the_manifest_what_the_player_calls_it():
 
 def test_the_address_the_app_starts_at_is_one_the_script_takes():
     script = (player.WEB_DIR / "player.js").read_text(encoding="utf-8")
+    script = script[script.index("function appStartOf(value) {") :]
+    script = script[: script.index("\n  }\n")]
     (pattern,) = re.findall(r"return /(\^.+\$)/\.test\(asked\) \? asked : \"\";", script)
     for layout in LAYOUTS:
         assert re.fullmatch(pattern.strip("^$"), f"./?layout={layout}"), layout

@@ -150,6 +150,35 @@ bars = ""
 # the website keep the layout set above.
 layout = "stage"
 
+[push]
+
+# Notifications: a listener can have a device told when a new episode of a
+# favourite show is online - every episode singly, once, as soon as the
+# whole of it can be listened to.  The switch for it is among the
+# favourites, so it needs the app ([app] above).  It also needs three
+# things on the server, which the operation guide describes (section 3,
+# "Notifications"): the Python package "cryptography", a service of this
+# program that runs all the time (python -m rastarewind push-serve), and
+# one path of the web server passed on to it.  And public_base_url, with
+# https.
+#
+# What the server then keeps of a device that asked for it: the address
+# its browser was given at its push service, two keys, the language of the
+# page and the names of the marked shows (data_dir/push/).  No name of a
+# person, no address of a network.
+enabled = false
+
+# Handed to the push services of the browsers with every message: whom to
+# write to when something is wrong with the messages of the station.
+# "mailto:" and an address, or the address of a page ("https://...").
+# Listeners do not see it.
+# contact = "mailto:tech@example.org"
+contact = ""
+
+# The port on this machine where the service listens (1024 to 65535).  The
+# web server passes the path push/ of the player on to it.
+port = 8791
+
 [exclude]
 
 # Shows that are never published - by their id in RASTATIME and/or by their

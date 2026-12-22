@@ -27,7 +27,8 @@ more.
 What has to be on the machine:
 
 - Python 3.11 or newer. Nothing is installed into it: the program uses the
-  standard library only.
+  standard library only - but for a station that sends notifications
+  (section 3), which need one package.
 - `ffmpeg.exe` and `ffprobe.exe`.
 - The OpenSSH server that comes with Windows, for the inbox.
 - A web server with a certificate, for the folder `public\`.
@@ -392,6 +393,242 @@ when the app is put on the home screen anew. With `enabled = false` the
 next run removes the manifest and the symbols, and the page offers nothing
 any more; an app that is on a home screen stays there until its owner
 removes it, and what a browser kept stays until it is cleared there.
+
+### Notifications
+
+A listener can have a device told when a new episode of a favourite show
+is online. In the view of the favourites there is a switch
+"Notifications" ("Benachrichtigungen" in German), with a line that says
+what it does - on the page of the player and in the app, not in the
+player on the website. The browser asks whether the page may show
+notifications when the switch is touched, and not before. From then on
+the device gets a message for every episode of a marked show: the name of
+the show, and the day and the time the episode began. A touch on the
+message opens the player at that episode.
+
+Off until it is switched on, and it needs the app (`[app]`): the
+favourites come with it.
+
+**What is told, and when.**
+
+- Every episode singly and once: when it is online from its start to its
+  end. An episode that is still on air is not told of while it grows.
+- At once, at any hour. There is no rest at night, and several episodes
+  are not gathered into one message: a show that is on air every hour
+  gives a message every hour.
+- By the name of the show, as the favourites go: one mark holds for every
+  show of that name.
+- Nothing at the start. The first run with notifications on tells of
+  nothing that is online already, and so does the first run after a pause
+  of more than two hours.
+- What comes late is still told: an episode that becomes whole within 48
+  hours of its end - after a delivery that stood still for a night, the
+  episodes of the night follow one another. Later than that, never.
+  Delivered again, an episode is not told of again.
+- A device that is switched off or without a network gets the message
+  when it is back, for a day; then its push service drops it.
+
+**What it needs on the server** - five things, in this order:
+
+1. *A package.* The encryption of the messages is not in the standard
+   library of Python. Into the Python the scheduled task runs with:
+
+   ```powershell
+   & 'C:\Program Files\Python311\python.exe' -m pip install "cryptography>=42"
+   ```
+
+   It is the one package the program asks for, and only a station that
+   sends notifications needs it. Where the task has an identity of its
+   own (section 5), that identity has to read the folder the package
+   lies in, as it reads Python. Without the package every run says so,
+   the page offers no switch, and everything else goes on as before.
+
+2. *The configuration.*
+
+   ```toml
+   [push]
+   enabled = true
+   contact = "mailto:tech@example.org"
+   port = 8791
+   ```
+
+   `contact` is handed to the push services with every message: whom to
+   write to when something is wrong with the messages of the station -
+   `mailto:` and an address, or the address of a page (`https://...`).
+   Listeners do not see it. `public_base_url` has to be set and to begin
+   with `https://`. `port` is where the service of the next step listens
+   on this machine.
+
+   After the next run the public folder holds `sw.js` - the worker a
+   browser runs to show the messages -, and the data folder a folder
+   `push\` with `key.pem` - the key the devices know the station by -
+   and a folder `service\` for what the service of the next step
+   writes.
+
+3. *A service that runs all the time.* It takes in what the page sends
+   when a listener switches notifications on or off or marks another
+   show. A task that starts with the machine and is started again when
+   it fails:
+
+   ```powershell
+   $action = New-ScheduledTaskAction `
+       -Execute 'C:\Program Files\Python311\python.exe' `
+       -Argument '-m rastarewind push-serve --config C:\rastarewind-data\rastarewind.toml' `
+       -WorkingDirectory 'C:\rastarewind-app'
+   $trigger = New-ScheduledTaskTrigger -AtStartup
+   $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew `
+       -ExecutionTimeLimit ([TimeSpan]::Zero) `
+       -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+   $principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCAL SERVICE' `
+       -LogonType ServiceAccount -RunLevel Limited `
+       -ProcessTokenSidType Unrestricted -RequiredPrivilege SeChangeNotifyPrivilege
+   Register-ScheduledTask -TaskName 'RASTAREWIND push' -Action $action `
+       -Trigger $trigger -Settings $settings -Principal $principal
+   ```
+
+   It listens on this machine alone (127.0.0.1) and needs neither the
+   key nor the package. It is the one part that takes what comes from
+   outside, so under an identity of its own, as here (section 5), it
+   gets far less than a run - one folder to write into, and nothing of
+   the key beside it:
+
+   ```powershell
+   $task = 'NT TASK\RASTAREWIND push'
+   icacls C:\rastarewind-app /grant "${task}:(OI)(CI)RX"
+   icacls C:\rastarewind-data\rastarewind.toml /grant "${task}:R"
+   icacls C:\rastarewind-data\push\service /grant "${task}:(OI)(CI)M"
+   # what a run makes there belongs to the account both tasks share: its
+   # owner may read the rights and no more (section 5)
+   icacls C:\rastarewind-data\push /grant "*S-1-3-4:(OI)(CI)(RC)"
+   Start-ScheduledTask -TaskName 'RASTAREWIND push'
+   ```
+
+   Its log is `push\service\service.log`: that it listens, and when a
+   device came or left and how many there are. It names no device and no
+   address.
+
+4. *One path of the web server.* The page sends to `push/` below its own
+   address, and the web server passes that on. For Caddy one line in the
+   entry of section 6, above `file_server`:
+
+   ```
+       # the devices of listeners: to the service of RASTAREWIND
+       reverse_proxy /push/* 127.0.0.1:8791
+   ```
+
+   Where the player lies in a folder of its address, the path begins
+   with that folder (`/listen/push/*`). From outside:
+
+   ```powershell
+   curl.exe -i https://rewind.example.org/push/
+   ```
+
+   answers `204` when the service is reached, `502` when it does not
+   run, and `404` when the web server does not pass the path on. The
+   service answers a page of the player and no other: a request without
+   the address of the player as its `Origin` gets `403`.
+
+5. *The way out.* The run sends the messages, to the push service of
+   each browser: `fcm.googleapis.com` (Chrome and most browsers on
+   Android), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com`
+   (Safari, iPhone, iPad) and `*.notify.windows.com` (Edge on Windows),
+   all on port 443. The program sends to no other place, whatever a
+   device hands in.
+
+   Python trusts the authorities the store of Windows holds, and a
+   Windows that has not been used much holds few ("Being told" in
+   section 9 says more, and what it means to add one). So one push
+   service may be reached and another not - and the test below asks one
+   device, at one of them. A message that cannot be handed over is tried
+   again for twelve hours and then given up; the log of the run names
+   the reason, `SSLCertVerificationError`. Letting Windows ask each once
+   settles it:
+
+   ```powershell
+   foreach ($name in 'fcm.googleapis.com', 'updates.push.services.mozilla.com',
+           'web.push.apple.com') {
+       try { Invoke-WebRequest "https://$name/" -UseBasicParsing | Out-Null } catch {}
+   }
+   ```
+
+**Trying it.** Switch notifications on in the app of a phone, then:
+
+```powershell
+cd C:\rastarewind-app
+python -m rastarewind push-test --config C:\rastarewind-data\rastarewind.toml
+```
+
+It sends "Notifications work on this device." to the device that was
+switched on last, and says how its push service answered - `201` is
+"taken". `cannot be reached (SSLCertVerificationError)`: see "Being told"
+in section 9, with the address of the push service in place of the one
+there. `status` says how many devices are told and how many messages are
+on their way. The log of the run has a line whenever it told somebody:
+
+```
+push: 2 new episode(s), 14 message(s) written; 14 sent, 0 waiting, 0 device(s) gone, 0 message(s) given up
+```
+
+**Which devices.** Android: in the app and in the browser. iPhone and
+iPad: only in the app on the Home Screen (iOS 16.4 or newer) - in Safari
+the switch cannot be pressed, and the line beside it says why. A browser
+on a computer: yes, while the browser runs. Whether and how a device
+shows a message - with a sound, on the lock screen, at night - is set on
+the device.
+
+**What is kept,** for a station that tells its listeners what it keeps.
+Of every device that switched notifications on, in
+`push\service\devices.sqlite`: the address its browser was given at its
+push service - it names the push service, and a long number for the
+device -, the two keys the browser made for the encryption, the language
+of the page, the names of the marked shows, the day the device came and
+the day its page was opened last. No name of a person, no address of a
+network, nothing of what was heard. The push service of the browser -
+Google, Mozilla, Apple or Microsoft - passes a message on and cannot read
+it; it learns that this station sent this device a message, and when.
+The requests to `push/` stand in the access log of the web server like
+every other (section 6).
+
+A device is forgotten at once when its listener switches notifications
+off; with the next message after its browser has given the address up -
+the push service says so; and after 180 days in which its page was not
+opened. Words a privacy notice can start from:
+
+> If you switch on notifications in our player, your browser gives us an
+> address at its push service (Google, Mozilla, Apple or Microsoft,
+> depending on the browser) and two keys. We keep them with the names of
+> the shows you marked and the language of the page, to send your device
+> a message when a new episode of one of these shows is online. We keep
+> no name and no IP address with them. The push service passes the
+> encrypted message on and cannot read it. When you switch the
+> notifications off in the player we delete this data at once; otherwise
+> we delete it when your browser gives the address up, or after 180 days
+> in which you did not open the player.
+
+**Limits.** 10,000 devices; 20 new ones in a minute; 500 shows for one
+device. Beyond that a device is turned away, and the page says that
+notifications could not be switched on.
+
+**Keeping it.** `push\` belongs into the backup. Without
+`service\devices.sqlite` in it nobody is told until each device has
+opened the player again - the page hands the device in anew when it is
+opened. Without `key.pem` the next run makes a new key; a device then
+gets nothing until its page was opened, which asks its browser for a new
+address. The same holds for a player that moves to another address: a
+browser gives an address for the page it came from, so every device has
+to be switched on again there.
+
+**Switching off.** With `enabled = false` the next run takes `sw.js` out
+of the public folder and nobody is told any more; the page takes the
+worker out of a browser when it is opened there next. Stop the task of
+the service and take the line out of the entry of the web server. The
+devices stay in `push\service\devices.sqlite` for the day notifications
+are switched on again; delete the file to forget them.
+
+Going back to a program from before the notifications: take `[push]` out
+of the configuration first - the older program refuses a section it does
+not know -, stop the task of the service, and delete `sw.js` from the
+public folder, which the older program does not remove.
 
 ## 4. The inbox
 
@@ -847,6 +1084,10 @@ Some things belong to the address and do not move with it:
   the one from before is removed by its owner.
 - **Favourites** are kept by a browser for the address. They do not come
   along; a listener marks the shows again.
+- **Notifications** (section 3) are given by a browser to the page that
+  asked. A device has to be switched on again under the new address; under
+  the old one it is told for as long as that address is in
+  `public_base_url`, and not after.
 - **The lines on the website** (section 8) name the address of the player.
 - **A link** to an episode that somebody copied names the old address.
 

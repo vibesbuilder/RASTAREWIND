@@ -4,6 +4,8 @@ Command line::
     python -m rastarewind run      [--config FILE]
     python -m rastarewind status   [--config FILE]
     python -m rastarewind notify-test [--config FILE]
+    python -m rastarewind push-serve  [--config FILE]
+    python -m rastarewind push-test   [--config FILE]
     python -m rastarewind dev-load [--config FILE] [--recordings DIR] [--programme FILE]
                                    [--complete-until INSTANT]
 
@@ -20,7 +22,7 @@ import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import __version__, devload, notify, publish, report, store as keys
+from . import __version__, devload, notify, publish, push, pushserve, report, store as keys
 from .config import DEFAULT_CONFIG, Config, ConfigError, load_config
 from .store import Store
 from .timeutil import from_iso, to_iso, utc_now
@@ -87,6 +89,7 @@ def _status(cfg: Config) -> int:
     print(f"messages:        {ways or 'nobody is told (no way set up in [notify])'}")
     for name, since in notify.told_about(cfg).items():
         print(f"  told of: {name}, since {since}")
+    _status_push(cfg)
     if cfg.stats.access_log is None:
         print("counting:        off (no access_log in [stats])")
     else:
@@ -143,6 +146,42 @@ def _status(cfg: Config) -> int:
     return 0
 
 
+def _status_push(cfg: Config) -> None:
+    if not cfg.push.enabled:
+        print("devices:         nobody is told (off in [push])")
+        return
+    if not push.db_path(cfg).is_file():
+        print("devices:         none yet")
+        return
+    with push.Devices(push.db_path(cfg)) as devices:
+        print(
+            f"devices:         {devices.count()} are told, "
+            f"{devices.count_waiting()} message(s) on their way"
+        )
+
+
+def _push_test(cfg: Config) -> int:
+    if not cfg.push.enabled:
+        print("messages to devices are off ([push] in the configuration)", file=sys.stderr)
+        return 1
+    try:
+        count, answer, why = push.send_test(cfg, utc_now())
+    except push.PushError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"devices: {count}")
+    if answer < 0:
+        print("no device to send to: switch the messages on in the app of a phone first")
+        return 1
+    if answer == 0:
+        print(f"the push service of the newest device cannot be reached ({why or 'no answer'})")
+        return 1
+    taken = 200 <= answer < 300
+    print(f"the push service of the newest device answers {answer}: ", end="")
+    print("sent" if taken else "not taken")
+    return 0 if taken else 1
+
+
 def _dev_load(cfg: Config, args) -> int:
     publish.ensure_folders(cfg)
     now = utc_now()
@@ -183,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
         ("run", "one run: empty the inbox, take down, sweep, publish, clean up"),
         ("status", "show what is published and what went wrong"),
         ("notify-test", "send a test message through every way that is set up"),
+        ("push-serve", "the service that takes in the devices of listeners; runs until stopped"),
+        ("push-test", "send a test message to the device that switched messages on last"),
         ("dev-load", "development: read recordings and a programme file"),
     ):
         command = commands.add_parser(name, help=text)
@@ -206,6 +247,10 @@ def main(argv: list[str] | None = None) -> int:
         return _status(cfg)
     if args.command == "notify-test":
         return _notify_test(cfg)
+    if args.command == "push-serve":
+        return pushserve.serve(cfg)
+    if args.command == "push-test":
+        return _push_test(cfg)
     return _dev_load(cfg, args)
 
 

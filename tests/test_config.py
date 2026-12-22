@@ -6,7 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from rastarewind.config import App, ConfigError, load_config, parse_config
+from rastarewind.config import (
+    PUSH_PORT,
+    App,
+    ConfigError,
+    Push,
+    is_local_url,
+    load_config,
+    origin_of,
+    parse_config,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = "C:/rastarewind-data" if Path("C:/").is_absolute() else "/var/lib/rastarewind"
@@ -229,6 +238,100 @@ def test_wrong_values_of_the_app_are_refused(table):
         parse_config({"rastarewind": {"data_dir": DATA}, "app": table})
 
 
+def telling(push: dict, main: dict | None = None, app: dict | None = None):
+    data = {
+        "rastarewind": {
+            "data_dir": DATA,
+            "public_base_url": "https://rewind.example.org/listen/",
+            **(main or {}),
+        },
+        "app": {"enabled": True} if app is None else app,
+        "push": push,
+    }
+    return parse_config(data)
+
+
+def test_nobody_is_told_unless_it_is_asked_for():
+    cfg = config()
+    assert cfg.push == Push()
+    assert (cfg.push.enabled, cfg.push.contact, cfg.push.port) == (False, "", PUSH_PORT)
+    # never served: beside the public folder, not in it
+    assert cfg.push_dir.parent == cfg.data_dir != cfg.public_dir
+    # a section that is switched off may say what it likes of the rest
+    off = telling({"contact": "mailto:tech@example.org"}, main={"public_base_url": ""}, app={})
+    assert off.push == Push(contact="mailto:tech@example.org")
+
+
+def test_values_of_the_messages_are_taken_over():
+    cfg = telling({"enabled": True, "contact": " mailto:tech@example.org ", "port": 8900})
+    assert cfg.push == Push(enabled=True, contact="mailto:tech@example.org", port=8900)
+    assert cfg.origin == "https://rewind.example.org"
+    page = telling({"enabled": True, "contact": "https://www.example.org/contact"})
+    assert page.push.contact == "https://www.example.org/contact"
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        {"enabled": "yes"},
+        {"enabled": True},
+        {"enabled": True, "contact": "tech@example.org"},
+        {"enabled": True, "contact": "mailto:tech"},
+        {"enabled": True, "contact": "mailto:one@example.org, mailto:two@example.org"},
+        {"enabled": True, "contact": "http://www.example.org/contact"},
+        {"contact": 5},
+        {"contact": "tech@example.org"},
+        {"port": 80},
+        {"port": 70000},
+        {"port": "8791"},
+        {"port": 8791.5},
+        {"key": "x"},
+        ["enabled"],
+    ],
+)
+def test_wrong_values_of_the_messages_are_refused(table):
+    with pytest.raises(ConfigError):
+        telling(table)
+
+
+def test_messages_need_the_app_and_an_encrypted_address():
+    on = {"enabled": True, "contact": "mailto:tech@example.org"}
+    with pytest.raises(ConfigError, match="needs the app"):
+        telling(on, app={})
+    with pytest.raises(ConfigError, match="needs public_base_url"):
+        telling(on, main={"public_base_url": ""})
+    with pytest.raises(ConfigError, match="needs public_base_url, with https"):
+        telling(on, main={"public_base_url": "http://rewind.example.org/"})
+    # tried on the machine it runs on: no certificate there
+    assert telling(on, main={"public_base_url": "http://localhost:8137/"}).push.enabled
+
+
+@pytest.mark.parametrize(
+    "address, origin",
+    [
+        ("https://rewind.example.org/listen/", "https://rewind.example.org"),
+        ("https://Rewind.Example.org:443/", "https://rewind.example.org"),
+        ("https://rewind.example.org:8443/x", "https://rewind.example.org:8443"),
+        ("http://localhost:8137/", "http://localhost:8137"),
+        ("http://127.0.0.1:80/", "http://127.0.0.1"),
+        ("http://[::1]:8137/", "http://[::1]:8137"),
+        ("ftp://rewind.example.org/", ""),
+        ("rewind.example.org", ""),
+        ("https://rewind.example.org:port/", ""),
+        ("", ""),
+    ],
+)
+def test_where_the_player_is_as_a_browser_names_it(address, origin):
+    assert origin_of(address) == origin
+
+
+def test_which_addresses_are_this_machine():
+    for address in ("http://localhost:8137/", "http://127.0.0.1/x", "http://[::1]:9/"):
+        assert is_local_url(address), address
+    for address in ("https://rewind.example.org/", "http://192.168.1.20/", "", "http://[::1"):
+        assert not is_local_url(address), address
+
+
 def test_data_dir_is_required():
     with pytest.raises(ConfigError):
         parse_config({"rastarewind": {}})
@@ -264,6 +367,7 @@ def test_example_file_is_valid_and_switched_off():
     assert cfg.station_logo is None
     assert cfg.favicon is None
     assert cfg.app == App()
+    assert cfg.push == Push()
 
 
 def test_missing_or_broken_file(tmp_path):

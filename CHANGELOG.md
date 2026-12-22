@@ -4,6 +4,21 @@
 
 ### Added
 
+- Notifications, switched on by a new section `[push]` of the
+  configuration (off unless set; it needs `[app]` and `public_base_url`
+  with https). In the view of the favourites the page of the player and
+  the app have a switch "Notifications"; a device that is switched on is
+  told of every episode of a marked show, once, as soon as the whole of
+  it is online, and a touch on the message opens the player at that
+  episode. What it takes on a server: the Python package `cryptography`
+  (the first package the program asks for, and only for this), a service
+  that runs all the time and takes in the devices
+  (`python -m rastarewind push-serve`, on this machine only, behind one
+  path of the web server), and outgoing connections to the push services
+  of the browsers. `python -m rastarewind push-test` sends a message to
+  the device that was switched on last; `status` says how many devices
+  are told. The operation guide has the steps and what is kept of a
+  device (section 3, "Notifications").
 - The logo of the station can be set in the configuration: `station_logo`
   names a PNG, JPEG or WebP file. It is made for the player like a
   delivered picture and comes before the logo RASTATIME delivers. A file

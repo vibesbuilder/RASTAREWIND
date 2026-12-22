@@ -8,9 +8,11 @@ RASTAREWIND is a job, not a server. A scheduled run reads its state, cuts
 what is due and leaves static files in one folder; a web server that knows
 nothing about RASTAREWIND serves that folder. The player is part of those
 static files (section 5). There is no login, no database server and nothing
-that listens on a port.
+that listens on a port - but for a station that sends notifications, which
+runs one small service behind its web server (section 5.16).
 
-- Run time: Python standard library and ffmpeg/ffprobe. Tests: pytest. The
+- Run time: Python standard library and ffmpeg/ffprobe; for notifications,
+  and for them alone, the package `cryptography`. Tests: pytest. The
   player is one plain script, without a library and without a build step.
 - State: one SQLite file (`state.sqlite`), layout version 3. A file of
   another layout is refused. There is no conversion yet: the next layout has
@@ -796,7 +798,8 @@ What the page does not do, and why it cannot:
 - No cookie, no statistics. What a listener hears is known to the web
   server's log and to nobody else. Nothing is kept in the browser -
   but for the favourite shows, where a station switches the app on
-  (section 5.12).
+  (section 5.12), and nothing of a listener reaches the server - but
+  for the device of one who asks for notifications (section 5.16).
 - Search engines are asked not to list the page (`noindex`); a link to the
   station's website is followed without telling where it came from.
 - Everything shown is set as text, never as markup. Descriptions from
@@ -1110,8 +1113,10 @@ with Python does not - without them a browser cannot jump inside a file.
 inside a page that takes it in by a script and has rules of its own for
 everything the player is made of. With `--allow-origin` the server lets a
 page at another address fetch from it, so that page and player can stand
-at two addresses as in real life. It is a tool for the developer's desk
-and no part of the operation.
+at two addresses as in real life. Started with the configuration of a
+station that sends notifications, it also answers what the page sends for
+their service (section 5.16), which in operation the web server passes
+on. It is a tool for the developer's desk and no part of the operation.
 
 ### 5.9 Looks of the station
 
@@ -1559,7 +1564,9 @@ symbols; the run makes both when the configuration asks for them (`[app]`,
   picture at all the run says so every time and the manifest names no
   symbol. A picture that cannot be used is said every time, and the
   symbols from before stay.
-- **Nothing runs in the background.** No service worker: nothing is kept
+- **Nothing runs in the background** - but where a listener asks for
+  notifications (section 5.16), and there a worker shows them and does
+  nothing else. No service worker keeps the page: nothing is kept
   for a time without a connection, and the app never shows a programme
   older than the web server has it. A browser of the Chromium family
   offers to install without one; whether it also hands the page its
@@ -1652,8 +1659,9 @@ first, with a heading where a day begins.
   mark.
 - **Kept by the browser, on the device** (`localStorage`, one entry named
   after the folder of the player): the names of the marked shows.
-  Nothing of what was heard, no moment, no day. The server never learns
-  of them. It is the one thing the player keeps in a browser.
+  Nothing of what was heard, no moment, no day. The server learns of
+  them only where the listener asks for notifications (section 5.16).
+  It is the one thing the player keeps in a browser.
 - **A player from before kept the numbers of shows**, and what it wrote
   is read: a number becomes the name of its show as soon as the
   programme, or what is planned, names that show, and waits until then
@@ -1916,6 +1924,179 @@ show no second view and fetch nothing. The self-test covers the picking
 (`upcomingOf`) and the name of the file (`upcomingName`).
 
 Not tried: dates of a real studio, a real phone, a screen reader.
+
+### 5.16 Notifications
+
+A station wants its listeners told when a new episode of a favourite show
+can be listened to. Decided: Web Push, the way every browser has for it
+(RFC 8030, the encryption of RFC 8291, RFC 8292 for saying who sends) -
+sent by this program itself, to the push service of each browser. Off
+unless a station switches it on (`[push]`).
+
+It is the one part of RASTAREWIND that does not fit the shape of
+section 1, in three ways, and each was taken because there is no way
+around it:
+
+- **A package.** The encryption needs elliptic curves and AES-GCM, which
+  the standard library of Python does not have. Taken: `cryptography`,
+  and nothing on top of it - the sending is some hundred lines of this
+  program (`rastarewind/push.py`). Not taken: a package that does the
+  sending, which brings an HTTP library and three more packages with it;
+  and a service of others that sends for the station, which would need
+  its script in the page and would know every device - against "nothing
+  comes from a third party". The package is loaded where a station that
+  switched notifications on needs it, and a station without them never
+  asks for it. Checked against the worked example of RFC 8291 (appendix
+  A): the same keys and salt give the same bytes.
+- **Something that listens.** A device has to hand over the address its
+  browser was given, and static files cannot take anything. Taken: a
+  small service of its own (`rastarewind/pushserve.py`,
+  `python -m rastarewind push-serve`), which does this one thing. It
+  listens on 127.0.0.1; the web server stands before it and passes it
+  one path. It needs neither the key of the station nor the package.
+  Not taken: letting the run do it - a run comes every five minutes, and
+  a listener who touches a switch wants an answer.
+- **Something is known of a listener** - of the one who asked for it:
+  below.
+
+**What a run does** (`push.tell`, the last pass of a run, after the
+programme was written):
+
+- An episode is news when it is online from its start to its end
+  (`covered_utc` has reached `ends_utc`). Not before: an episode that is
+  still on air is online in pieces, and a message for every piece, or
+  one for the first, would send a listener to a third of an episode.
+- Once. The numbers of the episodes that were whole at a look are kept
+  (`told`), marked or not, told or not - so an episode that is delivered
+  again, cut again or marked later is no news.
+- Nothing at the start: the first look, and the first after more than
+  two hours without one, takes what is online as known. Otherwise the
+  day notifications are switched on - or a server comes back - would
+  bring a message for every episode of four weeks.
+- What comes late is told for 48 hours after its end. That is long
+  enough for a delivery that stood still over a night, and short enough
+  that a day delivered again by the studio stays silent even where its
+  episodes were never whole before.
+- Every episode singly, at once, at any hour - decided by the station
+  this was built for. Not built: a rest at night, one message for
+  several episodes of a show, a limit for one device in a day. A show
+  that is on air every hour gives 24 messages a day to who marked it.
+- For whom: every device whose listener marked a show of that name. The
+  names are compared the way the page compares them (`name_key`, the
+  twin of `nameKey` in the script; a test holds the two together).
+- What is told and the messages for it are written in one step: a run
+  that is cut short tells in the next one, and never twice.
+- The messages wait in a list of their own (`queue`) and are handed
+  over eight at a time, one for a device at a time, for a minute at the
+  most; what is left waits for the next run. An answer of the push
+  service decides: taken; gone (404, 410) - the device is forgotten;
+  not now (no answer, 429, 5xx) - tried again with the next runs, for
+  twelve hours; refused (anything else) - dropped and said in the log,
+  and a device that is refused ten times in a row is forgotten.
+- Never in the way: what goes wrong here is a note of the run, and the
+  run is good all the same. A package that is missing is an error of
+  the configuration and is said by every run, like a logo that cannot
+  be read.
+
+**A message** is a small text for the worker of the page, not the words
+a listener reads: the number of the episode, the name of the show, its
+start with the offset of the clock of the station, the language of the
+device, where the app opens, and its symbol. The worker makes the words
+("New episode online: Fri, Jun 5, 9:00") in the language the page had
+when the device was switched on. It is encrypted for the one device with
+the two keys its browser made; the push service passes it on and cannot
+read it. With it goes a signed line that says who sends - the key of the
+station, whose public half the page handed to the browser when it asked
+for the address, so that nobody else can send to that address - and
+`contact` of the configuration. A push service keeps a message for a
+device that is not there for a day.
+
+**The key of the station** (`push/key.pem` in the data folder) is made by
+the first run and never again: with another key no device of before can
+be reached. The page compares the key it is told with the one its browser
+asked with, and asks for a new address by itself where they differ - no
+question to the listener, who has said yes to this page already.
+
+**What is kept of a device** (`push/service/devices.sqlite`, a file of
+its own - the state of the run is not written by a program that takes
+input from the network - in a folder of its own, so that this program can
+be given that folder and nothing of the key beside it): the address at
+the push service, the two keys, the
+language, the names of the marked shows, the day it came and the day its
+page was opened last. The address is what a device is known by; who
+knows it may say what has changed, or take the device away - it is long
+and random, and nobody but the browser and this server has it. No
+address of a network is kept or written into the log of the service, and
+no finer time than a day. Forgotten: when the listener switches off; when
+the push service says the address is gone; after 180 days without the
+page being opened.
+
+**What the service is careful about.**
+
+- It answers a page of the player and no other: the `Origin` of a
+  request has to be the address of `public_base_url`, and its content
+  has to be called JSON - which a page of another website cannot send
+  without asking first, and the service gives no leave.
+- An address must lie at a push service of a browser
+  (`push.SERVICES`: Google, Mozilla, Apple, Microsoft), encrypted. So
+  the run, which sends there, cannot be made to call any other place,
+  and it follows no redirection. A browser with a push service that is
+  not on the list cannot be told; the page says that notifications
+  could not be switched on.
+- 64 KiB for a request, 500 names for a device, 10,000 devices, 20 new
+  ones in a minute, ten seconds for a request to arrive.
+- What it cannot tell: whether an address that looks right is one. Who
+  wants to can fill the list with devices that do not exist, up to the
+  limit - new listeners are then turned away. Such an entry goes when it
+  is first told (the push service says it is gone) or after 180 days. A
+  first message to every new device would find them at once; it was not
+  built, because a browser wants every message shown to its listener.
+
+**The page.** The switch is in the view of the favourites, on the page of
+the player and in the app, where the favourites are.
+
+- The browser asks its listener only after a touch on the switch. A
+  question that is put away without an answer is no "no", and nothing is
+  said then.
+- Whether a device is switched on is what the browser says
+  (`getSubscription`); the page keeps nothing for it.
+- The service hears the names of the marked shows when the switch is
+  touched, a moment after a star was touched - once for several touches,
+  and at once when the page is put away meanwhile -, and every time the
+  page is opened. So the day of the last opening is right, and a server
+  that lost its list gets it back.
+- Switched off, the browser gives the address up, the service is told,
+  and the worker goes. A station that switches notifications off: the
+  page takes the worker out of a browser when it is opened there next.
+- An iPhone gives a page such an address only where the page is on the
+  Home Screen. In Safari the switch cannot be pressed, and a line says
+  where notifications are to be had.
+- As a part of another page there is no switch, no worker and no request
+  to the service (`embed.js` knows nothing of it).
+
+**The worker** (`sw.js`, in the public folder while notifications are
+on) shows a message and, when it is touched, opens the player at the
+episode - or tells an open player to go there, which then asks for the
+programme first, since the episode is news to it as well. It leads into
+the folder of the player and nowhere else, whatever a message says. A
+message that cannot be read is shown as "A new episode of your
+favourites is online.", because a browser takes the address away from a
+page whose worker shows nothing. It answers no request of the page and
+keeps nothing: the page comes from the network as it does without it.
+
+Tried: the encryption against the example of the standard, and read back
+by a device that is played by a test; the answers of a push service that
+runs on the machine of the test; the service over a real connection; a
+run from a running episode to a whole one. In one browser (Chromium
+engine), on a generated station: the worker is registered, runs and goes
+again; the switch in both states, at the width of a phone; the marks
+reach the service, once for several touches; a page that is opened with
+a device from before, and with another key; a touched message that finds
+the player open. That browser refuses notifications, so its answers to
+"may this page" and "give me an address" were stood in for.
+
+Not tried: a real push service, a real phone, a message on a screen, an
+iPhone, many devices.
 
 ## 6. Telling somebody
 

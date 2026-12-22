@@ -38,6 +38,10 @@
   var INSTALL_WORD = "install";
   /** a row that is brought into sight keeps this far from the player (px) */
   var ROW_AIR = 8;
+  /** the service of the station learns of changed marks after this long (ms) */
+  var TELL_AFTER_MS = 1500;
+  /** a browser that is asked for an address to be told at gets this long (ms) */
+  var TELL_PATIENCE_MS = 20000;
   /** a touch so soon after the question to install appeared is no answer (ms) */
   var OFFER_CALM_MS = 500;
 
@@ -126,7 +130,17 @@
       not_now: "Not now",
       close: "Close",
       open_app: "Open as app",
-      more_in_app: "More features in the app"
+      more_in_app: "More features in the app",
+      tell: "Notifications",
+      tell_off: "Get a message on this device when a new episode of your favourites is online.",
+      tell_on: "This device gets a message when a new episode of your favourites is online.",
+      tell_blocked:
+        "Notifications are blocked for this page. Allow them in the settings of the browser.",
+      tell_failed: "Notifications could not be switched on. Please try again later.",
+      tell_ios:
+        "On an iPhone or iPad, notifications come with the app: " +
+        "put this page on the Home Screen first.",
+      tell_cannot: "This browser cannot show notifications of this page."
     },
     de: {
       title: "Nachhören",
@@ -201,7 +215,24 @@
       not_now: "Nicht jetzt",
       close: "Schließen",
       open_app: "Als App öffnen",
-      more_in_app: "Mehr Funktionen in der App"
+      more_in_app: "Mehr Funktionen in der App",
+      tell: "Benachrichtigungen",
+      tell_off:
+        "Lass dir auf diesem Gerät Bescheid geben, " +
+        "sobald eine neue Episode deiner Favoriten online ist.",
+      tell_on:
+        "Dieses Gerät erhält eine Nachricht, " +
+        "sobald eine neue Episode deiner Favoriten online ist.",
+      tell_blocked:
+        "Benachrichtigungen sind für diese Seite gesperrt. " +
+        "Erlaube sie in den Einstellungen des Browsers.",
+      tell_failed:
+        "Die Benachrichtigungen konnten nicht eingeschaltet werden. " +
+        "Bitte versuche es später noch einmal.",
+      tell_ios:
+        "Auf iPhone und iPad kommen Benachrichtigungen mit der App: " +
+        "Hol dir diese Seite zuerst auf den Home-Bildschirm.",
+      tell_cannot: "Dieser Browser kann keine Benachrichtigungen dieser Seite anzeigen."
     }
   };
 
@@ -802,6 +833,82 @@
   }
 
   /**
+   * The public half of the key the station tells devices with, from what
+   * the page says of it: only what this program writes there.  "" where
+   * the station sends no messages.
+   */
+  function pushKeyOf(value) {
+    var asked = String(value || "");
+    return /^[A-Za-z0-9_-]{87}$/.test(asked) ? asked : "";
+  }
+
+  /** The bytes of a key as the page has it: base64 the way addresses write it. */
+  function keyBytes(text) {
+    var plain = String(text).replace(/-/g, "+").replace(/_/g, "/");
+    var raw = window.atob(plain + "===".slice((plain.length + 3) % 4));
+    var bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i += 1) {
+      bytes[i] = raw.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  /**
+   * False where a browser says it asked for its address with another key
+   * than ``bytes`` (``buffer`` is what it says).  A browser that does not
+   * say is taken at its word.
+   */
+  function sameKey(buffer, bytes) {
+    if (!buffer) {
+      return true;
+    }
+    var has = new Uint8Array(buffer);
+    if (has.length !== bytes.length) {
+      return false;
+    }
+    for (var i = 0; i < has.length; i += 1) {
+      if (has[i] !== bytes[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * What the service of the station is told of a device: the address the
+   * browser gave it at its push service, its two keys, the names of the
+   * marked shows, and the language of the page.  Nothing else.
+   */
+  function deviceText(told, names, language) {
+    var said = told && typeof told.toJSON === "function" ? told.toJSON() : told || {};
+    return JSON.stringify({
+      endpoint: said.endpoint,
+      keys: { p256dh: (said.keys || {}).p256dh, auth: (said.keys || {}).auth },
+      names: names,
+      lang: language
+    });
+  }
+
+  /** ``promise``, or a refusal where it takes longer than ``ms``. */
+  function within(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var timer = window.setTimeout(function () {
+        reject(new Error("late"));
+      }, ms);
+      promise.then(
+        function (value) {
+          window.clearTimeout(timer);
+          resolve(value);
+        },
+        function (error) {
+          window.clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
+  }
+
+  /**
    * The address that leads from a page of another website to the app and
    * says there that the app is what its visitor came for.
    */
@@ -923,6 +1030,10 @@
     upcomingName: upcomingName,
     upcomingOf: upcomingOf,
     appStartOf: appStartOf,
+    pushKeyOf: pushKeyOf,
+    keyBytes: keyBytes,
+    sameKey: sameKey,
+    deviceText: deviceText,
     installLink: installLink,
     wantsInstall: wantsInstall,
     withoutInstall: withoutInstall,
@@ -969,6 +1080,8 @@
     phone:
       "M8.5 2.75h7a1.75 1.75 0 0 1 1.75 1.75v15a1.75 1.75 0 0 1-1.75 1.75h-7a1.75 1.75 0 0 " +
       "1-1.75-1.75v-15A1.75 1.75 0 0 1 8.5 2.75zM12 7.25v7M9.25 11.75L12 14.5l2.75-2.75",
+    // messages: a bell - a line where they are off, an area where they are on
+    bell: "M6.25 16.5V11a5.75 5.75 0 0 1 11.5 0v5.5l1.5 2H4.75zM10 21a2.2 2.2 0 0 0 4 0",
     // drawn as lines, not as areas
     left: "M15 5l-7 7 7 7",
     right: "M9 5l7 7-7 7",
@@ -1068,6 +1181,14 @@
         kept = null;
       }
     }
+    // Messages: where the station sends them, a listener can have this
+    // device told when a new episode of a marked show is online.  Only on
+    // the page of the player, where the favourites are - and nothing of it
+    // happens before the listener asks for it.
+    var folder = new URL(".", programmeUrl).href;
+    var pushKey = kept ? pushKeyOf(root.getAttribute("data-push")) : "";
+    var canTell =
+      "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     // how this device puts a page on its home screen, where the browser
     // does not say so itself: by its share button, or by its menu
     var agent = String(navigator.userAgent || "");
@@ -1197,6 +1318,16 @@
       /** what the list of the dates was drawn from, and the two buttons above it */
       drawnAhead: "",
       madeTabs: "",
+      /**
+       * messages of the station: what the browser gave this device to be
+       * told at (null: it is not told), whether that is being changed, a
+       * word about what went wrong, and what the switch was drawn from
+       */
+      told: null,
+      tellBusy: false,
+      tellSays: "",
+      tellTimer: 0,
+      madeTell: "",
       /** what the browser handed over to ask whether the page shall be installed */
       installer: null,
       /** how to install the page where the browser does not ask */
@@ -1321,6 +1452,19 @@
     tabAhead.type = "button";
     tabs.appendChild(tabOnline);
     tabs.appendChild(tabAhead);
+    // The favourites can tell: a switch for the messages of the station,
+    // and a line that says what it does.
+    var tellBar = element("div", "rr-tell");
+    tellBar.hidden = true;
+    var bell = element("button", "rr-chip rr-bell");
+    bell.type = "button";
+    bell.appendChild(icon("bell"));
+    var bellLabel = element("span");
+    bell.appendChild(bellLabel);
+    var tellLine = element("p", "rr-tell-says");
+    tellLine.setAttribute("role", "status");
+    tellBar.appendChild(bell);
+    tellBar.appendChild(tellLine);
     // Who can have the player as an app is asked by the page, in a sheet
     // above it: one touch before the browser asks itself.
     var offer = element("dialog", "rr-offer");
@@ -1479,7 +1623,7 @@
       // above the days: the favourites are another way through the same
       // episodes.  The stage has the buttons itself; how to install is
       // said below it, so the stage stays as high as it is.
-      (stage ? [hint, tabs] : [appBar, hint, tabs]).forEach(function (part) {
+      (stage ? [hint, tabs, tellBar] : [appBar, hint, tabs, tellBar]).forEach(function (part) {
         order.splice(order.indexOf(days), 0, part);
       });
     } else if (appUrl && !stage) {
@@ -1631,6 +1775,199 @@
       } catch (error) {
         // the browser keeps no more: the mark holds as long as the page is open
       }
+      marksChanged();
+    }
+
+    /** One word to the service of the station; refused where it does not take it. */
+    function tellService(action, body, last) {
+      return window
+        .fetch(folder + "push/" + action, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: body,
+          cache: "no-store",
+          credentials: "omit",
+          // the last word of a page that is being put away still goes
+          keepalive: !!last
+        })
+        .then(function (answer) {
+          if (!answer.ok) {
+            throw new Error("push " + answer.status);
+          }
+        });
+    }
+
+    /** The service learns which shows this device is told of. */
+    function tellMarks(last) {
+      window.clearTimeout(state.tellTimer);
+      state.tellTimer = 0;
+      if (!state.told) {
+        return;
+      }
+      var said = deviceText(state.told, state.favourites.names, state.language);
+      tellService("subscribe", said, last).catch(function () {
+        // not reached: the page says it again when it is opened next
+      });
+    }
+
+    /** The marks are other ones: said to the service once the listener is done. */
+    function marksChanged() {
+      if (!state.told) {
+        return;
+      }
+      window.clearTimeout(state.tellTimer);
+      state.tellTimer = window.setTimeout(tellMarks, TELL_AFTER_MS);
+    }
+
+    /** Let the browser ask whether this page may show messages. */
+    function askToTell() {
+      return new Promise(function (resolve) {
+        var asked = null;
+        try {
+          asked = window.Notification.requestPermission(resolve);
+        } catch (error) {
+          resolve("denied");
+        }
+        if (asked && typeof asked.then === "function") {
+          asked.then(resolve, function () {
+            resolve("denied");
+          });
+        }
+      });
+    }
+
+    /** The worker of the page, and an address at the push service of this browser. */
+    function addressHere() {
+      return navigator.serviceWorker
+        .register(new URL("sw.js", folder).href, { scope: folder })
+        .then(function () {
+          return navigator.serviceWorker.ready;
+        })
+        .then(function (registration) {
+          return registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: keyBytes(pushKey)
+          });
+        });
+    }
+
+    /** Nothing of the messages stays in this browser. */
+    function workerAway() {
+      return navigator.serviceWorker
+        .getRegistration(folder)
+        .then(function (registration) {
+          return registration ? registration.unregister() : false;
+        })
+        .catch(function () {
+          return false;
+        });
+    }
+
+    /** The switch: have this device told, or no more. */
+    function switchTell() {
+      if (state.tellBusy || !canTell || !pushKey) {
+        return;
+      }
+      var done = function (says) {
+        state.tellBusy = false;
+        state.tellSays = says;
+        renderTell();
+      };
+      state.tellBusy = true;
+      state.tellSays = "";
+      renderTell();
+      if (state.told) {
+        var was = state.told;
+        var gone = JSON.stringify({ endpoint: was.endpoint });
+        window.clearTimeout(state.tellTimer);
+        state.tellTimer = 0;
+        state.told = null;
+        was
+          .unsubscribe()
+          .catch(function () {
+            return false;
+          })
+          .then(function () {
+            // not reached: the push service says soon enough that the device is gone
+            return tellService("unsubscribe", gone).catch(function () {});
+          })
+          .then(workerAway)
+          .then(function () {
+            done("");
+          });
+        return;
+      }
+      askToTell()
+        .then(function (permission) {
+          if (permission !== "granted") {
+            // put away without an answer is no "no": nothing is said then
+            throw new Error(permission === "denied" ? "blocked" : "unasked");
+          }
+          return within(addressHere(), TELL_PATIENCE_MS);
+        })
+        .then(function (told) {
+          state.told = told;
+          return tellService(
+            "subscribe",
+            deviceText(told, state.favourites.names, state.language)
+          );
+        })
+        .then(
+          function () {
+            done("");
+          },
+          function (error) {
+            var why = error && error.message;
+            var had = state.told;
+            state.told = null;
+            if (had) {
+              // the service does not know the device: the browser forgets it, too
+              had.unsubscribe().catch(function () {});
+            }
+            done(why === "blocked" ? "tell_blocked" : why === "unasked" ? "" : "tell_failed");
+          }
+        );
+    }
+
+    /**
+     * What this browser has of the messages from before: an address it is
+     * told at - then the service hears the marks of today - or, where the
+     * station sends no messages any more, a worker that goes.
+     */
+    function lookForWorker() {
+      navigator.serviceWorker
+        .getRegistration(folder)
+        .then(function (registration) {
+          if (!registration) {
+            return null;
+          }
+          if (!pushKey) {
+            return registration.unregister();
+          }
+          return registration.pushManager.getSubscription().then(function (told) {
+            if (!told) {
+              return null;
+            }
+            var asked = told.options && told.options.applicationServerKey;
+            if (sameKey(asked, keyBytes(pushKey))) {
+              return told;
+            }
+            // the station has another key: the address of before is worth nothing
+            return told.unsubscribe().then(function () {
+              return window.Notification.permission === "granted" ? addressHere() : null;
+            });
+          });
+        })
+        .then(function (told) {
+          if (told && told.endpoint) {
+            state.told = told;
+            tellMarks();
+            renderTell();
+          }
+        })
+        .catch(function () {
+          // a browser that does not say: the switch shows "off"
+        });
     }
 
     /**
@@ -1824,6 +2161,7 @@
       favs.title = text.favourites;
       favs.setAttribute("aria-pressed", state.favouritesOnly ? "true" : "false");
       renderTabs();
+      renderTell();
       if (stage) {
         // a sign alone: what it does is said to a pointer and to a screen reader
         open.setAttribute("aria-label", text.open_app);
@@ -1854,6 +2192,32 @@
       offerNo.textContent = byHand ? text.close : text.not_now;
       showOffer(state.offer && !install.hidden && (!!state.installer || byHand));
       appBar.hidden = alone && favs.hidden && install.hidden;
+    }
+
+    /** The switch for the messages of the station: in the view of the favourites. */
+    function renderTell() {
+      var shown = !!pushKey && state.favouritesOnly;
+      var says = "";
+      if (shown && state.tellSays) {
+        says = state.tellSays;
+      } else if (shown && !canTell) {
+        // an iPhone shows messages of a page only where the page is an app
+        says = handheld === "ios" && !installed() ? "tell_ios" : "tell_cannot";
+      } else if (shown && state.told) {
+        says = "tell_on";
+      } else if (shown) {
+        says = window.Notification.permission === "denied" ? "tell_blocked" : "tell_off";
+      }
+      var made = JSON.stringify([state.language, shown, says, !!state.told, state.tellBusy]);
+      if (made === state.madeTell) {
+        return;
+      }
+      state.madeTell = made;
+      tellBar.hidden = !shown;
+      bellLabel.textContent = state.text.tell;
+      bell.setAttribute("aria-pressed", state.told ? "true" : "false");
+      bell.disabled = !canTell || state.tellBusy;
+      tellLine.textContent = says ? state.text[says] : "";
     }
 
     /** The two views of the favourites: there while the station tells dates. */
@@ -3479,8 +3843,11 @@
     tabAhead.addEventListener("click", function () {
       chooseTab("upcoming");
     });
+    bell.addEventListener("click", switchTell);
     favs.addEventListener("click", function () {
       state.favouritesOnly = !state.favouritesOnly;
+      // a word about what went wrong with the messages is said once
+      state.tellSays = "";
       // the star leads to what can be listened to; the dates are a step on
       state.tab = "online";
       renderApp();
@@ -3583,11 +3950,41 @@
         }
         state.favourites = favouritesFrom(event.newValue);
         nameFavourites(state.programme && state.programme.shows);
+        marksChanged();
         renderMessage();
         renderList();
       });
     }
-    window.addEventListener("hashchange", function () {
+    if (alone && canTell) {
+      lookForWorker();
+    }
+    if (pushKey && canTell) {
+      // A message of the station was touched while the player is open:
+      // its worker says where to go.  The episode is news to the page as
+      // well, so the programme is asked for first.
+      navigator.serviceWorker.addEventListener("message", function (event) {
+        var said = event.data || {};
+        var hash = String(said.hash || "");
+        if (said.rastarewind !== "go" || parseHash(hash).episode === null) {
+          return;
+        }
+        refresh().then(function () {
+          if (window.location.hash === hash) {
+            followHash();
+          } else {
+            window.location.hash = hash;
+          }
+        });
+      });
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden && state.tellTimer) {
+          // put away before the service heard of the new marks: said now
+          tellMarks(true);
+        }
+      });
+    }
+    window.addEventListener("hashchange", followHash);
+    function followHash() {
       var asked = parseHash(window.location.hash);
       if (asked.episode === null || !state.loaded) {
         return;
@@ -3609,7 +4006,7 @@
           startPlaying();
         }
       }
-    });
+    }
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden && Date.now() - state.lastRefresh > AWAITING_MS) {
         refresh();

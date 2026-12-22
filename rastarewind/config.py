@@ -12,6 +12,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
 
 
 class ConfigError(Exception):
@@ -49,6 +50,7 @@ _MAIN_KEYS = {
 _EXCLUDE_KEYS = {"show_ids", "show_names"}
 _STATS_KEYS = {"access_log", "keep_days", "studio_file"}
 _APP_KEYS = {"enabled", "name", "icon", "colour", "bars", "layout"}
+_PUSH_KEYS = {"enabled", "contact", "port"}
 _NOTIFY_KEYS = {"silence_minutes", "min_free_gb", "repeat_hours", "telegram", "email"}
 _TELEGRAM_KEYS = {"token_file", "chat_id", "api_url"}
 _EMAIL_KEYS = {"host", "port", "security", "user", "password_file", "sender", "recipients"}
@@ -63,6 +65,10 @@ _COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 TELEGRAM_API = "https://api.telegram.org"
 #: names of this machine: the only ones that may be spoken to unencrypted
 _LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+#: who answers for the messages to devices: an address for mail, or a page
+_CONTACT = re.compile(r"^(mailto:[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+|https://[^\s<>]+)$")
+#: where the service for the devices listens unless the configuration says
+PUSH_PORT = 8791
 
 
 @dataclass(frozen=True)
@@ -96,6 +102,21 @@ class App:
     bars: str = ""
     #: how the app lays itself out
     layout: str = "stage"
+
+
+@dataclass(frozen=True)
+class Push:
+    """
+    Messages to the devices of listeners: a device is told when an episode
+    of a marked show can be listened to.  Off until it is switched on.
+    """
+
+    enabled: bool = False
+    #: told to the push services with every message: whom to write to when
+    #: something is wrong with them ("mailto:..." or "https://...")
+    contact: str = ""
+    #: the port on this machine where the service for the devices listens
+    port: int = PUSH_PORT
 
 
 @dataclass(frozen=True)
@@ -192,6 +213,8 @@ class Config:
     stats: Stats = field(default_factory=Stats)
     #: the player as an app on the home screen, with favourites
     app: App = field(default_factory=App)
+    #: messages to the devices of listeners
+    push: Push = field(default_factory=Push)
 
     @property
     def inbox_dir(self) -> Path:
@@ -262,6 +285,16 @@ class Config:
         """What the notifier remembers from run to run."""
         return self.data_dir / "notify.json"
 
+    @property
+    def push_dir(self) -> Path:
+        """The devices that are told, and the key they know this station by.  Never served."""
+        return self.data_dir / "push"
+
+    @property
+    def origin(self) -> str:
+        """Where the player is, as a browser names the place a page comes from; "" if unknown."""
+        return origin_of(self.public_base_url)
+
     def is_excluded(self, show_id: int, show_name: str = "") -> bool:
         """True for a show that must never be published."""
         if show_id in self.exclude_show_ids:
@@ -313,6 +346,30 @@ def _file(table: dict, key: str, where: str) -> Optional[Path]:
 
 def _is_local(host: str) -> bool:
     return host.strip("[]").lower() in _LOCAL_HOSTS
+
+
+def is_local_url(address: str) -> bool:
+    """True for an address on this machine."""
+    try:
+        return _is_local(urlsplit(address).hostname or "")
+    except ValueError:
+        return False
+
+
+def origin_of(address: str) -> str:
+    """Scheme, host and port of an address, as a browser writes an origin; "" for none."""
+    try:
+        parts = urlsplit(address)
+        port = parts.port
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return ""
+    host = parts.hostname.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    usual = {"http": 80, "https": 443}[parts.scheme]
+    return f"{parts.scheme}://{host}" + ("" if port in (None, usual) else f":{port}")
 
 
 def _telegram(notify: dict) -> Optional[Telegram]:
@@ -413,6 +470,31 @@ def _app(data: dict) -> App:
     )
 
 
+def _push(data: dict, app: App, public_base_url: str) -> Push:
+    where = "push"
+    table = _table(data, "push", _PUSH_KEYS, where)
+    push = Push(
+        enabled=_flag(table, "enabled", False, where),
+        contact=_text(table, "contact", where),
+        port=_number(table, "port", PUSH_PORT, 1024, 65535),
+    )
+    if push.contact and not _CONTACT.match(push.contact):
+        raise ConfigError(
+            f'{where}.contact must be like "mailto:name@example.org" or "https://..."'
+        )
+    if not push.enabled:
+        return push
+    # what is told of are the marked shows, and those come with the app
+    if not app.enabled:
+        raise ConfigError(f"{where} needs the app: switch [app] on as well")
+    if not push.contact:
+        raise ConfigError(f"{where}.contact is required: the push services want to know it")
+    origin = origin_of(public_base_url)
+    if not origin or not (origin.startswith("https://") or is_local_url(public_base_url)):
+        raise ConfigError(f"{where} needs public_base_url, with https: the service asks for it")
+    return push
+
+
 def _notify(data: dict) -> Notify:
     table = _table(data, "notify", _NOTIFY_KEYS, "notify")
     return Notify(
@@ -425,7 +507,7 @@ def _notify(data: dict) -> Notify:
 
 
 def parse_config(data: dict) -> Config:
-    unknown = set(data) - {"rastarewind", "exclude", "notify", "stats", "app"}
+    unknown = set(data) - {"rastarewind", "exclude", "notify", "stats", "app", "push"}
     if unknown:
         raise ConfigError(f"unknown section: {', '.join(sorted(unknown))}")
     main = data.get("rastarewind") or {}
@@ -495,6 +577,7 @@ def parse_config(data: dict) -> Config:
     if not isinstance(show_names, list) or any(not isinstance(n, str) for n in show_names):
         raise ConfigError("exclude.show_names must be a list of names")
 
+    app = _app(data)
     return Config(
         data_dir=Path(data_dir),
         enabled=enabled,
@@ -517,7 +600,8 @@ def parse_config(data: dict) -> Config:
         exclude_show_names=frozenset(n.strip().casefold() for n in show_names if n.strip()),
         notify=_notify(data),
         stats=_stats(data),
-        app=_app(data),
+        app=app,
+        push=_push(data, app, main.get("public_base_url", "").strip()),
     )
 
 

@@ -378,6 +378,140 @@
     check("app: another address, none", core.appStartOf("//example.org/?layout=stage"), "");
     check("app: a script, none", core.appStartOf("javascript:alert(1)"), "");
     check("app: more than the layout, none", core.appStartOf("./?layout=stage&next=x"), "");
+
+    // -- messages of the station -------------------------------------------------
+    var stationKey =
+      "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
+    check("messages: the key of the station", core.pushKeyOf(stationKey), stationKey);
+    check("messages: no key, no messages", core.pushKeyOf(""), "");
+    check("messages: nothing said, none", core.pushKeyOf(null), "");
+    check("messages: a mark nobody filled in, none", core.pushKeyOf("__PUSH__"), "");
+    check("messages: a key too short, none", core.pushKeyOf(stationKey.slice(1)), "");
+    check("messages: other signs, none", core.pushKeyOf(stationKey.slice(1) + "+"), "");
+    var keyBytes = core.keyBytes(stationKey);
+    check("messages: the key as bytes", [keyBytes.length, keyBytes[0], keyBytes[1], keyBytes[64]], [
+      65,
+      4,
+      254,
+      15
+    ]);
+    check("messages: bytes of a short text", Array.prototype.slice.call(core.keyBytes("_-8")), [
+      255,
+      239
+    ]);
+    check("messages: asked with this key", core.sameKey(keyBytes.buffer, keyBytes), true);
+    var otherKey = core.keyBytes(stationKey);
+    otherKey[64] = 0;
+    check("messages: asked with another key", core.sameKey(otherKey.buffer, keyBytes), false);
+    check(
+      "messages: asked with a shorter key",
+      core.sameKey(new Uint8Array(64).buffer, keyBytes),
+      false
+    );
+    check("messages: a browser that does not say", core.sameKey(null, keyBytes), true);
+    var handed = {
+      endpoint: "https://push.example.org/abc",
+      expirationTime: null,
+      keys: { p256dh: "point", auth: "secret", other: "x" }
+    };
+    var deviceSays = {
+      endpoint: "https://push.example.org/abc",
+      keys: { p256dh: "point", auth: "secret" },
+      names: ["Morning Show"],
+      lang: "de"
+    };
+    check(
+      "messages: what the service is told of a device",
+      JSON.parse(core.deviceText(handed, ["Morning Show"], "de")),
+      deviceSays
+    );
+    check(
+      "messages: ... as the browser hands it over",
+      JSON.parse(
+        core.deviceText(
+          {
+            toJSON: function () {
+              return handed;
+            }
+          },
+          ["Morning Show"],
+          "de"
+        )
+      ),
+      deviceSays
+    );
+    check("messages: ... and of none", JSON.parse(core.deviceText(null, [], "en")), {
+      keys: {},
+      names: [],
+      lang: "en"
+    });
+
+    // -- the worker of the page: what it shows for a message ----------------------
+    var worker = window.rastarewindWorker;
+    var news = {
+      v: 1,
+      id: 20,
+      show: " Morning Show ",
+      starts: "2026-06-05T07:00:00.000Z",
+      offset: 120,
+      lang: "en",
+      url: "./?layout=stage#e=20&t=0",
+      icon: "app/icon-192.png"
+    };
+    check("worker: the clock of the station", worker.when(news.starts, 120, "en"), "Fri, Jun 5, 9:00");
+    check("worker: ... in German", worker.when(news.starts, 120, "de"), "Fr., 5. Juni, 9:00");
+    check("worker: ... behind UTC", worker.when(news.starts, -420, "en"), "Fri, Jun 5, 0:00");
+    check("worker: ... across midnight", worker.when(news.starts, -480, "en"), "Thu, Jun 4, 23:00");
+    check("worker: no start, no time", worker.when("soon", 120, "en"), "");
+    check("worker: a new episode", worker.notice(news), {
+      title: "Morning Show",
+      options: {
+        body: "New episode online: Fri, Jun 5, 9:00",
+        lang: "en",
+        data: { url: "./?layout=stage#e=20&t=0" },
+        icon: "app/icon-192.png",
+        tag: "rastarewind-e20"
+      }
+    });
+    var german = worker.notice({ id: 20, show: "Morning Show", starts: news.starts, offset: 120, lang: "de" });
+    check("worker: ... in German", [german.title, german.options.body, german.options.lang], [
+      "Morning Show",
+      "Neue Episode online: Fr., 5. Juni, 9:00",
+      "de"
+    ]);
+    check("worker: ... without a symbol and an address", [german.options.icon, german.options.data], [
+      undefined,
+      { url: "./" }
+    ]);
+    check("worker: the message that tries", worker.notice({ test: true, lang: "de", url: "./" }), {
+      title: "Nachhören",
+      options: {
+        body: "Die Benachrichtigungen funktionieren auf diesem Gerät.",
+        lang: "de",
+        data: { url: "./" }
+      }
+    });
+    var unread = { title: "Listen again", options: { body: "A new episode of your favourites is online.", lang: "en", data: { url: "./" } } };
+    check("worker: a message that cannot be read is shown", worker.notice(null), unread);
+    check("worker: ... and one that is no message", worker.notice("x"), unread);
+    check("worker: ... and one in a language nobody speaks", worker.notice({ lang: "fr", url: 7 }), unread);
+    var scope = "https://rewind.example.org/listen/";
+    check(
+      "worker: a touched message leads to the episode",
+      worker.target("./?layout=stage#e=20&t=0", scope).href,
+      scope + "?layout=stage#e=20&t=0"
+    );
+    check("worker: ... its sign for the page", worker.target("./?layout=stage#e=20&t=0", scope).hash, "#e=20&t=0");
+    check("worker: nothing said: the player", worker.target(null, scope).href, scope);
+    check("worker: never out of the folder", worker.target("../other/", scope).href, scope);
+    check("worker: never to another place", worker.target("https://example.org/x", scope).href, scope);
+    check("worker: ... however it is written", worker.target("//example.org/listen/", scope).href, scope);
+    check("worker: no address at all", worker.target("http://[", scope).href, scope);
+    check(
+      "worker: a folder that begins alike is another one",
+      worker.target("/listen-more/", scope).href,
+      scope
+    );
     check(
       "app: the way to it says what its visitor came for",
       core.installLink("https://rewind.example.org/hoeren/?layout=stage"),

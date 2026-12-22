@@ -144,6 +144,54 @@ def test_no_list_of_a_folder(served):
     assert b"audio.mp3" not in body
 
 
+def test_nothing_is_posted_to_a_public_folder(served):
+    status, _, body = served("/push/subscribe", method="POST", **{"Content-Length": "0"})
+    assert (status, body) == (404, b"")
+
+
+def test_it_stands_before_the_service_for_devices_where_a_station_tells(tmp_path):
+    """What the page of the player sends for the service is answered as the service does."""
+    from rastarewind import push
+    from rastarewind.config import App, Config, Push
+
+    cfg = Config(
+        data_dir=tmp_path / "data",
+        public_base_url="http://localhost:8137/",
+        app=App(enabled=True),
+        push=Push(enabled=True, contact="mailto:tech@example.org"),
+    )
+    cfg.public_dir.mkdir(parents=True)
+    server = devserver.make_server(cfg.public_dir, port=0, quiet=True, push=cfg)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        said = (
+            '{"endpoint": "http://localhost:9000/abc", "keys": {"p256dh": "%s", "auth": "%s"}}'
+            % (push.b64(b"\x04" + bytes(64)), push.b64(bytes(16)))
+        ).encode()
+
+        def post(path: str, origin: str) -> int:
+            connection = http.client.HTTPConnection(*server.server_address[:2], timeout=10)
+            try:
+                headers = {"Origin": origin, "Content-Type": "application/json"}
+                connection.request("POST", path, body=said, headers=headers)
+                response = connection.getresponse()
+                response.read()
+                return response.status
+            finally:
+                connection.close()
+
+        assert post("/push/subscribe", "http://localhost:8137") == 204
+        assert post("/push/subscribe", "http://localhost:9999") == 403
+        assert post("/other", "http://localhost:8137") == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+    with push.Devices(push.db_path(cfg)) as devices:
+        assert devices.count() == 1
+
+
 def test_nothing_from_outside_the_folder(served):
     for path in ("/../secret.txt", "/sub/../../secret.txt", "/%2e%2e/secret.txt"):
         status, _, body = served(path)

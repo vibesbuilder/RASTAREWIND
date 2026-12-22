@@ -640,6 +640,12 @@ def web(name: str) -> str:
     return (player.WEB_DIR / name).read_text(encoding="utf-8")
 
 
+#: a text of the script between its quotation marks, and a text written as
+#: pieces, one to a line
+_PIECE = r'"(?:[^"\\]|\\.)*"'
+_TEXT = re.compile(rf"^      (\w+):\s*((?:{_PIECE}(?:\s*\+\s*)?)+),?$", re.M)
+
+
 def texts() -> dict[str, dict[str, str]]:
     """The texts of the player by language, read out of its script."""
     script = web("player.js")
@@ -648,7 +654,10 @@ def texts() -> dict[str, dict[str, str]]:
     found = {}
     for language in re.findall(r"^    (\w+): \{$", block, re.M):
         part = re.search(rf"^    {language}: \{{\n(.*?)^    \}}", block, re.S | re.M).group(1)
-        found[language] = dict(re.findall(r'^      (\w+): "(.*)",?$', part, re.M))
+        found[language] = {
+            key: "".join(piece[1:-1] for piece in re.findall(_PIECE, value))
+            for key, value in _TEXT.findall(part)
+        }
     return found
 
 
@@ -692,8 +701,8 @@ def test_page_loads_nothing_from_elsewhere_and_runs_no_inline_code():
         assert not re.search(r"https?://(?!www\.w3\.org/2000/svg)", web(name)), name
 
 
-@pytest.mark.parametrize("name", ["player.js", "embed.js"])
-def test_script_sets_text_never_markup_and_runs_nothing_in_the_background(name):
+@pytest.mark.parametrize("name", ["player.js", "embed.js", "sw.js"])
+def test_script_sets_text_never_markup_and_keeps_nothing(name):
     script = web(name)
     for word in (
         "innerHTML",
@@ -705,12 +714,128 @@ def test_script_sets_text_never_markup_and_runs_nothing_in_the_background(name):
         "sessionStorage",
         "document.cookie",
         "indexedDB",
-        "serviceWorker",
         "caches.",
-        "Notification",
         "sendBeacon",
+        "importScripts",
     ):
         assert word not in script, word
+
+
+def test_a_part_of_another_page_runs_nothing_in_the_background():
+    """Messages are a matter of the page of the player; the script for a website knows none."""
+    script = web("embed.js")
+    for word in ("serviceWorker", "Notification", "PushManager", "sw.js", "data-push"):
+        assert word not in script, word
+
+
+def test_the_worker_shows_messages_and_does_nothing_else():
+    worker = web("sw.js")
+    # it answers no request of the page: the page comes from the network as ever
+    for word in ("fetch", "XMLHttpRequest", "WebSocket", "localStorage", "sync", "skipWaiting("):
+        assert (word in worker) is (word == "skipWaiting("), word
+    listened = re.findall(r'self\.addEventListener\("(\w+)"', worker)
+    assert listened == ["install", "activate", "push", "notificationclick"]
+    # every message is shown, also one that cannot be read
+    shown = part(worker, 'self.addEventListener("push"', '("notificationclick"')
+    assert "said = null;" in shown
+    assert "event.waitUntil(self.registration.showNotification(made.title, made.options));" in shown
+    # a touched message leads into the folder of the player, never out of it
+    assert "return asked.href.indexOf(scope) === 0 ? asked : new URL(scope);" in worker
+    touched = worker[worker.index('self.addEventListener("notificationclick"') :]
+    assert "target(event.notification.data && event.notification.data.url, scope);" in touched
+    assert "return self.clients.openWindow(to.href);" in touched
+    assert 'client.postMessage({ rastarewind: "go", hash: to.hash });' in touched
+    # the words of the page, in its two languages
+    for language in LANGUAGES:
+        assert f"    {language}: {{" in worker
+
+
+def test_the_page_has_a_worker_only_where_a_listener_asks_for_messages():
+    script = web("player.js")
+    # only on the page of the player, and only where the station sends messages
+    assert 'var pushKey = kept ? pushKeyOf(root.getAttribute("data-push")) : "";' in script
+    assert 'return /^[A-Za-z0-9_-]{87}$/.test(asked) ? asked : "";' in script
+    # the browser asks in one place, and that is reached from the switch alone
+    assert script.count("requestPermission") == 1
+    assert script.count("askToTell()") == 2
+    switch = part(script, "function switchTell() {", "\n    /**\n     * What this browser has")
+    assert "askToTell()" in switch
+    assert script.count("switchTell") == 2
+    assert 'bell.addEventListener("click", switchTell);' in script
+    # the worker is registered in one place, for the folder of the player
+    assert script.count(".register(") == 1
+    assert '.register(new URL("sw.js", folder).href, { scope: folder })' in script
+    assert script.count("pushManager.subscribe(") == 1
+    asked = part(script, "function addressHere() {", "\n    /** Nothing of the messages stays")
+    assert "userVisibleOnly: true," in asked
+    assert "applicationServerKey: keyBytes(pushKey)" in asked
+    # switched off: the address, the word to the service, and the worker go
+    off = part(switch, "if (state.told) {", "askToTell()")
+    for step in (".unsubscribe()", 'tellService("unsubscribe", gone)', ".then(workerAway)"):
+        assert step in off, step
+    # a station that sends no more: what a browser has from before goes
+    before = part(script, "function lookForWorker() {", "\n    function nameFavourites(")
+    assert "if (!pushKey) {\n            return registration.unregister();" in before
+    assert "if (alone && canTell) {\n      lookForWorker();" in script
+
+
+def test_the_service_is_told_the_marked_names_and_nothing_of_what_was_heard():
+    script = web("player.js")
+    said = part(script, "function deviceText(told, names, language) {", "\n  }\n")
+    for key in ("endpoint: said.endpoint,", "names: names,", "lang: language"):
+        assert key in said, key
+    assert "keys: { p256dh: (said.keys || {}).p256dh, auth: (said.keys || {}).auth }," in said
+    # the address, the two keys, the names, the language: that is all
+    assert part(said, "JSON.stringify({", "});").count(":") == 6
+    # sent to the folder of the player, and to no other place
+    sent = part(script, "function tellService(action, body, last) {", "function tellMarks(")
+    assert '.fetch(folder + "push/" + action, {' in sent
+    assert 'credentials: "omit",' in sent
+    assert script.count('"push/"') == 1
+    for call in (
+        "deviceText(state.told, state.favourites.names, state.language)",
+        "deviceText(told, state.favourites.names, state.language)",
+    ):
+        assert call in script, call
+    assert script.count("deviceText(") == 3
+    # when the marks change, once the listener is done
+    kept = part(script, "function keepFavourites() {", "\n    /** One word to the service")
+    assert "marksChanged();" in kept
+    assert "state.tellTimer = window.setTimeout(tellMarks, TELL_AFTER_MS);" in script
+
+
+def test_the_switch_for_the_messages_is_among_the_favourites():
+    script = web("player.js")
+    drawn = part(script, "function renderTell() {", "\n    /** The two views of the favourites")
+    assert "var shown = !!pushKey && state.favouritesOnly;" in drawn
+    assert 'bell.setAttribute("aria-pressed", state.told ? "true" : "false");' in drawn
+    assert "bell.disabled = !canTell || state.tellBusy;" in drawn
+    # an iPhone shows messages of a page only where the page is an app
+    assert 'says = handheld === "ios" && !installed() ? "tell_ios" : "tell_cannot";' in drawn
+    assert "(stage ? [hint, tabs, tellBar] : [appBar, hint, tabs, tellBar])" in script
+    for language in LANGUAGES:
+        texts = part(script, f"    {language}: {{", "\n    }")
+        for key in (
+            "tell",
+            "tell_off",
+            "tell_on",
+            "tell_blocked",
+            "tell_failed",
+            "tell_ios",
+            "tell_cannot",
+        ):
+            assert f"\n      {key}:" in texts, (language, key)
+    sheet = web("player.css")
+    assert "fill: currentColor;" in block(sheet, '.rr .rr-bell[aria-pressed="true"] svg')
+    assert "background: var(--rr-accent);" in block(sheet, '.rr .rr-bell[aria-pressed="true"]')
+
+
+def test_the_page_lets_its_worker_run_and_says_where_the_key_goes():
+    page = web("index.html")
+    assert "worker-src 'self';" in page
+    assert 'data-app="__APP__" data-push="__PUSH__">' in page
+    assert player.PUSH_MARK == "__PUSH__"
+    assert player.PUSH_MARK not in web("embed.js")
 
 
 def test_the_browser_keeps_the_favourites_and_nothing_else():
@@ -904,7 +1029,7 @@ def test_the_stage_has_the_app_among_its_buttons():
     placed = script[script.index("var order = stage ?") :]
     placed = placed[: placed.index("order.forEach(")]
     # ... and the two views of the favourites, where the days are otherwise
-    assert "(stage ? [hint, tabs] : [appBar, hint, tabs]).forEach(" in placed
+    assert "(stage ? [hint, tabs, tellBar] : [appBar, hint, tabs, tellBar]).forEach(" in placed
     assert "} else if (appUrl && !stage) {" in placed
     # a sign alone says nothing to a screen reader: the words are there for it
     told = script[script.index("function renderApp()") :]
