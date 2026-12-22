@@ -2140,9 +2140,16 @@ a device from before, and with another key; a touched message that finds
 the player open. That browser refuses notifications, so its answers to
 "may this page" and "give me an address" were stood in for.
 
-Not tried: a real push service - what each of them answers for an
-address that is none is taken from what they document, not seen -, a
-real phone, a message on a screen, an iPhone, many devices.
+Seen at one real push service, that of Google: an address that is made
+up - in the form a browser hands over, with keys that are real ones -
+was taken in by the service, written to by the next run and forgotten in
+that run. The push service answered that there is no such device (404
+or 410; the log does not tell them apart).
+
+Not tried: a message that a real push service takes; what the other
+three answer for an address that is none - that is taken from what they
+document -; a real phone, a message on a screen, an iPhone, many
+devices.
 
 ## 6. Telling somebody
 
