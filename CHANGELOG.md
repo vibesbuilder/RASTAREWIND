@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-22
+
 ### Added
 
 - A row of views above the list, in every layout and in the player on a

@@ -15,7 +15,7 @@ takes it in by a script or in a frame.
 A station with another automation system delivers the same files with a
 sender of its own: [docs/DELIVERY.md](docs/DELIVERY.md).
 
-Version 0.2.0 - what changed is in the [changelog](CHANGELOG.md).
+Version 0.3.0 - what changed is in the [changelog](CHANGELOG.md).
 
 ## Features
 
