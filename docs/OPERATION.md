@@ -1382,6 +1382,15 @@ A setting that came with a version goes into the configuration only after
 the program has been updated: an older program refuses a key it does not
 know, and its runs do nothing until the key is gone.
 
+Where notifications are on (section 3), the service that takes in the
+devices goes on with the program it was started with. Start its task
+again after an update:
+
+```powershell
+Stop-ScheduledTask -TaskName 'RASTAREWIND push'
+Start-ScheduledTask -TaskName 'RASTAREWIND push'
+```
+
 ### A longer time online
 
 Episodes can stay online up to 30 days after the day of their broadcast

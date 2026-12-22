@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-22
+
 ### Added
 
 - Notifications, switched on by a new section `[push]` of the

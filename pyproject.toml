@@ -1,6 +1,6 @@
 [project]
 name = "rastarewind"
-version = "0.1.0"
+version = "0.2.0"
 description = "Listen again to the last days of a radio station's programme"
 requires-python = ">=3.11"
 dependencies = []
