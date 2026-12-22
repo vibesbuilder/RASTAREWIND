@@ -18,11 +18,15 @@
   the logo of the station, on a square of a colour that can be set -,
   and the app starts in a layout of its own (`stage` unless set). The
   page of the player offers to be installed where a browser can do it;
-  the player on a website shows a link to the app instead.
+  the player on a website shows a link to the app instead, "More
+  features in the app".
 - Favourites, with the app switched on: a listener marks shows with a
   star, and the list can show the episodes of the marked shows alone,
-  from every day that is online. They are kept in the browser, on the
-  device, and only on the page of the player itself.
+  from every day that is online. A show is marked by its name, so the
+  mark holds for every show called the same - a studio may keep one
+  programme as several shows, one for every hour it is on air. They are
+  kept in the browser, on the device, and only on the page of the
+  player itself.
 - `bars` in `[app]`: the colour of the bars a phone shows around the app
   and of its screen while it starts. Empty - as it is unless set -, the
   bars go with the page: its script names what stands at the upper edge
@@ -59,7 +63,8 @@
   stage, before the one for the link: the list of the favourites - a
   star alone where the player is narrow -, the entry to install and, on
   a website, the link to the app, the last two as a button with the sign
-  of a phone in the colour of the player. The star of a show stands
+  of a phone in the colour of the player; on a website a line below the
+  stage says what the button is for. The star of a show stands
   beside how long the opened episode is. The other two layouts are as
   before.
 - The colour of `[app]` is the colour behind the symbol only; it used to

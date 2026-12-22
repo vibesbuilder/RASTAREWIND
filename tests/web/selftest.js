@@ -193,40 +193,182 @@
     check("pictures: neither", core.picturesOf({ name: "" }, undefined), []);
 
     // -- favourites: what the browser keeps for the page ---------------------
-    check("favourites: nothing kept, none", core.favouritesFrom(null), []);
-    check("favourites: what is kept is read", core.favouritesFrom('{"v":1,"shows":[3,12]}'), [3, 12]);
+    var none = { names: [], shows: [] };
+    check("favourites: nothing kept, nothing marked", core.favouritesFrom(null), none);
+    check(
+      "favourites: what is kept is read",
+      core.favouritesFrom('{"v":1,"shows":[3,12],"names":["Morning Show"],"old":[7]}'),
+      { names: ["Morning Show"], shows: [7] }
+    );
+    check(
+      "favourites: of a player from before, numbers that wait for their names",
+      core.favouritesFrom('{"v":1,"shows":[3,12]}'),
+      { names: [], shows: [3, 12] }
+    );
     check(
       "favourites: written and read again",
-      core.favouritesFrom(core.favouritesText([7, 2, 40])),
-      [7, 2, 40]
+      core.favouritesFrom(
+        core.favouritesText({ names: ["Night Mix", "Morning Show"], shows: [40] }, [7, 2])
+      ),
+      { names: ["Night Mix", "Morning Show"], shows: [40] }
     );
-    check("favourites: only the shows are written", core.favouritesText([7]), '{"v":1,"shows":[7]}');
+    check(
+      "favourites: the names are written, and the shows that carry them",
+      core.favouritesText({ names: ["Morning Show"], shows: [9] }, [7, 2, 9]),
+      '{"v":1,"shows":[9,7,2],"names":["Morning Show"],"old":[9]}'
+    );
+    check(
+      "favourites: a name counts once, however it is written, and only a text is one",
+      core.favouritesFrom(
+        '{"v":1,"names":["Morning Show","morning  show "," ",7,null,"Night Mix"],"old":[]}'
+      ),
+      { names: ["Morning Show", "Night Mix"], shows: [] }
+    );
     check(
       "favourites: a show counts once, and only a number is one",
       core.favouritesFrom('{"v":1,"shows":[3,3,"4",null,2.5,-1,{"id":9},5]}'),
-      [3, 5]
+      { names: [], shows: [3, 5] }
     );
-    check("favourites: no list is no favourite", core.favouritesFrom('{"v":1,"shows":"3"}'), []);
-    check("favourites: of another kind, none", core.favouritesFrom('{"v":2,"shows":[3]}'), []);
-    check("favourites: not what was written here, none", core.favouritesFrom("[3"), []);
-    check("favourites: a list alone, none", core.favouritesFrom("[3,4]"), []);
-    check("favourites: one more", core.favouritesWith([3], 5), [3, 5]);
-    check("favourites: one less", core.favouritesWith([3, 5, 8], 5), [3, 8]);
-    check("favourites: the last one less", core.favouritesWith([3], 3), []);
+    check("favourites: no list is no favourite", core.favouritesFrom('{"v":1,"shows":"3"}'), none);
+    check("favourites: of another kind, none", core.favouritesFrom('{"v":2,"shows":[3]}'), none);
+    check("favourites: not what was written here, none", core.favouritesFrom("[3"), none);
+    check("favourites: a list alone, none", core.favouritesFrom("[3,4]"), none);
+    // a show is what it is called
+    check("favourites: a name as it is compared", core.nameKey("  Morning   SHOW "), "morning show");
+    check(
+      "favourites: no name compares to nothing",
+      [core.nameKey(""), core.nameKey(null), core.nameKey(7)],
+      ["", "", ""]
+    );
+    var called = {
+      1: { name: "Morning Show" },
+      2: { name: "Night Mix" },
+      3: { name: "morning show" },
+      4: { name: "Morning Show Extra" },
+      5: { name: "" }
+    };
+    check(
+      "favourites: every show called like a marked one is marked",
+      core.markedShows({ names: ["Morning Show"], shows: [] }, called),
+      [1, 3]
+    );
+    check(
+      "favourites: and what is still marked by number",
+      core.markedShows({ names: ["Night Mix"], shows: [4] }, called),
+      [2, 4]
+    );
+    check("favourites: nothing marked, no show", core.markedShows(none, called), []);
+    check(
+      "favourites: no programme, no show",
+      core.markedShows({ names: ["Night Mix"], shows: [4] }, null),
+      []
+    );
+    check(
+      "favourites: a show without a name is like no other",
+      core.markedShows({ names: ["Night Mix"], shows: [] }, { 5: { name: "" }, 6: {} }),
+      []
+    );
+    check(
+      "favourites: one more, by its name",
+      core.favouritesWith({ names: ["Night Mix"], shows: [] }, 1, " Morning  Show", [1, 3]),
+      { names: ["Night Mix", "Morning Show"], shows: [] }
+    );
+    check(
+      "favourites: one less, whichever show of the name it is taken from",
+      core.favouritesWith(
+        { names: ["Night Mix", "Morning Show"], shows: [] },
+        3,
+        "morning show",
+        [1, 3]
+      ),
+      { names: ["Night Mix"], shows: [] }
+    );
+    check(
+      "favourites: a mark kept by number goes with the show",
+      core.favouritesWith({ names: ["Night Mix"], shows: [3, 8] }, 3, "morning show", [1, 3]),
+      { names: ["Night Mix"], shows: [8] }
+    );
+    check(
+      "favourites: ... and is one of the name once the name is marked",
+      core.favouritesWith({ names: ["Night Mix"], shows: [3, 8] }, 1, "Morning Show", [1, 3]),
+      { names: ["Night Mix", "Morning Show"], shows: [8] }
+    );
+    check(
+      "favourites: the last one less",
+      core.favouritesWith({ names: ["Night Mix"], shows: [] }, 2, "Night Mix", [2]),
+      none
+    );
+    check(
+      "favourites: a show without a name is marked by its number",
+      core.favouritesWith(none, 5, "", []),
+      { names: [], shows: [5] }
+    );
+    check(
+      "favourites: ... and loses the mark the same way",
+      core.favouritesWith({ names: ["Night Mix"], shows: [5] }, 5, "", []),
+      { names: ["Night Mix"], shows: [] }
+    );
     var many = [];
     for (var show = 0; show < 500; show += 1) {
-      many.push(show);
+      many.push("Show " + show);
     }
-    check("favourites: there is an end to them", core.favouritesWith(many, 900).length, 500);
-    check("favourites: and one of them can still go", core.favouritesWith(many, 4).length, 499);
+    var full = { names: many, shows: [] };
     check(
-      "favourites: more than that is not read",
-      core.favouritesFrom(core.favouritesText(many.concat([900, 901]))).length,
+      "favourites: there is an end to them",
+      core.favouritesWith(full, 900, "One more", [900]).names.length,
       500
     );
-    var listBefore = [3, 5];
-    core.favouritesWith(listBefore, 5);
-    check("favourites: the list handed over stays as it is", listBefore, [3, 5]);
+    check(
+      "favourites: and one of them can still go",
+      core.favouritesWith(full, 4, "show 4", [4]).names.length,
+      499
+    );
+    check(
+      "favourites: more than that is not read",
+      core.favouritesFrom(core.favouritesText({ names: many.concat(["a", "b"]), shows: [] }, []))
+        .names.length,
+      500
+    );
+    // marks of a player from before get their names
+    check(
+      "favourites: a mark by number becomes one of the name",
+      core.favouritesNamed({ names: [], shows: [1, 2] }, called),
+      { names: ["Morning Show", "Night Mix"], shows: [] }
+    );
+    check(
+      "favourites: two shows of one name are one mark",
+      core.favouritesNamed({ names: [], shows: [1, 3] }, called),
+      { names: ["Morning Show"], shows: [] }
+    );
+    check(
+      "favourites: a name that is marked already is not marked twice",
+      core.favouritesNamed({ names: ["MORNING SHOW"], shows: [3] }, called),
+      { names: ["MORNING SHOW"], shows: [] }
+    );
+    check(
+      "favourites: a show the programme does not name waits",
+      core.favouritesNamed({ names: [], shows: [2, 77, 5] }, called),
+      { names: ["Night Mix"], shows: [77, 5] }
+    );
+    var waiting = { names: ["Night Mix"], shows: [77] };
+    check(
+      "favourites: nothing to name, nothing changes",
+      core.favouritesNamed(waiting, called) === waiting,
+      true
+    );
+    check(
+      "favourites: no programme, nothing changes",
+      core.favouritesNamed(waiting, null) === waiting,
+      true
+    );
+    var before = { names: ["Night Mix"], shows: [3] };
+    core.favouritesWith(before, 3, "Morning Show", [1, 3]);
+    core.favouritesNamed(before, called);
+    core.favouritesText(before, [1, 2]);
+    check("favourites: what is handed over stays as it is", before, {
+      names: ["Night Mix"],
+      shows: [3]
+    });
 
     // -- the app: where it starts ---------------------------------------------
     check("app: where it starts", core.appStartOf("./?layout=stage"), "./?layout=stage");
@@ -288,18 +430,32 @@
         })
         .join(",");
     }
-    check("dates: of the marked shows, the soonest first", idsOf(core.upcomingOf(planned, [1, 2], early)), "30,31,32");
-    check("dates: of one show", idsOf(core.upcomingOf(planned, [2], early)), "31");
-    check("dates: no show marked, none", core.upcomingOf(planned, [], early).length, 0);
+    var both = { names: ["night mix", "Morning Show"], shows: [] };
+    var one = { names: ["Morning Show"], shows: [] };
+    check("dates: of the marked shows, the soonest first", idsOf(core.upcomingOf(planned, both, early)), "30,31,32");
+    check("dates: of one show", idsOf(core.upcomingOf(planned, { names: ["Night Mix"], shows: [] }, early)), "31");
+    check("dates: of a show still marked by number", idsOf(core.upcomingOf(planned, { names: [], shows: [2] }, early)), "31");
+    check(
+      "dates: of every show that is called like a marked one",
+      idsOf(
+        core.upcomingOf(
+          { format: 1, shows: { 1: { name: "Morning Show" }, 3: { name: "morning show" } }, episodes: planned.episodes },
+          one,
+          early
+        )
+      ),
+      "30,32,33"
+    );
+    check("dates: no show marked, none", core.upcomingOf(planned, none, early).length, 0);
     check(
       "dates: one that has begun is none",
-      idsOf(core.upcomingOf(planned, [1, 2], Date.parse("2026-03-03T07:00:00Z"))),
+      idsOf(core.upcomingOf(planned, both, Date.parse("2026-03-03T07:00:00Z"))),
       "31,32"
     );
-    check("dates: all passed", core.upcomingOf(planned, [1, 2], Date.parse("2026-03-09T00:00:00Z")).length, 0);
-    check("dates: nothing loaded", core.upcomingOf(null, [1], early).length, 0);
-    check("dates: a file of another layout", core.upcomingOf({ format: 2, episodes: planned.episodes }, [1], early).length, 0);
-    check("dates: a file without a list", core.upcomingOf({ format: 1 }, [1], early).length, 0);
+    check("dates: all passed", core.upcomingOf(planned, both, Date.parse("2026-03-09T00:00:00Z")).length, 0);
+    check("dates: nothing loaded", core.upcomingOf(null, one, early).length, 0);
+    check("dates: a file of another layout", core.upcomingOf({ format: 2, episodes: planned.episodes }, one, early).length, 0);
+    check("dates: a file without a list", core.upcomingOf({ format: 1 }, one, early).length, 0);
     check("dates: the file the programme names", core.upcomingName({ upcoming: "upcoming.json" }), "upcoming.json");
     check("dates: a programme that names none", core.upcomingName({ episodes: [] }), "");
     check("dates: no programme yet", core.upcomingName(null), "");

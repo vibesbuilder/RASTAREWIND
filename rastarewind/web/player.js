@@ -125,7 +125,8 @@
       install_offer: "Put this player on your device as an app?",
       not_now: "Not now",
       close: "Close",
-      open_app: "Open as app"
+      open_app: "Open as app",
+      more_in_app: "More features in the app"
     },
     de: {
       title: "Nachhören",
@@ -199,7 +200,8 @@
       install_offer: "Diesen Player als App auf dein Gerät holen?",
       not_now: "Nicht jetzt",
       close: "Schließen",
-      open_app: "Als App öffnen"
+      open_app: "Als App öffnen",
+      more_in_app: "Mehr Funktionen in der App"
     }
   };
 
@@ -618,26 +620,97 @@
   var MOST_FAVOURITES = 500;
 
   /**
-   * The shows a listener has marked, from what the browser kept for the
-   * page: their numbers, each once.  Anything else that lies there - of an
-   * older player, or written by hand - is no list and counts as none.
+   * The name of a show as it is compared.  To a listener a show is what
+   * it is called: a studio may keep one programme as several shows - one
+   * for every hour it is on air - and a mark is meant for all of them.
+   * Capital letters and spaces make no other show.
+   */
+  function nameKey(name) {
+    var said = typeof name === "string" ? name : "";
+    if (said.normalize) {
+      said = said.normalize("NFC");
+    }
+    return said.replace(/\s+/g, " ").trim().toLowerCase();
+  }
+
+  /**
+   * What a listener has marked, from what the browser kept for the page:
+   * the names of shows, each once (``names``) - and the numbers of shows
+   * marked in a player from before, which kept numbers, as long as their
+   * names are not known (``shows``).  Anything else that lies there -
+   * written by hand, or of another kind - counts as nothing marked.
    */
   function favouritesFrom(kept) {
-    var found = [];
-    var shows = [];
+    var found = { names: [], shows: [] };
+    var read = null;
     try {
-      var read = JSON.parse(String(kept || ""));
-      shows = read && read.v === 1 && Array.isArray(read.shows) ? read.shows : [];
+      read = JSON.parse(String(kept || ""));
     } catch (error) {
-      shows = [];
+      read = null;
     }
-    shows.forEach(function (id) {
+    if (!read || read.v !== 1) {
+      return found;
+    }
+    // without names it was written by a player from before: all by number
+    var named = Array.isArray(read.names);
+    var keys = [];
+    (named ? read.names : []).forEach(function (name) {
+      var key = nameKey(name);
+      if (key && keys.indexOf(key) < 0 && found.names.length < MOST_FAVOURITES) {
+        keys.push(key);
+        found.names.push(name);
+      }
+    });
+    var shows = named ? read.old : read.shows;
+    (Array.isArray(shows) ? shows : []).forEach(function (id) {
       var whole = typeof id === "number" && isFinite(id) && Math.floor(id) === id && id >= 0;
-      if (whole && found.indexOf(id) < 0 && found.length < MOST_FAVOURITES) {
-        found.push(id);
+      if (whole && found.shows.indexOf(id) < 0 && found.shows.length < MOST_FAVOURITES) {
+        found.shows.push(id);
       }
     });
     return found;
+  }
+
+  /**
+   * Of the shows a programme names (by number): the numbers of those a
+   * listener has marked - every show called like a marked name, and what
+   * is still marked by number.
+   */
+  function markedShows(marked, shows) {
+    var keys = marked.names.map(nameKey);
+    return Object.keys(shows || {})
+      .map(Number)
+      .filter(function (id) {
+        var key = nameKey(shows[id] && shows[id].name);
+        return marked.shows.indexOf(id) >= 0 || (!!key && keys.indexOf(key) >= 0);
+      });
+  }
+
+  /**
+   * The marks of a player from before, by name: where ``shows`` (of a
+   * programme, by number) names a show that is marked by number, its name
+   * is marked instead.  A number whose show is not named there waits.
+   * Where nothing changes, what was given comes back.
+   */
+  function favouritesNamed(marked, shows) {
+    var names = marked.names.slice();
+    var keys = names.map(nameKey);
+    var waiting = marked.shows.filter(function (id) {
+      var name = shows && shows[id] && shows[id].name;
+      var key = nameKey(name);
+      if (!key) {
+        return true;
+      }
+      if (keys.indexOf(key) < 0) {
+        if (names.length >= MOST_FAVOURITES) {
+          return true;
+        }
+        keys.push(key);
+        names.push(name.replace(/\s+/g, " ").trim());
+      }
+      return false;
+    });
+    return waiting.length === marked.shows.length ? marked : { names: names, shows: waiting };
   }
 
   /**
@@ -652,14 +725,15 @@
 
   /**
    * When the marked shows are on air next: of what is planned (the document
-   * of that file), the episodes of ``shows`` that begin after ``nowMs``, the
-   * soonest first.  A date that has passed is none, whatever the file says:
-   * it can be hours old.
+   * of that file), the episodes of the shows ``marked`` that begin after
+   * ``nowMs``, the soonest first.  A date that has passed is none, whatever
+   * the file says: it can be hours old.
    */
-  function upcomingOf(planned, shows, nowMs) {
+  function upcomingOf(planned, marked, nowMs) {
     if (!planned || planned.format !== FORMAT || !Array.isArray(planned.episodes)) {
       return [];
     }
+    var shows = markedShows(marked, planned.shows).concat(marked.shows);
     return planned.episodes
       .filter(function (episode) {
         return (
@@ -674,18 +748,47 @@
       });
   }
 
-  /** What the browser keeps for the page: the marked shows and nothing else. */
-  function favouritesText(shows) {
-    return JSON.stringify({ v: 1, shows: shows });
+  /**
+   * What the browser keeps for the page: the marked names, the numbers
+   * that wait for their names (``old``) - and nothing else of a listener.
+   * ``shows`` is there for a player from before, which reads numbers: the
+   * shows that carry a mark (``carrying``), so that no mark is lost to it.
+   */
+  function favouritesText(marked, carrying) {
+    var shows = marked.shows.slice();
+    (carrying || []).forEach(function (id) {
+      if (shows.indexOf(id) < 0 && shows.length < MOST_FAVOURITES) {
+        shows.push(id);
+      }
+    });
+    return JSON.stringify({ v: 1, shows: shows, names: marked.names, old: marked.shows });
   }
 
-  /** The marked shows with one more, or with one less if it was among them. */
-  function favouritesWith(shows, id) {
-    var at = shows.indexOf(id);
-    if (at >= 0) {
-      return shows.slice(0, at).concat(shows.slice(at + 1));
+  /**
+   * The marks after the star of a show was pressed: without the show if it
+   * was marked, with it if not.  A show is marked by its name, so the mark
+   * holds for every show called the same.  ``same`` are the numbers of
+   * those shows, as far as a programme names them: a mark still kept by
+   * number goes with the name.  A show without a name is marked by number.
+   */
+  function favouritesWith(marked, id, name, same) {
+    var key = nameKey(name);
+    var numbers = (same || []).concat([id]);
+    var names = marked.names.filter(function (kept) {
+      return !key || nameKey(kept) !== key;
+    });
+    var shows = marked.shows.filter(function (kept) {
+      return numbers.indexOf(kept) < 0;
+    });
+    if (names.length < marked.names.length || marked.shows.indexOf(id) >= 0) {
+      return { names: names, shows: shows };
     }
-    return shows.length < MOST_FAVOURITES ? shows.concat([id]) : shows;
+    if (key) {
+      return names.length < MOST_FAVOURITES
+        ? { names: names.concat([name.replace(/\s+/g, " ").trim()]), shows: shows }
+        : marked;
+    }
+    return shows.length < MOST_FAVOURITES ? { names: names, shows: shows.concat([id]) } : marked;
   }
 
   /**
@@ -811,9 +914,12 @@
     colourOf: colourOf,
     pictureOf: pictureOf,
     picturesOf: picturesOf,
+    nameKey: nameKey,
     favouritesFrom: favouritesFrom,
     favouritesText: favouritesText,
     favouritesWith: favouritesWith,
+    favouritesNamed: favouritesNamed,
+    markedShows: markedShows,
     upcomingName: upcomingName,
     upcomingOf: upcomingOf,
     appStartOf: appStartOf,
@@ -1077,8 +1183,10 @@
       /** stage: the pictures beside what plays were chosen from, and those still to be tried */
       art: "",
       artLeft: [],
-      /** the shows the listener has marked, and whether the list shows only theirs */
-      favourites: kept ? favouritesFrom(kept.getItem(keptAs)) : [],
+      /** what the listener has marked, and whether the list shows only that */
+      favourites: favouritesFrom(kept ? kept.getItem(keptAs) : null),
+      /** the shows of the programme that carry a mark, by number */
+      carrying: [],
       favouritesOnly: false,
       /** of the favourites: what is online ("online"), or when they are on air next */
       tab: "online",
@@ -1195,6 +1303,13 @@
     var hint = element("p", "rr-hint");
     hint.setAttribute("role", "status");
     hint.hidden = true;
+    // As a part of another page the stage has a sign for the app among
+    // its buttons, and a sign says little: a line below says what for.
+    var more = element("p", "rr-more");
+    var moreLink = element("a");
+    moreLink.target = "_blank";
+    moreLink.rel = "noopener";
+    more.appendChild(moreLink);
     // The favourites, twice: what is online of them, and when they are on
     // air next - where the station tells what it has planned.
     var tabs = element("div", "rr-tabs");
@@ -1237,6 +1352,7 @@
     } else if (appUrl) {
       // there the app is offered at once: that is what the link is for
       open.href = installLink(appUrl);
+      moreLink.href = open.href;
       ofApp = [open];
     }
     if (!stage) {
@@ -1368,6 +1484,8 @@
       });
     } else if (appUrl && !stage) {
       order.splice(order.indexOf(list) + 1, 0, appBar);
+    } else if (appUrl) {
+      order.splice(order.indexOf(days), 0, more);
     }
     order.forEach(function (part) {
       inner.appendChild(part);
@@ -1496,8 +1614,38 @@
       image.src = new URL(picture.path, programmeUrl).href;
     }
 
+    /** A show is a favourite when it is called like a marked one. */
     function isFavourite(show) {
-      return state.favourites.indexOf(Number(show)) >= 0;
+      var id = Number(show);
+      return state.carrying.indexOf(id) >= 0 || state.favourites.shows.indexOf(id) >= 0;
+    }
+
+    function hasFavourites() {
+      return state.favourites.names.length + state.favourites.shows.length > 0;
+    }
+
+    /** The browser keeps what is marked - as far as it keeps anything. */
+    function keepFavourites() {
+      try {
+        kept.setItem(keptAs, favouritesText(state.favourites, state.carrying));
+      } catch (error) {
+        // the browser keeps no more: the mark holds as long as the page is open
+      }
+    }
+
+    /**
+     * Which shows carry a mark is said anew - and a mark that a player
+     * from before kept by the number of a show becomes one of its name,
+     * where ``shows`` (of the programme, or of what is planned) names it.
+     */
+    function nameFavourites(shows) {
+      var named = favouritesNamed(state.favourites, shows);
+      var learnt = named !== state.favourites;
+      state.favourites = named;
+      state.carrying = markedShows(named, state.programme && state.programme.shows);
+      if (learnt && kept) {
+        keepFavourites();
+      }
     }
 
     /** The station tells what it has planned, and this page has favourites to tell it for. */
@@ -1548,6 +1696,7 @@
           }
           state.upcoming = planned;
           state.upcomingFailed = false;
+          nameFavourites(planned.shows);
         })
         .catch(function () {
           // what was loaded before stays; the next look asks again
@@ -1681,8 +1830,10 @@
         open.title = text.open_app;
         install.setAttribute("aria-label", text.install);
         install.title = text.install;
+        moreLink.textContent = text.more_in_app;
       } else {
-        open.textContent = text.open_app;
+        // the link of another page says at once what it leads to
+        open.textContent = text.more_in_app;
         install.textContent = text.install;
       }
       // Offered where the browser says it can install the page, and on a
@@ -1760,23 +1911,27 @@
     /** Mark a show, or take the mark away; the browser keeps what is marked. */
     function toggleFavourite(show) {
       var id = Number(show);
-      state.favourites = favouritesWith(state.favourites, id);
-      try {
-        kept.setItem(keptAs, favouritesText(state.favourites));
-      } catch (error) {
-        // the browser keeps no more: the mark holds as long as the page is open
-      }
+      // the mark is one of the show's name: it holds for every show called so
+      var name = (state.programme.shows[id] || {}).name;
+      var called = { names: [name], shows: [] };
+      var same = markedShows(called, state.programme.shows).concat(
+        markedShows(called, state.upcoming && state.upcoming.shows)
+      );
+      state.favourites = favouritesWith(state.favourites, id, name, same);
+      state.carrying = markedShows(state.favourites, state.programme.shows);
+      keepFavourites();
       // The list is not made anew: the listener is on the star.  An
       // episode whose show lost its mark stays in the list of the
       // favourites until that list is opened again.
       Array.prototype.forEach.call(list.children, function (item) {
-        if (item.getAttribute("data-show") !== String(id)) {
+        var number = item.getAttribute("data-show");
+        if (number === null || item.getAttribute("data-ahead") === "true") {
           return;
         }
-        item.setAttribute("data-favourite", isFavourite(id) ? "true" : "false");
+        item.setAttribute("data-favourite", isFavourite(number) ? "true" : "false");
         var star = item.querySelector(".rr-fav");
         if (star) {
-          wearStar(star, id);
+          wearStar(star, number);
         }
       });
       renderMessage();
@@ -1800,7 +1955,7 @@
       } else if (!state.loaded) {
         text = state.text.loading;
       } else if (showsAhead()) {
-        if (!state.favourites.length) {
+        if (!hasFavourites()) {
           text = state.text.favourites_none;
         } else if (!state.upcoming) {
           text = state.upcomingFailed ? state.text.upcoming_failed : state.text.loading;
@@ -1812,9 +1967,7 @@
       } else if (state.notice) {
         text = state.notice;
       } else if (state.favouritesOnly && !favouriteEpisodes().length) {
-        text = state.favourites.length
-          ? state.text.favourites_nothing
-          : state.text.favourites_none;
+        text = hasFavourites() ? state.text.favourites_nothing : state.text.favourites_none;
       }
       message.hidden = !text;
       if (!text) {
@@ -2939,6 +3092,7 @@
       state.programme = document_;
       state.loaded = true;
       state.failed = false;
+      nameFavourites(document_.shows);
       if (!chosen && TEXT[document_.language]) {
         state.language = document_.language;
         state.text = TEXT[document_.language];
@@ -3428,6 +3582,7 @@
           return;
         }
         state.favourites = favouritesFrom(event.newValue);
+        nameFavourites(state.programme && state.programme.shows);
         renderMessage();
         renderList();
       });

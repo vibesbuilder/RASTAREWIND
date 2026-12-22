@@ -1572,9 +1572,9 @@ question, the entry asks it. On a phone without that, the entry says where
 the browser has it: behind the share button on an iPhone, in the menu
 elsewhere. A browser on a computer that hands nothing over gets no entry,
 and inside the app there is none. As a part of a website - by a script or
-in a frame - the player ends with one link, "Open as app", to the address
-the app starts at, in a new window: a part of another page cannot be
-installed, and a frame may not ask.
+in a frame - the player has a link, "More features in the app", to the
+address the app starts at, in a new window: a part of another page cannot
+be installed, and a frame may not ask.
 
 **The page asks.** The page cannot let the browser ask by itself: a
 browser takes that only right after a touch of the very page. So the page
@@ -1626,14 +1626,41 @@ other two layouts have no player before an episode is chosen, so there
 the favourites and the entry stand in a row above the days, and the link
 of a website below the episodes.
 
+**What the app is for.** A visitor of a website does not know that there
+is an app, nor what a sign of a phone would give them. So the link says
+it in words, "More features in the app": in the other two layouts these
+are the words of the link, and in the stage layout a line below the
+stage - a link of its own to the same address, at the end where the
+button is. Below the stage for the reason the word on installing stands
+there. The words name no feature: what the app can do is one station's
+choice and grows, and a line that promises what is not there is worse
+than one that promises little. The page of the player has no such line;
+it is the app.
+
 **Favourites.** A listener marks shows, and the list can show the episodes
 of the marked shows alone: from every day that is online, the newest
 first, with a heading where a day begins.
 
+- **A show is what it is called.** A studio may keep one programme as
+  several shows - the news, as one show for every hour they are on air -,
+  and nothing a listener sees tells them apart. So a mark is one of a
+  name: the star of one show marks every show called the same, in the
+  list, among the dates ahead (section 5.15), and a show that comes
+  under that name later. Names are compared without regard to capital
+  letters and to the spaces in and around them (`nameKey`); nothing else
+  makes two names one. The cost: a show that gets another name loses its
+  mark.
 - **Kept by the browser, on the device** (`localStorage`, one entry named
-  after the folder of the player): the numbers of the marked shows.
+  after the folder of the player): the names of the marked shows.
   Nothing of what was heard, no moment, no day. The server never learns
   of them. It is the one thing the player keeps in a browser.
+- **A player from before kept the numbers of shows**, and what it wrote
+  is read: a number becomes the name of its show as soon as the
+  programme, or what is planned, names that show, and waits until then
+  (`old`) - still a mark of that one show. And what is written carries
+  `shows` as before: the numbers of the shows that carry a mark. That is
+  what a player from before reads, so a way back to it loses no mark;
+  what it writes then is taken over by name again.
 - **Only on the page of the player, and only with the app switched on.**
   As a part of a website the script would keep its entry under the
   address of that website, in the browser of its visitors; and what a
@@ -1648,9 +1675,10 @@ first, with a heading where a day begins.
 - **Taking a mark away does not rebuild the list.** The listener is on
   the star at that moment and may put it back. The list of the favourites
   is made anew when it is opened the next time.
-- **What is kept is read with suspicion**: only a list of whole numbers
-  written this way counts, 500 at the most. A browser that keeps nothing
-  for the page has no favourites, and nothing else is different there.
+- **What is kept is read with suspicion**: only names and whole numbers
+  written this way count, 500 of each at the most. A browser that keeps
+  nothing for the page has no favourites, and nothing else is different
+  there.
 - **A link to an episode outside the favourites** leaves their list: the
   days come back, where the episode can be seen.
 - A browser may empty what a page keeps after a time without a visit.
@@ -1680,6 +1708,22 @@ it that one can see through, was looked at at 16 and 32 points on a light
 and on a dark ground: the logo from edge to edge, nothing behind it. The self-test covers reading and writing the
 list (`favouritesFrom`, `favouritesWith`) and the address the app starts
 at (`appStartOf`).
+
+Marks by name were tried in the same browser with a generated programme
+in which two shows were given one name by hand: what a player from
+before had kept, the number of one of them and a number of no show,
+became a mark of the name when the page opened, and the other number
+waited; both shows wore the star, in the days, in the list of the
+favourites and among the dates ahead; the star of either took the mark
+from both and gave it back. The self-test covers the names as they are
+compared, which shows carry a mark, the numbers of a player from before
+and what such a player reads of what is written now (`nameKey`,
+`markedShows`, `favouritesNamed`, `favouritesText`). The line below the
+stage was looked at on a page with the player by a script and in a
+frame, at desktop width and at an emulated phone width, and the words
+of the link in the other two layouts; the page of the player had no
+line. Not tried: a phone, and a player from before opened in a browser
+after this one had written.
 
 The question of the page, with the question of a browser put on by
 hand: on the emulated phone it came in every layout, in light and in

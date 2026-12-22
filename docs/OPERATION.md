@@ -327,7 +327,7 @@ is installed, and never inside the app. Good to know:
   sheet comes for those who have the app as well.
 - On a computer nobody is asked unasked; the entry is there.
 
-The player on the website (section 8) shows a link "Open as app": it
+The player on the website (section 8) shows a link to the app: it
 opens the page of the player and tells it what its visitor came for. That
 visitor is asked by the same sheet, on a computer too. Nearer a website
 cannot bring its visitors: a browser lets a page ask its question only
@@ -341,14 +341,24 @@ The other two layouts have no player before an episode is chosen: there
 the entry stands in a row above the days, and the link below the
 episodes.
 
+The link says what the app is good for: "More features in the app"
+("Mehr Funktionen in der App" in German). In the other two layouts these
+are the words of the link. In the stage layout, where the link is a sign,
+they stand as a line below the stage, and the line leads where the
+button leads.
+
 **Favourites.** With the app switched on, an opened episode has a star for
 its show, and a button "Favourites" shows the episodes of the marked shows
-alone, from every day that is online. This is on the page of the player
-and in the app - not in the player on the website. In the stage layout
-the button stands among the buttons of the stage - a star alone, where
-the player is narrow - and the star of a show beside how long the opened
-episode is. In the other two layouts the button stands above the days,
-and the star below what is said about the episode.
+alone, from every day that is online. A show is marked by its name: where
+the studio keeps one programme as several shows of the same name - the
+news, as one show for every hour they are on air -, the star of one marks
+them all, and one that is added later under that name is marked too.
+Capital letters and spaces make no other name. This is on the page of
+the player and in the app - not in the player on the website. In the
+stage layout the button stands among the buttons of the stage - a star
+alone, where the player is narrow - and the star of a show beside how
+long the opened episode is. In the other two layouts the button stands
+above the days, and the star below what is said about the episode.
 
 **Coming up.** Where the studio delivers what it has planned
 ([RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md)), the
@@ -944,10 +954,12 @@ was asked - the address of the website, not the page, unless the website
 has decided otherwise. The counting of who listened does not read it.
 
 Where the player is offered as an app (section 3), the player on the
-website ends with a link "Open as app" - by a script and in a frame
-alike. It opens the page of the player in a new window, which asks there
-whether the app shall be installed. The website itself gets no star and
-keeps nothing in the browser of its visitors.
+website has a link to it, "More features in the app" - by a script and
+in a frame alike: below the episodes, and in the stage layout a button
+of the stage with a line of these words below it. It opens the page of
+the player in a new window, which asks there whether the app shall be
+installed. The website itself gets no star and keeps nothing in the
+browser of its visitors.
 
 Not for this way: an element that a website puts into the page after it
 has been read; a bar that the website keeps at the upper edge of the

@@ -798,6 +798,20 @@ body > .rr > .rr-inner {
   color: var(--rr-link);
 }
 
+/* The stage as a part of another page: the line below it that says what
+   the sign of the app among its buttons is for, at the end where the
+   sign is. */
+.rr-more {
+  margin: 0;
+  padding: var(--rr-space) var(--rr-pad) 0;
+  font-size: 0.875em;
+  text-align: right;
+}
+
+.rr .rr-more a {
+  color: var(--rr-link);
+}
+
 /* the star of the show, below what is said about the episode (list, schedule) */
 .rr-about .rr-marking {
   margin: calc(var(--rr-space) * 1.25) 0 calc(var(--rr-space) * 0.5);

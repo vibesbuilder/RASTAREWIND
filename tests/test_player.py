@@ -725,10 +725,11 @@ def test_the_browser_keeps_the_favourites_and_nothing_else():
     # one entry, named after the folder of the player
     assert script.count("keptAs =") == 1
     assert '"rastarewind:" + new URL(".", programmeUrl).pathname + ":favourites"' in script
-    # written in one place: the numbers of the marked shows, nothing of what was heard
+    # written in one place: the names of the marked shows, nothing of what was heard
     assert script.count(".setItem(") == 1
-    assert "kept.setItem(keptAs, favouritesText(state.favourites));" in script
-    assert "return JSON.stringify({ v: 1, shows: shows });" in script
+    assert "kept.setItem(keptAs, favouritesText(state.favourites, state.carrying));" in script
+    written = "JSON.stringify({ v: 1, shows: shows, names: marked.names, old: marked.shows });"
+    assert written in script
     # read when the page opens, and when another window of the browser has written
     assert script.count(".getItem(") == 2
     assert script.count('addEventListener("storage"') == 1
@@ -737,6 +738,38 @@ def test_the_browser_keeps_the_favourites_and_nothing_else():
     about = script[script.index("function renderAbout(") :]
     about = about[: about.index("\n    function ", 10)]
     assert "if (kept) {" in about and "toggleFavourite(episode.show);" in about
+
+
+def test_a_show_is_a_favourite_by_its_name():
+    """A studio may keep one programme as several shows: a mark is for all of them."""
+    script = web("player.js")
+    # compared as a listener reads it: capitals and spaces make no other show
+    assert 'return said.replace(/\\s+/g, " ").trim().toLowerCase();' in script
+    # which shows carry a mark is said from the names: with every programme, and at a star
+    named = part(script, "function nameFavourites(", "\n    }\n")
+    assert "state.carrying = markedShows(named, state.programme && state.programme.shows);" in named
+    assert "nameFavourites(document_.shows);" in part(script, "function apply(", "makeClock(")
+    assert "nameFavourites(planned.shows);" in part(script, "function loadUpcoming(", ".catch(")
+    carried = "return state.carrying.indexOf(id) >= 0 || state.favourites.shows.indexOf(id) >= 0;"
+    assert carried in script
+    # a mark that a player from before kept by number is kept by name, once the show is named
+    assert "var named = favouritesNamed(state.favourites, shows);" in named
+    assert "if (learnt && kept) {" in named and "keepFavourites();" in named
+    # the star of one show marks all that are called the same, in what is planned too ...
+    pressed = part(script, "function toggleFavourite(", "\n    }\n")
+    assert "markedShows(called, state.programme.shows)" in pressed
+    assert "markedShows(called, state.upcoming && state.upcoming.shows)" in pressed
+    assert "favouritesWith(state.favourites, id, name, same);" in pressed
+    # ... and every row of the list shows it, not those of the one show alone
+    assert 'item.setAttribute("data-favourite", isFavourite(number) ? "true" : "false");' in pressed
+    assert "String(id)" not in pressed
+    # a player from before reads numbers: it finds the shows that carry a mark
+    text = part(script, "function favouritesText(", "\n  }\n")
+    assert "(carrying || []).forEach(" in text and "shows.push(id);" in text
+    # another window of the browser has written: read, and named, the same way
+    heard = part(script, 'addEventListener("storage"', "renderList();")
+    assert "state.favourites = favouritesFrom(event.newValue);" in heard
+    assert "nameFavourites(state.programme && state.programme.shows);" in heard
 
 
 def test_the_dates_of_the_favourites_stand_in_a_view_of_their_own():
@@ -803,6 +836,33 @@ def test_as_a_part_of_another_page_the_app_is_one_link():
     assert 'open.target = "_blank";' in built and 'open.rel = "noopener";' in built
     # the script for another website passes on where the app starts
     assert 'root.setAttribute("data-app", APP);' in web("embed.js")
+
+
+def test_as_a_part_of_another_page_the_player_says_what_the_app_is_for():
+    script = web("player.js")
+    assert 'more_in_app: "More features in the app"' in script
+    assert 'more_in_app: "Mehr Funktionen in der App"' in script
+    # the stage has a sign among its buttons, and a sign says little: a line below the stage
+    assert 'var more = element("p", "rr-more");' in script
+    assert "moreLink.textContent = text.more_in_app;" in script
+    placed = part(script, "if (appUrl && alone) {", "order.forEach(")
+    assert "} else if (appUrl && !stage) {" in placed
+    # ... on another page only: the page of the player itself comes first, and has none
+    last = placed[placed.index("} else if (appUrl) {") :]
+    assert "order.splice(order.indexOf(days), 0, more);" in last
+    assert script.count("0, more);") == 1
+    # it leads where the sign leads, in a new window that knows nothing of the page
+    built = part(script, "} else if (appUrl) {", "var list = element(")
+    assert "moreLink.href = open.href;" in built
+    assert 'moreLink.target = "_blank";' in script and 'moreLink.rel = "noopener";' in script
+    # the other layouts have the link in words: there the link itself says it
+    assert "open.textContent = text.more_in_app;" in script
+    assert "open.textContent = text.open_app;" not in script
+    # what the sign does is still said as its name
+    assert 'open.setAttribute("aria-label", text.open_app);' in script
+    assert ".rr-more {" in web("player.css")
+    # nothing of it in the script for another website: the player brings it
+    assert "more" not in web("embed.js").lower().replace("no more", "")
 
 
 def test_installing_is_offered_where_it_can_be_done_and_not_inside_the_app():
@@ -1112,7 +1172,7 @@ def test_at_the_end_of_an_episode_the_player_goes_on_with_the_next():
     assert ended.index("var went = playOn();") < ended.index("refresh().then(")
     # ... and once more with the programme as it is then, if nothing was known before
     assert "if (!went && state.source === ended) {" in ended
-    on = part(script, "function playOn() {", 'audio.addEventListener("loadedmetadata"')
+    on = part(script, "function playOn() {", "\n    function goTo(")
     # switched off, nothing at its end, playing, or being repaired: not then
     for word in ("!playOnMs", "!state.atEnd", "state.wantPlay", "state.recovering"):
         assert word in on[: on.index("return false;")], word
