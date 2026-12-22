@@ -612,8 +612,10 @@ def test_as_a_part_of_another_page_the_app_is_one_link():
     alone, part = built.split("if (alone) {")[1].split("} else if (appUrl) {")
     assert "ofApp = [favs, install];" in alone
     part = part[: part.index("}")]
-    assert "open.href = appUrl;" in part and "ofApp = [open];" in part
-    assert "favs" not in part and "install" not in part
+    # ... and that says there what its visitor came for
+    assert "open.href = installLink(appUrl);" in part and "ofApp = [open];" in part
+    # neither the favourites nor the button that installs
+    assert not re.search(r"\b(favs|install)\b", part)
     # a new window, which knows nothing of the page it was opened from
     assert 'open.target = "_blank";' in built and 'open.rel = "noopener";' in built
     # the script for another website passes on where the app starts
@@ -658,7 +660,7 @@ def test_the_stage_has_the_app_among_its_buttons():
     assert "if (!stage) {" in built and "appBar.appendChild(part);" in built
     placed = script[script.index("var order = stage ?") :]
     placed = placed[: placed.index("order.forEach(")]
-    assert "(stage ? [hint] : [appBar, hint]).forEach(" in placed
+    assert "(stage ? [offer, hint] : [appBar, offer, hint]).forEach(" in placed
     assert "} else if (appUrl && !stage) {" in placed
     # a sign alone says nothing to a screen reader: the words are there for it
     told = script[script.index("function renderApp()") :]
@@ -688,8 +690,97 @@ def test_on_the_stage_the_star_of_a_show_stands_beside_how_long_it_is():
     marked = about[about.index("if (kept) {") :]
     assert marked.index("if (stage) {") < marked.index("length.appendChild(star);")
     assert marked.index("length.appendChild(star);") < marked.index('"rr-marking"')
-    rule = block(sheet, '.rr[data-layout="stage"] .rr-length .rr-fav')
+    stage = '.rr[data-layout="stage"] '
+    rule = block(sheet, f"{stage}.rr-length .rr-fav,\n{stage}.rr-length .rr-fav:hover")
     assert "vertical-align: middle" in rule and "margin-left:" in rule
+    # a button as the stage has them: on a card the line of a chip is hardly seen
+    buttons = block(sheet, f"{stage}.rr-button")
+    for line in ("border-color: transparent;", "background: var(--rr-bg);"):
+        assert line in rule and line in buttons, line
+
+
+def test_who_takes_the_way_to_the_app_on_another_page_is_asked_to_install_it():
+    """One touch before the browser asks itself: a page may ask only after a touch of it."""
+    sheet, script = web("player.css"), web("player.js")
+    # the address says what the visitor came for, and loses the word at once
+    came = part(script, "var came = ", "// Favourites:")
+    assert "var came = !inPage && wantsInstall(window.location.search);" in script
+    assert "window.history.replaceState(" in came
+    assert "withoutInstall(window.location.search) + window.location.hash" in came
+    # only where the page can be installed at all
+    assert "came: came && alone && !!appUrl," in script
+    asked = part(
+        script, 'addEventListener("beforeinstallprompt"', 'addEventListener("appinstalled"'
+    )
+    wanted = asked[asked.index("if (state.came) {") :]
+    assert wanted.index("state.came = false;") < wanted.index("state.offer = true;")
+    # touched a moment ago: the browser may ask at once; else the page asks
+    touched = wanted.index("if (navigator.userActivation && navigator.userActivation.isActive) {")
+    assert touched < wanted.index("askToInstall();") < wanted.index("state.offer = true;")
+    # the question of the page stands only while the browser can ask what follows
+    assert "offer.hidden = !state.offer || !state.installer || install.hidden;" in script
+    assert 'offerYes.addEventListener("click", askToInstall);' in script
+    no = part(script, 'offerNo.addEventListener("click"', "if (appUrl && alone) {")
+    assert "state.offer = false;" in no and "state.installer" not in no
+    # one place lets the browser ask, for the button and for the question
+    ask = part(script, "function askToInstall() {", 'install.addEventListener("click"')
+    assert "asking.prompt();" in ask and "state.offer = false;" in ask
+    assert script.count(".prompt()") == 1
+    # an iPhone hands over nothing to ask with: its own way is said at once - never inside the app
+    go = part(script, "if (state.came && (installed() || handheld", "renderTexts();")
+    assert 'state.hint = installed() ? "" : state.text.install_ios;' in go
+    done = part(script, 'addEventListener("appinstalled"', "if (kept) {")
+    assert "state.offer = false;" in done and "state.came = false;" in done
+    for language, words in texts().items():
+        assert words["install_offer"].endswith("?") and words["not_now"], language
+    assert ".rr-offer {" in sheet
+    rule = block(sheet, ".rr .rr-offer .rr-yes,\n.rr .rr-offer .rr-yes:hover")
+    assert "background: var(--rr-accent);" in rule and "color: var(--rr-on-accent);" in rule
+    # as a part of another page nothing is asked, and nothing of that page's address is read
+    assert script.count("wantsInstall(") == 2 and script.count("window.location.search") == 4
+
+
+def test_the_row_a_listener_chooses_stays_in_sight():
+    """The list is made anew beside the page; the chosen row comes into the middle."""
+    script = web("player.js")
+    made = part(script, "function renderList() {", "function settle(")
+    # no moment in which the list stands empty or half made in the page
+    assert "var fresh = document.createDocumentFragment();" in made
+    assert "list.appendChild(item)" not in made and "list.appendChild(day)" not in made
+    swap = made.index("clear(list);\n      list.appendChild(fresh);")
+    assert made.index("fresh.appendChild(item);") < swap < made.index("again.focus(")
+    assert made.count("clear(list);") == 2 and made.count(".focus(") == 2
+    # only a row the listener has chosen moves the page - not the player going on by itself
+    chosen = made[made.index('button.addEventListener("click"') :]
+    assert chosen.index("var stood = item.getBoundingClientRect().top;") < chosen.index(
+        "if (select(episode.id, 0, true)) {"
+    ) < chosen.index("settle(episode.id, stood);")
+    assert script.count("settle(") == 2
+    settle = part(script, "function settle(id, stood) {", "function renderArt(")
+    # where the player stands is no room for a row: below the stage, above a bar
+    assert 'worn.position !== "sticky"' in settle and 'worn.top !== "auto"' in settle
+    assert "item.style.scrollMarginTop = (above ? bar : 0) + ROW_AIR + \"px\";" in settle
+    assert "item.style.scrollMarginBottom = (above ? 0 : bar) + ROW_AIR + \"px\";" in settle
+    assert (
+        "block: blockFor(item.getBoundingClientRect().height, view - bar - 2 * ROW_AIR),"
+        in settle
+    )
+    # no gliding for those who asked their device for less movement
+    assert '"(prefers-reduced-motion: reduce)"' in settle
+    assert 'behavior: calm ? "auto" : "smooth"' in settle
+    assert script.count("scrollIntoView") == 2 and script.count("scrollBy(") == 2
+
+
+def test_a_button_is_brighter_under_a_pointer_and_not_under_a_finger():
+    """A touched button would stay brighter than the same button on the next page."""
+    sheet = re.sub(r"/\*.*?\*/", "", web("player.css"), flags=re.S)
+    places = [found.start() for found in re.finditer(r"filter: brightness\(", sheet)]
+    assert len(places) == 2
+    for place in places:
+        before = sheet[:place]
+        opened = before.rindex("@media (hover: hover) {")
+        # still inside that block: no rule at the left edge closes it before
+        assert "\n}\n" not in before[opened:], sheet[opened:place]
 
 
 def test_the_bars_of_the_app_go_with_the_page_where_it_says_so():
@@ -727,7 +818,11 @@ def test_in_a_page_of_another_website_the_player_leaves_that_page_alone():
         body = script[script.index(f"function {name}(") :]
         body = body[: body.index("replaceState")]
         assert "inPage" in body, name
-    assert script.count("replaceState") == 2
+    # the third place takes the word of who came to install out of the player's own address
+    came = script[script.index("var came = ") :]
+    came = came[: came.index("replaceState")]
+    assert "var came = !inPage && " in came and "if (came) {" in came
+    assert script.count("replaceState") == 3
     # what the address of the website's page asks for is not for the player
     assert 'new URLSearchParams(inPage ? "" : window.location.search)' in script
     # and the page of the player itself is the only one that starts by itself

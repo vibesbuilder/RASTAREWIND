@@ -309,8 +309,13 @@ of the player, and HTTPS is asked for there already.
 
 The entry is shown on the page of the player only, and not inside the app.
 The player on the website (section 8) shows a link "Open as app" instead:
-it opens the page of the player, where the entry is. Tell the listeners
-the address of the player, or show the link.
+it opens the page of the player and tells it what its visitor came for.
+The page then asks at once, below the player, whether the app shall be
+installed - one touch on "Install as app", and the browser asks its own
+question. On an iPhone the page says where Safari has it. Nearer a
+website cannot bring its visitors: a browser lets a page ask that question
+only right after a touch of that very page. Tell the listeners the
+address of the player, or show the link.
 
 In the stage layout both are a button with the sign of a phone, in the
 colour of the player, among the buttons of the stage and before the one
@@ -906,8 +911,9 @@ has decided otherwise. The counting of who listened does not read it.
 
 Where the player is offered as an app (section 3), the player on the
 website ends with a link "Open as app" - by a script and in a frame
-alike. It opens the page of the player in a new window. The website
-itself gets no star and keeps nothing in the browser of its visitors.
+alike. It opens the page of the player in a new window, which asks there
+whether the app shall be installed. The website itself gets no star and
+keeps nothing in the browser of its visitors.
 
 Not for this way: an element that a website puts into the page after it
 has been read; a bar that the website keeps at the upper edge of the

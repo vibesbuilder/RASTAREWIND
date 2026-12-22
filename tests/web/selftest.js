@@ -236,6 +236,29 @@
     check("app: another address, none", core.appStartOf("//example.org/?layout=stage"), "");
     check("app: a script, none", core.appStartOf("javascript:alert(1)"), "");
     check("app: more than the layout, none", core.appStartOf("./?layout=stage&next=x"), "");
+    check(
+      "app: the way to it says what its visitor came for",
+      core.installLink("https://rewind.example.org/hoeren/?layout=stage"),
+      "https://rewind.example.org/hoeren/?layout=stage&install=1"
+    );
+    check("app: ... also where the address asks nothing", core.installLink("/hoeren/"), "/hoeren/?install=1");
+    check("app: came to install", core.wantsInstall("?layout=stage&install=1"), true);
+    check("app: came to install, the word first", core.wantsInstall("?install=1&layout=stage"), true);
+    check("app: came for the page", core.wantsInstall("?layout=stage"), false);
+    check("app: nothing asked", core.wantsInstall(""), false);
+    check("app: another value is no wish", core.wantsInstall("?install=0"), false);
+    check("app: a word that only ends like it", core.wantsInstall("?reinstall=1"), false);
+    check("app: the word goes, the rest stays", core.withoutInstall("?layout=stage&install=1"), "?layout=stage");
+    check("app: ... wherever it stood", core.withoutInstall("?install=1&layout=stage&lang=de"), "?layout=stage&lang=de");
+    check("app: nothing left", core.withoutInstall("?install=1"), "");
+    check("app: nothing there, nothing taken", core.withoutInstall("?layout=stage"), "?layout=stage");
+    check("app: back and forth", core.withoutInstall("?" + core.installLink("x?layout=stage").split("?")[1]), "?layout=stage");
+
+    // -- a chosen row comes into sight -------------------------------------------
+    check("row: room enough, into the middle", core.blockFor(200, 596), "center");
+    check("row: as high as the room, into the middle", core.blockFor(596, 596), "center");
+    check("row: higher than the room, its beginning first", core.blockFor(604, 596), "start");
+    check("row: no room at all, its beginning first", core.blockFor(120, 0), "start");
 
     // -- from one episode to the next -----------------------------------------
     check("playing on: the hours the page says", core.playOnOf("6"), 6);

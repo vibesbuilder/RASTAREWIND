@@ -32,6 +32,10 @@
   var STUCK_MS = 10000;
   /** ... and after so many looks at a file that is there, load it afresh */
   var STUCK_ROUNDS = 3;
+  /** the word in an address that says: its visitor came to install the app */
+  var INSTALL_WORD = "install";
+  /** a row that is brought into sight keeps this far from the player (px) */
+  var ROW_AIR = 8;
 
   /** so many days stand in one row; with more, the player also steps by weeks */
   var ROW_DAYS = 8;
@@ -109,6 +113,8 @@
       install: "Install as app",
       install_ios: "Tap the share button of the browser, then “Add to Home Screen”.",
       install_menu: "In the menu of the browser: “Install app” or “Add to Home screen”.",
+      install_offer: "Put this player on your device as an app?",
+      not_now: "Not now",
       open_app: "Open as app"
     },
     de: {
@@ -175,6 +181,8 @@
       install: "Als App installieren",
       install_ios: "Tippe im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.",
       install_menu: "Im Browser-Menü: „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
+      install_offer: "Diesen Player als App auf dein Gerät holen?",
+      not_now: "Nicht jetzt",
       open_app: "Als App öffnen"
     }
   };
@@ -641,6 +649,44 @@
   }
 
   /**
+   * The address that leads from a page of another website to the app and
+   * says there that the app is what its visitor came for.
+   */
+  function installLink(url) {
+    var to = String(url);
+    return to + (to.indexOf("?") < 0 ? "?" : "&") + INSTALL_WORD + "=1";
+  }
+
+  /** Whether the query of an address says its visitor came to install the app. */
+  function wantsInstall(search) {
+    return String(search || "")
+      .replace(/^\?/, "")
+      .split("&")
+      .some(function (part) {
+        return part === INSTALL_WORD + "=1";
+      });
+  }
+
+  /** The query of an address without that word, the rest as it stood. */
+  function withoutInstall(search) {
+    var kept = String(search || "")
+      .replace(/^\?/, "")
+      .split("&")
+      .filter(function (part) {
+        return part && part.split("=")[0] !== INSTALL_WORD;
+      });
+    return kept.length ? "?" + kept.join("&") : "";
+  }
+
+  /**
+   * How a row is brought into sight: into the middle of the room there is
+   * for it, or - a row higher than that room - with its beginning first.
+   */
+  function blockFor(height, room) {
+    return height <= room ? "center" : "start";
+  }
+
+  /**
    * For how many hours the player goes on by itself from one episode to the
    * next while the listener touches nothing, from what the page says of
    * it: only what this program writes there.  0: it stops at every end.
@@ -710,6 +756,10 @@
     favouritesText: favouritesText,
     favouritesWith: favouritesWith,
     appStartOf: appStartOf,
+    installLink: installLink,
+    wantsInstall: wantsInstall,
+    withoutInstall: withoutInstall,
+    blockFor: blockFor,
     playOnOf: playOnOf,
     nextEpisode: nextEpisode,
     layouts: LAYOUTS,
@@ -820,6 +870,22 @@
     var appStart = appStartOf(root.getAttribute("data-app"));
     var appUrl = appStart ? new URL(appStart, programmeUrl).href : "";
     var alone = !inPage && !embedded;
+    // Somebody who took the way to the app on a page of another website
+    // came to install it: the address says so.  It loses that word at
+    // once - loaded again, or kept as a bookmark, the page does not ask
+    // anew.
+    var came = !inPage && wantsInstall(window.location.search);
+    if (came) {
+      try {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + withoutInstall(window.location.search) + window.location.hash
+        );
+      } catch (error) {
+        // a page that may not change its address offers the app all the same
+      }
+    }
     // Favourites: the shows a listener has marked, kept by the browser on
     // this device and sent nowhere.  A part of another website keeps
     // nothing in the browser of the visitors of that website.
@@ -957,7 +1023,10 @@
       /** how to install the page where the browser does not ask */
       hint: "",
       /** the browser said the page was installed, while it was open */
-      installedNow: false
+      installedNow: false,
+      /** the listener came to install the app - and is asked whether to */
+      came: came && alone && !!appUrl,
+      offer: false
     };
 
     // ---- skeleton ----------------------------------------------------------
@@ -1051,11 +1120,25 @@
     var hint = element("p", "rr-hint");
     hint.setAttribute("role", "status");
     hint.hidden = true;
+    // who came to install the app is asked in the page, one touch before
+    // the browser asks itself
+    var offer = element("div", "rr-offer");
+    offer.setAttribute("role", "group");
+    offer.hidden = true;
+    var offerText = element("p");
+    var offerYes = element("button", "rr-chip rr-yes");
+    offerYes.type = "button";
+    var offerNo = element("button", "rr-chip rr-no");
+    offerNo.type = "button";
+    [offerText, offerYes, offerNo].forEach(function (part) {
+      offer.appendChild(part);
+    });
     var ofApp = [];
     if (alone) {
       ofApp = [favs, install];
     } else if (appUrl) {
-      open.href = appUrl;
+      // there the app is offered at once: that is what the link is for
+      open.href = installLink(appUrl);
       ofApp = [open];
     }
     if (!stage) {
@@ -1182,7 +1265,7 @@
       // above the days: the favourites are another way through the same
       // episodes.  The stage has the buttons itself; how to install is
       // said below it, so the stage stays as high as it is.
-      (stage ? [hint] : [appBar, hint]).forEach(function (part) {
+      (stage ? [offer, hint] : [appBar, offer, hint]).forEach(function (part) {
         order.splice(order.indexOf(days), 0, part);
       });
     } else if (appUrl && !stage) {
@@ -1444,6 +1527,12 @@
         !alone || state.installedNow || installed() || !(state.installer || handheld);
       hint.textContent = state.hint;
       hint.hidden = !state.hint;
+      offerText.textContent = text.install_offer;
+      offerYes.textContent = text.install;
+      offerNo.textContent = text.not_now;
+      offer.setAttribute("aria-label", text.install);
+      // asked only while the browser can ask what follows
+      offer.hidden = !state.offer || !state.installer || install.hidden;
       appBar.hidden = alone && favs.hidden && install.hidden;
     }
 
@@ -1907,10 +1996,15 @@
       var scope = typeof root.getRootNode === "function" ? root.getRootNode() : document;
       var focused = scope.activeElement;
       var held = focused && list.contains(focused) ? focused.getAttribute("data-episode") : null;
-      clear(list);
       if (!state.programme) {
+        clear(list);
         return;
       }
+      // The new rows are made beside the page and take the place of the old
+      // ones in one step: a list that stands empty or half made for a
+      // moment is shorter than the page was, and the page jumps.
+      var fresh = document.createDocumentFragment();
+      var again = null;
       // one day - or, for the favourites, the marked shows of every day
       var shown = state.favouritesOnly
         ? favouriteEpisodes()
@@ -1928,7 +2022,7 @@
             day.appendChild(
               element("span", null, (said ? said + ", " : "") + labelOfDay(episode.day, true))
             );
-            list.appendChild(day);
+            fresh.appendChild(day);
           }
         } else if (schedule) {
           // a heading where the next part of the day begins
@@ -1937,7 +2031,7 @@
             part = name;
             var heading = element("li", "rr-part");
             heading.appendChild(element("span", null, state.text[name]));
-            list.appendChild(heading);
+            fresh.appendChild(heading);
           }
         }
         var source = playable(episode);
@@ -1991,22 +2085,74 @@
           if (episode.id === state.currentId && state.source) {
             toggle();
           } else {
-            select(episode.id, 0, true);
+            // the listener chose this row: it stays in sight
+            var stood = item.getBoundingClientRect().top;
+            if (select(episode.id, 0, true)) {
+              settle(episode.id, stood);
+            }
           }
         });
         item.appendChild(button);
         if (chosen) {
           renderAbout(item, episode);
         }
-        list.appendChild(item);
+        fresh.appendChild(item);
         if (held !== null && held === String(episode.id) && !button.disabled) {
-          try {
-            button.focus({ preventScroll: true });
-          } catch (error) {
-            button.focus();
-          }
+          again = button;
         }
       });
+      clear(list);
+      list.appendChild(fresh);
+      if (again) {
+        try {
+          again.focus({ preventScroll: true });
+        } catch (error) {
+          again.focus();
+        }
+      }
+    }
+
+    /**
+     * The row the listener has chosen stays where it was looked at, and
+     * then comes into the middle of the room the list has: below the stage,
+     * or above the bar of the other layouts.  Rows that closed above it
+     * must not carry it away, and what opens with it shall be seen.
+     */
+    function settle(id, stood) {
+      var button = list.querySelector('.rr-episode[data-episode="' + id + '"]');
+      var item = button && button.parentNode;
+      if (!item || typeof item.scrollIntoView !== "function") {
+        return;
+      }
+      var moved = item.getBoundingClientRect().top - stood;
+      if (Math.abs(moved) >= 1) {
+        try {
+          window.scrollBy({ top: moved, left: 0, behavior: "instant" });
+        } catch (error) {
+          window.scrollBy(0, moved);
+        }
+      }
+      // the player stays in sight while the page moves: where it stands
+      // is no room for a row
+      var worn = window.getComputedStyle(player);
+      var bar =
+        player.hidden || worn.position !== "sticky" ? 0 : player.getBoundingClientRect().height;
+      var above = bar > 0 && worn.top !== "auto";
+      var view = window.innerHeight || document.documentElement.clientHeight || 0;
+      item.style.scrollMarginTop = (above ? bar : 0) + ROW_AIR + "px";
+      item.style.scrollMarginBottom = (above ? 0 : bar) + ROW_AIR + "px";
+      var calm =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      try {
+        item.scrollIntoView({
+          block: blockFor(item.getBoundingClientRect().height, view - bar - 2 * ROW_AIR),
+          inline: "nearest",
+          behavior: calm ? "auto" : "smooth"
+        });
+      } catch (error) {
+        // a browser that knows no such wishes: the row is where it stood
+      }
     }
 
     /**
@@ -2873,22 +3019,43 @@
       renderDays();
       renderList();
     });
-    install.addEventListener("click", function () {
+    /**
+     * Let the browser ask whether the page shall be installed.  False where
+     * it has handed over nothing to ask with.
+     */
+    function askToInstall() {
       var asking = state.installer;
-      if (asking) {
-        // the browser asks; what it was handed for that serves once
-        state.installer = null;
-        state.hint = "";
+      if (!asking) {
+        return false;
+      }
+      // the browser asks; what it was handed for that serves once
+      state.installer = null;
+      state.hint = "";
+      state.offer = false;
+      try {
         asking.prompt();
         if (asking.userChoice && typeof asking.userChoice.then === "function") {
           asking.userChoice.then(renderApp, renderApp);
         }
-        renderApp();
+      } catch (error) {
+        // the browser did not ask: its own menu is left
+      }
+      renderApp();
+      return true;
+    }
+    install.addEventListener("click", function () {
+      if (askToInstall()) {
         return;
       }
       // no question the browser could ask: say where its own way is
       var way = handheld === "ios" ? state.text.install_ios : state.text.install_menu;
       state.hint = state.hint ? "" : way;
+      renderApp();
+    });
+    offerYes.addEventListener("click", askToInstall);
+    offerNo.addEventListener("click", function () {
+      // the button among the others offers it further on
+      state.offer = false;
       renderApp();
     });
     if (appUrl && alone) {
@@ -2897,12 +3064,26 @@
         event.preventDefault();
         state.installer = event;
         state.hint = "";
+        if (state.came) {
+          // Came to install.  A browser lets a page ask only right after
+          // a touch of that very page - coming from another page is none.
+          // Touched a moment ago: asked at once.  Else the page asks, and
+          // its button is that touch.
+          state.came = false;
+          if (navigator.userActivation && navigator.userActivation.isActive) {
+            askToInstall();
+            return;
+          }
+          state.offer = true;
+        }
         renderApp();
       });
       window.addEventListener("appinstalled", function () {
         state.installedNow = true;
         state.installer = null;
         state.hint = "";
+        state.came = false;
+        state.offer = false;
         renderApp();
       });
     }
@@ -2955,6 +3136,12 @@
 
     // ---- go -----------------------------------------------------------------
 
+    if (state.came && (installed() || handheld === "ios")) {
+      // inside the app there is nothing to install; and an iPhone never
+      // hands over a question to ask with - its own way is said at once
+      state.hint = installed() ? "" : state.text.install_ios;
+      state.came = false;
+    }
     renderTexts();
     renderControls();
     renderPlayer();

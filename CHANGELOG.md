@@ -61,6 +61,27 @@
   4 unless set - while the listener touches nothing, then stops at the
   end of an episode and asks; play goes on. `play_on_hours = 0` keeps
   the player as it was. An episode gone on to is counted as a play.
+- The link to the app in the player on a website leads to installing:
+  the page of the player asks at once whether the app shall be
+  installed, one touch before the browser asks its own question - a
+  browser lets a page ask that only after a touch of the page itself. On
+  an iPhone the page says the way of Safari at once.
+- A row a listener chooses stays where it was looked at and then comes
+  into the middle of the room the list has, below the stage or above the
+  bar of the other layouts; a row higher than that room shows its
+  beginning.
+- In the stage layout the star of a show is a button like those of the
+  stage, which is seen on a card.
+- The buttons in the colour of the player are brighter under a pointer
+  only. After a touch on a phone such a button stayed brighter than the
+  same button on the next page.
+
+### Fixed
+
+- Choosing an episode in a long list could put the page to its top, the
+  chosen row far below what could be seen: the list stood empty for a
+  moment while it was made anew. The same could happen when the
+  programme was read anew. The list is now made beside the page.
 
 ## 0.1.0 - 2026-12-18
 

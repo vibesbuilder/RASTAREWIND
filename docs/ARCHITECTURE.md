@@ -1539,6 +1539,19 @@ in a frame - the player ends with one link, "Open as app", to the address
 the app starts at, in a new window: a part of another page cannot be
 installed, and a frame may not ask.
 
+**From a website to installing.** That link carries a word in its address
+(`install=1`): who follows it came for the app. The page takes the word
+out of its address at once - loaded again or kept as a bookmark, it does
+not ask anew - and, as soon as the browser has handed over its question,
+asks in the page, below the player: "Put this player on your device as an
+app?", with a button that lets the browser ask and one that says not
+now. The page cannot let the browser ask by itself: a browser takes that
+only right after a touch of the very page, and coming from another page
+is none. Where the page was touched a moment before the question
+arrives, it is asked at once. An iPhone hands over nothing to ask with:
+there the page says the way of Safari at once. Inside the app, and where
+no app is offered, the word does nothing.
+
 **Where they stand.** The stage is on the page from the start, so it has
 the app among its buttons, between the volume and the button for the
 link: the list of the favourites, and the entry to install - in a website
@@ -1607,6 +1620,17 @@ it that one can see through, was looked at at 16 and 32 points on a light
 and on a dark ground: the logo from edge to edge, nothing behind it. The self-test covers reading and writing the
 list (`favouritesFrom`, `favouritesWith`) and the address the app starts
 at (`appStartOf`).
+
+The way from a website to installing: the link of the player in a page
+of another website named the address with the word; followed on the
+emulated phone, the address lost the word, with and without an episode
+named in it; the question of a browser, put on by hand, brought the
+question of the page - its button let the browser ask once, "not now"
+left the button of the stage, and a second question of the browser
+brought none of the page. The self-test covers the word in the address
+(`installLink`, `wantsInstall`, `withoutInstall`). Not tried: a real
+browser handing over its question after such a link, and the question
+asked at once after a touch.
 
 Installed on one Android phone: the symbol on the home screen, and the
 app without the bars of a browser.
@@ -1699,6 +1723,44 @@ whether the browser lets the next episode start -, an iPhone, Firefox,
 Safari; a browser that refuses to start audio; the gap over a real
 connection; the buttons of a headset or of a lock screen as a sign that
 somebody is there.
+
+### 5.14 The chosen row stays in sight
+
+A row a listener chooses opens - what is said about the episode, its
+picture - and the row that was open before closes. The list is made anew
+for that.
+
+- **Made beside the page.** The new rows are built apart and take the
+  place of the old ones in one step. Built in the page, the list stood
+  empty and then half made for a moment; a browser that had to lay the
+  page out in that moment - asking where the keyboard is does that -
+  found it shorter than it was moved, and put it to its top. On a phone
+  the chosen row was then far below what could be seen.
+- **Kept where it was looked at.** A row that closes above the chosen one
+  makes the list shorter above it. The page is moved by that much at
+  once, before anything is drawn.
+- **Then into the middle** of the room the list has: the window without
+  the player, which stays in sight - the stage above, the bar of the
+  other layouts below. A row higher than that room shows its beginning.
+  The page glides there; it is put there at once for those whose device
+  asks for less movement. The browser does the moving (`scrollIntoView`,
+  with the height of the player as a margin of the row), so in a page of
+  another website it is that page that moves.
+- **Only for a row the listener chose.** Playing on to the next episode
+  (section 5.13), a link that is followed and a programme that is read
+  anew move nothing.
+
+Tried in one browser (Chromium engine) with 24 episodes a day: at the
+size of a phone, rows near the top, in the middle and at the end of a
+day, with a high row open above and below them - stage (the player
+above), schedule and list (the bar below), and the player in a page of
+another website; the stage also in a wide window. The last rows of a day
+cannot come into the middle: the page ends there. The self-test covers
+the choice between middle and beginning (`blockFor`).
+
+Not tried: the gliding itself - the browser used asked for less
+movement -, a real phone, a website that shows the player inside a box
+that is moved by itself.
 
 ## 6. Telling somebody
 

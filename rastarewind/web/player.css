@@ -708,6 +708,31 @@ body > .rr > .rr-inner {
   color: var(--rr-muted);
 }
 
+/* somebody came to install the app: the page asks, one touch before the
+   browser does */
+.rr-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rr-space) calc(var(--rr-space) * 1.25);
+  padding: calc(var(--rr-space) * 1.5) var(--rr-pad);
+  border-bottom: var(--rr-line-width) solid var(--rr-line);
+}
+
+.rr-offer p {
+  flex: 1 1 14em;
+  margin: 0;
+  font-weight: var(--rr-weight-strong);
+}
+
+.rr .rr-offer .rr-yes,
+.rr .rr-offer .rr-yes:hover {
+  border-color: var(--rr-accent);
+  background: var(--rr-accent);
+  color: var(--rr-on-accent);
+  font-weight: var(--rr-weight-strong);
+}
+
 .rr-open {
   margin-left: auto;
   padding: calc(var(--rr-space) * 0.25) 0 var(--rr-space);
@@ -1001,10 +1026,19 @@ body > .rr > .rr-inner {
   display: block;
 }
 
-/* ... and beside how long it is stands the star of the show */
-.rr[data-layout="stage"] .rr-length .rr-fav {
+/* ... and beside how long it is stands the star of the show: a button as
+   the stage has them, which is seen on a card */
+.rr[data-layout="stage"] .rr-length .rr-fav,
+.rr[data-layout="stage"] .rr-length .rr-fav:hover {
   margin-left: calc(var(--rr-space) * 1.5);
   vertical-align: middle;
+  border-color: transparent;
+  background: var(--rr-bg);
+  font-weight: var(--rr-weight-strong);
+}
+
+.rr[data-layout="stage"] .rr-length .rr-fav:hover {
+  border-color: var(--rr-muted);
 }
 
 /* -- the player: what the layouts share --------------------------------------- */
@@ -1153,7 +1187,14 @@ body > .rr > .rr-inner {
 
 .rr .rr-play:hover {
   background: var(--rr-accent);
-  filter: brightness(1.1);
+}
+
+/* brighter under a pointer.  Not under a finger: a button that was touched
+   would stay brighter than the same button on the next page */
+@media (hover: hover) {
+  .rr .rr-play:hover {
+    filter: brightness(1.1);
+  }
 }
 
 .rr-busy .rr-play svg {
@@ -1539,8 +1580,10 @@ body > .rr > .rr-inner {
   text-decoration: none;
 }
 
-.rr[data-layout="stage"] .rr-get:hover {
-  filter: brightness(1.1);
+@media (hover: hover) {
+  .rr[data-layout="stage"] .rr-get:hover {
+    filter: brightness(1.1);
+  }
 }
 
 /* a phone, drawn as lines - and large enough to be one */
