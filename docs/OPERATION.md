@@ -266,13 +266,77 @@ Going back to a program from before the dates: take `upcoming_days` out
 of the configuration first, and delete `upcoming.json` from the public
 folder - the older program neither names nor removes it.
 
+### Links, cards and the sleep timer
+
+**A link that is handed on.** The button for the link copies a link to the
+moment that plays; on a phone and a tablet it opens the share menu of the
+device. Where links are shown as cards - a messenger, a social network, a
+mail program - a link to the player shows what it leads to:
+
+- the address of the player itself: the name of the station, a line of
+  text ("The programme of the last 28 days, to listen to again."), the
+  logo;
+- a link to an episode: the name of the show, the day and the time, the
+  first line of what is said about the episode or the show, the picture
+  of the show - or the logo, where it has none.
+
+For that the run writes a small page for every episode that is online
+into the folder `public\e\` - its card -, and the link the player hands on
+leads to it: `https://rewind.example.org/e/1234.html#t=600`. Followed in
+a browser, the card leads on to the player at once, at that episode and
+that moment. Nothing is to be set but `public_base_url`, which has to
+begin with `http://` or `https://`: a picture is named by its whole
+address. Without it the page still says its name and its line of text,
+no episode has a card, and a link is the address of the player, as it
+was. The cards speak the language of the configuration (`language`).
+
+What to know of it:
+
+- The web server serves the folder `e` like the rest of `public\`; no
+  entry of its own is needed. A card may be kept by a browser for a
+  short time or not at all - it is a few lines.
+- Whoever shows a card fetches the page and the picture from the web
+  server: such requests stand in the access log, from the addresses of
+  those services, and they are no listeners. The counting of who
+  listened (section 6) goes by the programme and the audio files, and
+  takes no card.
+- A card is fetched once and then kept by most of those services, for
+  days with some. A changed picture or name shows there later, or not
+  for a link that was handed on before.
+- An episode that goes offline keeps its page for a year, with nothing
+  of the episode in it: a link in an old conversation leads to the
+  player, which says that the episode is no longer available. After
+  that year the page is deleted. With `enabled = false`, or without
+  `public_base_url`, the next run empties the folder.
+- Links of the form the player handed on before
+  (`https://rewind.example.org/#e=1234&t=600`) lead where they did. It
+  is also what stands in the address of the page while somebody
+  listens.
+- Going back to a program from before the cards: delete the folder `e`
+  and the file `lead.js` from the public folder - the older program
+  neither writes nor removes them, and cards of episodes that go
+  offline would stay as they are.
+
+**A link to a show.** `https://rewind.example.org/?show=Morning%20Show`
+opens the page of the player with that show - its episodes of every day
+that is online. By the name of the show as the player shows it; capital
+letters make no difference, a space is written `%20`. For the player of
+one show on a page of the website, see section 8.
+
+**The sleep timer.** Among the buttons of the player, in every layout and
+on the website: a button with a moon. It offers to stop in 15, 30 or 60
+minutes, in 2 or 3 hours, or at the end of the episode, and shows how
+many minutes are left while a timer runs. Nothing is to be set, and
+nothing of it is kept.
+
 ### The player as an app
 
 A phone can put the page of the player on its home screen. Opened from
 there it fills the screen like an app, without the bars of a browser - it
 is the same page, and needs a connection as the page does. With it the
-page of the player keeps the favourite shows of its listener. Off until it
-is switched on, in a section of its own in `rastarewind.toml`:
+page of the player keeps the favourite shows of its listener, and where
+the listener stopped. Off until it is switched on, in a section of its own
+in `rastarewind.toml`:
 
 ```toml
 [app]
@@ -395,6 +459,16 @@ app - not in the player on the website. In the stage layout the star of
 a show stands beside how long the opened episode is, in the other two
 below what is said about the episode.
 
+**Going on where one stopped.** With the app switched on, the page of the
+player and the app keep the moment a listener came to in an episode. A row
+says how much is left ("45 min left", with a thin line as long as what was
+heard) or that the episode was heard to its end ("Heard"). An episode that
+was begun goes on at that moment when it is chosen - the page says so -,
+and one that was heard to its end starts anew. Opened without a link, the
+page shows the episode listened to last at its moment, ready to go on; the
+list stays at the newest day. Like the favourites, this is on the page of
+the player and in the app, not in the player on the website.
+
 **Coming up.** Where the studio delivers what it has planned
 ([RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md)), the
 list of the favourites has two buttons above it: "Online" - the episodes
@@ -406,12 +480,21 @@ ahead as the programme does (`upcoming_days`, above). With
 second button.
 
 What is kept, for a station that tells its listeners what is kept on their
-devices: the numbers of the marked shows, in the storage a browser has for
-the address of the player (local storage, one entry). Nothing of what was
-heard. It is not sent to the server; nobody but the listener sees it, and
-nothing is counted. It goes when the listener takes the stars away or
-clears what the browser keeps for the address. A browser may clear it by
-itself after a time without a visit.
+devices - in the storage a browser has for the address of the player (local
+storage, two entries):
+
+- the names of the marked shows. They go when the listener takes the stars
+  away;
+- for the episodes a listener began: the number of the episode, the second
+  the listener came to, whether it was heard to its end, and when that was
+  noted; and which episode was listened to last. What belongs to an
+  episode goes when the episode is no longer online - with the next
+  opening of the page after that.
+
+Neither is sent to the server; nobody but the listener sees it, and nothing
+is counted. Both go when the listener clears what the browser keeps for
+the address. A browser may clear it by itself after a time without a
+visit.
 
 **Changing and switching off.** A changed name, colour or symbol is in the
 manifest with the next run. A phone that has the app takes it over when it
@@ -1013,7 +1096,8 @@ Two things to know:
 ### The access log
 
 The player counts nothing, and what it keeps in a browser - the favourite
-shows, where the app is switched on (section 3) - stays there. The log of the
+shows and where a listener stopped, where the app is switched on (section
+3) - stays there. The log of the
 web server is the only record of who listened to what, and what it keeps is
 a decision of the station. A new host name is found by strangers within
 minutes of its certificate being issued, so most of the first lines are
@@ -1159,8 +1243,11 @@ Some things belong to the address and do not move with it:
 - **An installed app** (section 3) belongs to the address it was installed
   from. Under the new address it is another app: it is installed anew, and
   the one from before is removed by its owner.
-- **Favourites** are kept by a browser for the address. They do not come
-  along; a listener marks the shows again.
+- **Favourites,** and where a listener stopped, are kept by a browser for
+  the address. They do not come along; a listener marks the shows again.
+- **Links that were handed on** (section 3) name the address they were
+  made under. Cards are written for the address in `public_base_url`
+  alone.
 - **Notifications** (section 3) are given by a browser to the page that
   asked. A device has to be switched on again under the new address; under
   the old one it is told for as long as that address is in
@@ -1248,6 +1335,24 @@ language and the settings of the station the rest. With `scheme = "auto"`
 the player follows the device of the listener, not the website: a website
 of one look names `light` or `dark`, and one that lets its visitors switch
 changes `data-scheme` on the element when they do - the player follows.
+
+**The player of one show,** for the page a website has for it:
+
+```html
+<div data-rastarewind data-show="Morning Show">
+  <a href="https://rewind.example.org/">Listen again</a>
+</div>
+<script src="https://rewind.example.org/embed.js" async></script>
+```
+
+It shows the episodes of that show alone, of every day that is online,
+the newest first, and goes on from one of them to the next; the row of
+the views and the field to find a show are not there. The name is the one
+the player shows; capital letters and spaces make no difference, and
+where the studio keeps one programme as several shows of the same name,
+they are one. While nothing of the show is online the player says so. A
+show that gets another name at the studio has to get it on the website
+too. One line of script serves every such element of a page.
 
 What has to be right for it:
 

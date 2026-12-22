@@ -784,19 +784,23 @@ In `public\`, next to the published episodes:
 | `player.js` | the whole player, one plain script |
 | `player.css` | its looks, for every layout and both sets of colours; everything a station may set is a variable |
 | `embed.js` | for a website: puts the player into a page of it (section 5.10) |
+| `lead.js` | leads from the card of an episode on to the player (section 5.21) |
 | `theme.css` | the looks of the station (setting `theme_css`), empty by default |
 | `*.woff2`, `*.woff` | font files of the station, where it has any (section 5.9) |
 | `programme.json` | what is online - written by the run |
 | `upcoming.json` | what is planned for the days ahead, for the favourites - written by the run where the studio tells it and the app is on (section 5.15) |
+| `e\<id>.html` | the cards of the episodes: what a link looks like where links are shown as cards - written by the run where `public_base_url` is set (section 5.21) |
 | `manifest.json`, `app\icon-*.png` | the player as an app, where the configuration asks for it (section 5.12) |
 | `favicon.png` | the symbol in the tab of a browser, with the app or where the configuration names a picture for it (section 5.12) |
 
-The first four come out of the package (`rastarewind/web/`) and are put
+The first five come out of the package (`rastarewind/web/`) and are put
 into `public\` by every run; a file that is already right is not touched.
 The run writes the layout and the colours of the configuration into the
 page and into `embed.js`, and for how long the player goes on by itself
-(section 5.13). Both name script and style sheets with a short
-checksum of the four files as they come out of the package and of the
+(section 5.13); into the head of the page it writes what the station is,
+for those that show a link as a card (section 5.21). Both name script
+and style sheets with a short
+checksum of the five files as they come out of the package and of the
 style sheet of the station (`player.js?v=...`), so that a browser never
 runs an old script with a new page. Nothing on the server answers
 questions: any web server that hands out files will do, also one on
@@ -809,9 +813,10 @@ What the page does not do, and why it cannot:
   is loaded from elsewhere - no font, no library, no counter.
 - No cookie, no statistics. What a listener hears is known to the web
   server's log and to nobody else. Nothing is kept in the browser -
-  but for the favourite shows, where a station switches the app on
-  (section 5.12), and nothing of a listener reaches the server - but
-  for the device of one who asks for notifications (section 5.16).
+  but for the favourite shows and for where the listener stopped, where
+  a station switches the app on (sections 5.12 and 5.18) -, and nothing
+  of a listener reaches the server - but for the device of one who asks
+  for notifications (section 5.16).
 - Search engines are asked not to list the page (`noindex`); a link to the
   station's website is followed without telling where it came from.
 - Everything shown is set as text, never as markup. Descriptions from
@@ -896,6 +901,9 @@ one gets the same rules by the width of the window.
   the station is the logo the configuration names, or else the one the
   studio delivered. Added the same way as `colour`. The script takes a
   value only when it has the form of such a path.
+- `cards`, where the episodes have cards (section 5.21): the folder they
+  lie in, next to this document. Added the same way. The script takes
+  the value only when it has the form of such a folder.
 - The file is written under another name and moved into place, and only
   when it says something new (`updated` then tells when). The public folder
   holds nothing that tells more than the page shows.
@@ -924,8 +932,9 @@ hole says how much is missing. A join of two hour recordings is not a hole.
 its start by the schedule. The number is the id of the episode in RASTATIME:
 it stays the same when the episode is cut again and its file gets a new
 name. The page keeps its address up to date when an episode is chosen, at a
-jump and at a pause; a button copies a link to the current moment. A link
-to an episode that has gone says so.
+jump and at a pause; a button copies a link to the current moment, or hands
+it to the share menu of a phone (section 5.21). A link to an episode that
+has gone says so.
 
 A link that is followed starts what it names: the link that opened the page,
 and a link followed in the open page (at first the episode stood at its
@@ -937,6 +946,9 @@ Loading the page again, or coming back to it in the history, starts nothing:
 the page keeps the moment somebody listens to in its own address, and would
 otherwise begin to play at every reload. Where a page of a website holds
 several players, the first one starts.
+
+The page of the player reads one more word of its address: `?show=<name>`
+opens that show among the shows (section 5.20).
 
 ### 5.5 What changes while somebody listens
 
@@ -1363,6 +1375,10 @@ A website takes the player in with two lines:
   it: an update of the player and a changed setting reach the website by
   themselves. For that, browsers must not keep `embed.js`
   ([OPERATION.md](OPERATION.md), section 6).
+- **What the element may ask for:** a language, a layout, colours
+  (`data-lang`, `data-layout`, `data-scheme`), and the player of one
+  show (`data-show`, section 5.20). The script passes them on to the
+  element of the player and follows a change of the colours.
 - **What the player leaves alone.** In a page that is not its own - the
   element says so, `data-in-page` - the title, the language and the
   address belong to the website. The player sets its language on its own
@@ -1675,9 +1691,10 @@ first, with a heading where a day begins.
   mark.
 - **Kept by the browser, on the device** (`localStorage`, one entry named
   after the folder of the player): the names of the marked shows.
-  Nothing of what was heard, no moment, no day. The server learns of
-  them only where the listener asks for notifications (section 5.16).
-  It is the one thing the player keeps in a browser.
+  The server learns of them only where the listener asks for
+  notifications (section 5.16). A second entry keeps where the listener
+  stopped in the episodes that are online (section 5.18). The player
+  keeps nothing else in a browser.
 - **A player from before kept the numbers of shows**, and what it wrote
   is read: a number becomes the name of its show as soon as the
   programme, or what is planned, names that show, and waits until then
@@ -2303,6 +2320,257 @@ Not tried: a real phone, a finger on four words in a row, the keyboard
 of a phone over the field; Firefox, Safari; a screen reader; a station
 with many hundred shows; dates of a real studio in this view.
 
+### 5.18 Going on where a listener stopped
+
+An episode of two hours is seldom heard in one go, and a page that was
+opened again knew nothing of the time before. Decided: the page of the
+player keeps the moment a listener came to in every episode, on the
+device, and goes on there.
+
+- **Only where the browser keeps the favourites:** on the page of the
+  player and in the app, where the app is switched on (section 5.12) -
+  the same condition, for the same reasons. The player in a page of
+  another website keeps nothing and says nothing of what was heard.
+- **What is kept** (`localStorage`, a second entry named after the folder
+  of the player): of an episode its number, the second in it, whether it
+  was heard to its end, and when that was written; and which episode
+  was listened to last -
+  `{"v":1,"last":2105,"of":{"2105":[640,0,1797970000]}}`. No name of a
+  show, and nothing of what was looked at. It is sent nowhere, and
+  nothing on the server is counted from it.
+- **For as long as the episode is online.** With every programme that
+  is read, what belongs to an episode that is not in it goes
+  (`heardOf`). So the entry holds no more than what is online - and
+  never more than 600 episodes: beyond that the one listened to longest
+  ago goes (`MOST_HEARD`).
+- **When it is written:** while it plays, every ten seconds
+  (`HEARD_EVERY_MS`); and at once at a pause, at the end, at a jump
+  while nothing plays, before another episode becomes the chosen one,
+  and when the page is hidden or put away - a phone may give a page no
+  later moment. A place that has not moved is not written again.
+- **Heard to its end** is an episode whose last 30 seconds were reached
+  (`HEARD_REST`): the last words of a show are seldom waited for. It
+  stays so when it is begun again. **Begun** is one of which 15 seconds
+  were heard (`HEARD_LEAST`): a touch on the wrong row leaves no mark.
+- **A row says it** (`wearHeard`): "45 min left", by the length the
+  episode had on air, and a thin line below the row, as long as what
+  was heard; "Heard" for one that was heard to its end. The chosen row
+  has no line: the time line of the player says the same.
+- **A row that is chosen goes on where the listener stopped**
+  (`heardAt`), and the line of the status says so, so that nobody
+  wonders why an episode does not begin at its beginning; the time line
+  leads back to the start. An episode that was heard to its end starts
+  anew. The other draft - from the start, with a question whether to go
+  on - asks at every touch for what is nearly always wanted.
+- **A link has its own moment** (section 5.4), and the episode begins
+  there. A page that was only loaded again takes the kept place in
+  place of the moment in its address: the address is written at a pause
+  and at a jump, the place every ten seconds.
+- **Opened without a link, the page shows the episode listened to last**
+  (`takeUp`): chosen, at its moment, not playing, and the list stays at
+  the newest day. Not when that episode was heard to its end or is
+  gone.
+- **Going on by itself** (section 5.13) begins the following episode at
+  its start, whatever was heard of it before.
+- **Several windows:** what another window of the browser writes is read
+  at once, like the favourites; the window that writes last decides.
+
+Tried by hand with generated data, in one browser: the place kept while
+an episode played and at a pause; the row with its minutes and its line;
+another episode chosen and the first one taken up again at its place,
+with the word of the status; the page opened anew without a link, the
+episode listened to last waiting at its moment and the list at the
+newest day; an episode played to its end, its row saying so; the three
+layouts, light and dark; the player in a page of another website, which
+says nothing of it. The self-test covers the reckoning (`heardFrom`,
+`heardText`, `heardWith`, `heardOf`, `heardAt`).
+
+Not tried: a real phone, and what a phone does to a page in the
+background; two windows of one browser; a browser that keeps nothing
+(private windows of some); Firefox, Safari; a screen reader.
+
+### 5.19 The sleep timer
+
+Who listens in bed wants the player to stop by itself. Decided: a button
+among the buttons of the player - a moon - with the choices the
+operator named: stop in 15, 30, 60, 120 or 180 minutes
+(`SLEEP_MINUTES`), or at the end of the episode.
+
+- **Everywhere:** in the three layouts, before the button for the link,
+  and in the player on a website as well - it keeps nothing and asks
+  nothing of the page around it.
+- **The list is the one the device has for a choice:** a `select` that
+  lies over the button and cannot be seen. A phone opens its wheel or
+  its sheet, a computer its list; the keyboard and a screen reader meet
+  an element they know. A list drawn by the player would have needed a
+  layer above the stage, its own way out by key and by touch, and room
+  on the narrowest phones.
+- **Its first line says what holds** - "Sleep timer", "Sleep timer: 23
+  min left", "Sleep timer: until the end of the episode" - and is no
+  choice: whatever is chosen below it is a new word, the same one once
+  more too, which begins the minutes anew. "Sleep timer off" is a
+  choice only while a timer runs.
+- **While a timer runs the button wears the colour of the station** and
+  says how many minutes are left, counted up to the whole minute
+  (`minutesLeft`). On a narrow stage, where six buttons share a row,
+  the minutes stand in place of the moon.
+- **By minutes:** the moment is looked at while the audio moves and
+  every two seconds by the clock of the page (`sleepDue`); then the
+  player stops as by its button, and the status says "Sleep timer:
+  playback stopped." A timer that ends while nothing plays ends
+  without a word. A page in the background is given fewer moments by a
+  phone: the stop may come a little late there, never early.
+- **At the end of the episode** nothing follows by itself (section
+  5.13): not the next episode, and not the rest of this one when it
+  comes later (section 5.5). The button to play then goes on with the
+  next episode, as after any end.
+- **Not kept:** a timer belongs to the page that is open. Loaded again,
+  the page has none.
+- **In the empty stage** the button waits, dimmed, like the two beside
+  it: there is nothing to stop.
+
+Tried by hand with generated data, in one browser: 30 minutes chosen,
+the button and its number, the word of the status, "off" in the list;
+the moment brought forward by hand - stopped, with its word, the button
+as before; the end of the episode chosen - stopped there, the next
+episode not begun, and begun by the button to play; the three layouts,
+light and dark, widths of 320, 360, 390 and 1024 pixels with six
+buttons in the row of the stage. The self-test covers the reckoning
+(`sleepOf`, `minutesLeft`).
+
+Not tried: the list a real phone opens - the choice was made by script;
+a page in the background of a phone, the locked screen; Firefox,
+Safari; a screen reader.
+
+### 5.20 The player of one show
+
+A station has pages of its shows, and the player there should hold that
+show and nothing else. Decided: the element of the player on a website
+names the show, `data-show="Morning Show"`, and `embed.js` passes it on.
+
+- **By its name,** as a listener reads it - not by a number, which
+  nobody at a website knows, and of which one programme may have
+  several (section 5.12). Names are compared as with the favourites
+  (`nameKey`): capital letters and spaces make no difference, and shows
+  of the same name are one.
+- **What such a player is:** the list of that show as "Shows" opens it
+  (section 5.17) - its episodes of every day that is online, the newest
+  first - without the row of the views, without the field to find a
+  show, without the head of the show: the page around it says what it
+  is. Going on by itself (section 5.13) stays within the show. A link
+  to an episode of another show is not followed there. Where the
+  station offers its app, the way to it stays (section 5.12).
+- **Nothing of it online:** the player says so and stays that show; the
+  next programme that has an episode of it shows it.
+- **The cost of a name:** a show that is renamed at the studio is gone
+  from its page until the website names it anew.
+- **On the page of the player the same word is a link:** `?show=<name>`
+  opens the show among the others, with its head and the way back to
+  all shows. The word leaves the address as soon as it is read
+  (`withoutWord`), like the one of who came to install the app: the
+  address the page keeps is that of the player. A frame may carry the
+  word in its address too.
+
+Tried by hand with generated data, in one browser: pages of a pretend
+website with the stage and the list, a show kept as two shows of one
+name in different spelling - both in one list -, playing and going on
+to the next of them; a name nothing is online of - the word, and no
+row; the link on the page of the player, the show opened and the
+address without the word.
+
+Not tried: a real website; the schedule layout of such a player was
+looked at only as far as its list; Firefox, Safari; a phone.
+
+### 5.21 A link that is handed on
+
+A link to a moment was copied and pasted. On a phone that is a detour,
+and wherever a link is shown as a card - a messenger, a social network,
+a mail program - the one of the player showed nothing but its address.
+
+- **The share menu of the device,** on a phone and a tablet, where the
+  browser has one (`navigator.share`): the button for the link hands
+  over the name of the show with that of the station, and the link.
+  What the listener does with it is theirs. Put away, nothing is said;
+  refused by the browser, the link is copied as before. On a computer
+  the button copies: the share menu there is a list of few programs,
+  and the link is usually wanted in a field that is open already.
+- **Why the page of the player cannot be the card of an episode:**
+  whoever shows a card fetches the page behind the link and reads its
+  head. It runs no script, and the part of an address after `#` never
+  leaves the device that follows the link. The player is one page for
+  everything, and what it shows is named after `#` (section 5.4).
+- **So the page says what the station is** (`cards.head`): its name with
+  "Listen again", "The programme of the last 28 days, to listen to
+  again.", and - where the address of the player is known - that
+  address and the logo of the station. Written into the head of
+  `index.html` by the run (section 5.1), in the language of the
+  configuration: a card has one language.
+- **And every episode has a page of its own, its card**
+  (`e\<id>.html`, `rastarewind/cards.py`): the name of the show, "Broadcast
+  of 18 December 2026, 14:00–15:00" by the clock of the station with the
+  first line of what is said about the episode or the show, the picture
+  of the show - or the logo -, the address of the card. Nothing the
+  list of the player does not say. Considered and not chosen: a card
+  for every moment (there is no end of them, and nothing to show for
+  one), and a service that answers by the address (section 1: static
+  files).
+- **The link that is handed on leads to the card:**
+  `.../e/<id>.html#t=<seconds>`, where the programme names the folder of
+  the cards (`cards`, section 5.2). The card leads on by a script of
+  its own, `lead.js`, which reads the moment after `#` - a word the
+  server never sees - and replaces the card in the history of the
+  browser by the player, `../#e=<id>&t=<seconds>`. No `refresh` in the
+  head: it could not carry the moment, and some who show cards follow
+  it. A browser that runs no script shows a link. Inside the installed
+  app the way leads to where the app starts, so that the player wears
+  what the app wears.
+- **The address of the page stays what it was:** `#e=...&t=...` is what
+  the page writes into its own address, what a notification opens and
+  what an old link says. A player in a page of another website hands on
+  the address of that page (section 5.10), which has no card of this
+  program.
+- **Only with `public_base_url`:** a picture has to be named by its
+  whole address, and a card without one is hardly worth the detour.
+  Without that setting, or with the master switch off, no episode has a
+  card, the programme names no folder, and a link is the address of the
+  player. No setting of its own.
+- **An episode that is gone keeps its page for a year** (`LEAD_DAYS`),
+  with nothing of the episode in it: what the station is, and the way
+  on to the player, which says that the episode is no longer available.
+  A link in an old conversation leads somewhere. What the public folder
+  tells of an episode that is offline is its number, which the link
+  carried anyway. The year counts from the day the episode left the
+  list; a page that is only said anew - another name of the station -
+  keeps its day.
+- **Written before the list names them** (`list_pass`): a link the
+  player hands on finds its card. A card that is already right is not
+  touched; one appears whole or not at all.
+- **A card is a page of the station's address,** and what it says comes
+  from the studio: every word is written as text, and the page allows
+  one script, that of the player's own address (its content security
+  policy), and no other source. Search engines are asked not to list
+  it.
+- **What those who show cards ask for** differs and changes. Looked up
+  in December 2026: one large messenger wants the picture by its whole
+  address, a few hundred kilobytes at the most and at least 300 pixels
+  wide; the pictures here are 512 pixels at their longer side and are
+  never made larger (section 3.8), so a small picture of a show may be
+  passed over there.
+
+Tried by hand with generated data, in one browser: the head of the page
+and cards of episodes, read as text, with names that hold `<`, `"` and
+`&`; a card opened with a moment - the player at that episode and that
+moment, the card not in the history; the card of an episode that is
+gone - the player and its word; the share menu, put in the place of the
+browser's by a page of the trial: what was handed over, put away,
+refused; a computer copying. `tests/test_cards.py` covers what is
+written and when it goes, the self-test the links (`cardsOf`,
+`cardLink`).
+
+Not tried: what a real messenger, a social network or a mail program
+shows of a card - none has fetched one; the share menu of a real phone;
+a card opened inside the installed app; Firefox, Safari.
+
 ## 6. Telling somebody
 
 Without it nobody is told when deliveries stop: the log and the result of
@@ -2374,8 +2642,9 @@ writes (`rastarewind/report.py`). Who may see the page is a matter of the
 web server. Settings stay in the configuration file.
 
 - **The source is the access log of the web server.** The player sends
-  nothing home, and that stays so - what it keeps in a browser for the
-  favourites (section 5.12) never leaves it. What
+  nothing home, and that stays so - what it keeps in a browser, the
+  favourites (section 5.12) and where a listener stopped (section
+  5.18), never leaves it. What
   the log holds of an address is decided where the log is written
   (operation guide, section 6); the counting takes the address as it
   finds it.
@@ -2485,6 +2754,8 @@ the SFTP server.
 - A conversion of the state file for the next layout (section 1).
 - Other browsers and real devices (section 5.7). The app (section 5.12)
   has not been installed on a phone by this side.
+- What a real messenger shows of a card, and the share menu of a real
+  phone (section 5.21).
 - Later stages: sections inside an episode; layer 2 (section 4.2); a
   delivery target other than a local folder (upload to external web
   space); formats other than MP3.

@@ -49,7 +49,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from . import app, cutter, pictures, player, push, receiver, report, stats
+from . import app, cards, cutter, pictures, player, push, receiver, report, stats
 from .config import Config
 from .recordings import (
     AUDIO_FORMATS,
@@ -622,8 +622,14 @@ def list_pass(cfg: Config, store: Store, now: datetime, result: RunResult) -> No
         player.write_upcoming(cfg, store, now)
     except OSError as exc:
         result.errors.append(f"{player.UPCOMING_NAME}: {exc}")
+    document = player.programme(cfg, store, now, listed(cfg, store, now))
     try:
-        player.write_programme(cfg, store, now, listed(cfg, store, now))
+        # before the list names them: a link that is handed on leads to a card
+        result.errors.extend(cards.write(cfg, document, now))
+    except OSError as exc:
+        result.errors.append(f"cards: {exc}")
+    try:
+        player.put_programme(cfg, document)
     except OSError as exc:
         result.errors.append(f"{player.PROGRAMME_NAME}: {exc}")
 
@@ -843,11 +849,11 @@ def run_once(cfg: Config, now: datetime) -> RunResult:
         result.skipped = True
         return result
     try:
-        # the page of the player is also what a web server finds instead of
-        # a list of the folder
-        result.errors.extend(player.install(cfg))
         store = Store(cfg.db_path)
         try:
+            # the page of the player is also what a web server finds instead
+            # of a list of the folder
+            result.errors.extend(player.install(cfg, store))
             # first, while the state still knows every file the log names
             count_pass(cfg, store, now, result)
             receive_pass(cfg, store, now, result)

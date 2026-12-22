@@ -920,6 +920,101 @@
       { from: 0, to: 5400 }
     ]);
     check("stretches: nothing of nothing", core.stretches([]), []);
+
+    // where the listener stopped
+    var none = { last: null, of: {} };
+    check("heard: nothing kept", core.heardFrom(null), none);
+    check("heard: not what this player writes", core.heardFrom('{"v":2,"of":{"7":[5,0,1]}}'), none);
+    check("heard: a list is no such thing", core.heardFrom('{"v":1,"of":[[5,0,1]]}'), none);
+    check("heard: broken", core.heardFrom("{"), none);
+    var keptText = '{"v":1,"last":7,"of":{"7":[640.9,0,1000],"8":[3600,1,900],"x":[1,0,1],"9":"no"}}';
+    var keptHeard = core.heardFrom(keptText);
+    check("heard: what was kept, and nothing else", keptHeard, {
+      last: 7,
+      of: { 7: { t: 640, done: false, when: 1000 }, 8: { t: 3600, done: true, when: 900 } }
+    });
+    check(
+      "heard: an episode listened to last that is not among them",
+      core.heardFrom('{"v":1,"last":5,"of":{"7":[10,0,1]}}').last,
+      null
+    );
+    check("heard: a moment before the start is none", core.heardFrom('{"v":1,"of":{"7":[-1,0,1]}}'), none);
+    check(
+      "heard: written as it is read",
+      core.heardFrom(core.heardText(keptHeard)),
+      keptHeard
+    );
+    check(
+      "heard: the text the browser keeps",
+      core.heardText(keptHeard),
+      '{"v":1,"last":7,"of":{"7":[640,0,1000],"8":[3600,1,900]}}'
+    );
+    var on = core.heardWith(keptHeard, 9, 120.7, 3600, 2000500);
+    check("heard: a moment in another episode", on.of[9], { t: 120, done: false, when: 2000 });
+    check("heard: ... which is the one listened to last", on.last, 9);
+    check("heard: ... and the others stay", [on.of[7].t, on.of[8].done], [640, true]);
+    check("heard: what was kept is not changed", keptHeard.last, 7);
+    check("heard: near its end an episode is heard", core.heardWith(none, 4, 3571, 3600, 0).of[4].done, true);
+    check("heard: a little before that it is not", core.heardWith(none, 4, 3569, 3600, 0).of[4].done, false);
+    check(
+      "heard: heard once, it stays so when it is begun again",
+      core.heardWith(keptHeard, 8, 60, 3600, 5000).of[8],
+      { t: 60, done: true, when: 5 }
+    );
+    var many = none;
+    for (var heardId = 1; heardId <= 601; heardId += 1) {
+      many = core.heardWith(many, heardId, 100, 3600, heardId * 1000);
+    }
+    check("heard: no more than six hundred", Object.keys(many.of).length, 600);
+    check("heard: the one listened to longest ago goes", [!!many.of[1], !!many.of[2], !!many.of[601]], [
+      false,
+      true,
+      true
+    ]);
+    check("heard: of what is online everything stays", core.heardOf(keptHeard, [7, 8, 9]) === keptHeard, true);
+    check("heard: an episode that went offline goes", core.heardOf(keptHeard, [8]), {
+      last: null,
+      of: { 8: { t: 3600, done: true, when: 900 } }
+    });
+    check("heard: ... the one listened to last stays if it is online", core.heardOf(keptHeard, [7]).last, 7);
+    check("go on: where the listener stopped", core.heardAt(keptHeard, 7, 3600), 640);
+    check("go on: heard to its end, from the start", core.heardAt(keptHeard, 8, 3600), 0);
+    check("go on: nothing heard of it", core.heardAt(keptHeard, 3, 3600), 0);
+    check("go on: hardly begun, from the start", core.heardAt(core.heardWith(none, 3, 14, 3600, 0), 3, 3600), 0);
+    check("go on: begun", core.heardAt(core.heardWith(none, 3, 15, 3600, 0), 3, 3600), 15);
+    check(
+      "go on: begun again after it was heard",
+      core.heardAt(core.heardWith(keptHeard, 8, 60, 3600, 0), 8, 3600),
+      60
+    );
+
+    // cards, the sleep timer, a word of the address
+    check("cards: a folder next to the programme", core.cardsOf("e/"), "e/");
+    check(
+      "cards: nothing else",
+      [null, undefined, "", "e", "/e/", "../e/", "https://example.org/e/", "E/", 5].map(core.cardsOf),
+      ["", "", "", "", "", "", "", "", ""]
+    );
+    check("cards: the link to a moment", core.cardLink("e/", 1234, 61.9), "e/1234.html#t=61");
+    check("cards: the link to the start", core.cardLink("e/", 1234), "e/1234.html#t=0");
+    check("sleep: the minutes of the timer", core.sleepMinutes, [15, 30, 60, 120, 180]);
+    check(
+      "sleep: what its list hands over",
+      ["15", "30", "60", "120", "180", "end", "0"].map(core.sleepOf),
+      [15, 30, 60, 120, 180, "end", 0]
+    );
+    check(
+      "sleep: anything else is no choice",
+      ["", "45", "1e1", "-15", " 15", "END", null, undefined].map(core.sleepOf),
+      [null, null, null, null, null, null, null, null]
+    );
+    check("sleep: minutes left, counted up", core.minutesLeft(1000 + 29 * 60000 + 1, 1000), 30);
+    check("sleep: whole minutes", core.minutesLeft(1000 + 30 * 60000, 1000), 30);
+    check("sleep: never none", [core.minutesLeft(1500, 1000), core.minutesLeft(900, 1000)], [1, 1]);
+    check("address: without a word", core.withoutWord("?show=Morning%20Show&layout=stage", "show"), "?layout=stage");
+    check("address: without the only word", core.withoutWord("?show=News", "show"), "");
+    check("address: a word that is not there", core.withoutWord("?layout=list", "show"), "?layout=list");
+    check("address: another word that begins the same", core.withoutWord("?shows=1", "show"), "?shows=1");
   }
 
   try {

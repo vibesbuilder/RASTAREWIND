@@ -10,7 +10,8 @@
  * - a link to the player, say - is what a browser without scripts shows.
  *
  * On the element, all optional: data-layout and data-scheme (otherwise what
- * the station has set), data-lang.  A page that lets its visitors switch
+ * the station has set), data-lang - and data-show with the name of a show,
+ * for the player of that show alone.  A page that lets its visitors switch
  * between light and dark changes data-scheme, and the player follows.  The
  * font is the one of the page at the place of the element.
  *
@@ -94,6 +95,10 @@
     root.setAttribute("data-app", APP);
     if (host.getAttribute("data-lang")) {
       root.setAttribute("data-lang", host.getAttribute("data-lang"));
+    }
+    if (host.getAttribute("data-show")) {
+      // one show alone, by its name
+      root.setAttribute("data-show", host.getAttribute("data-show"));
     }
     // The font of the page, as it is at this place.  This script may run
     // before the page has its style sheets: it looks again when all of

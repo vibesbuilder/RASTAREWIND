@@ -27,6 +27,7 @@ LONGEST = timedelta(days=8, hours=1)
 PLAYER_FILES = [
     "embed.js",
     "index.html",
+    "lead.js",
     "player.css",
     "player.js",
     "programme.json",
@@ -890,11 +891,17 @@ def test_the_stage_has_the_bell_among_its_buttons_while_the_device_is_not_told()
     stage = '.rr[data-layout="stage"] '
     assert ".rr .rr-bell svg,\n.rr .rr-ring svg {" in sheet
     assert "width: 1.3em;" in block(sheet, stage + ".rr-ring svg")
-    # five buttons stand in the row of a phone as they are: the favourites
-    # are a word in the row of the views, and no rule makes the buttons narrower
+    # With the sleep timer up to six buttons stand in the row of a phone:
+    # they take less room at their sides, and on the narrowest phones they
+    # stand closer and are a little narrower.  The favourites are a word in
+    # the row of the views.
     row = stage + ".rr-controls"
-    assert row + " .rr-button {" not in narrow_rules(sheet)
-    assert row + " {" not in part(sheet, "@container rr (max-width: 350px) {\n", "\n}\n")
+    tight = "padding: 0 calc(var(--rr-space) * 0.75);"
+    assert f"{row} .rr-button:not(.rr-get) {{\n  {tight}\n}}" in narrow_rules(sheet)
+    narrowest = part(sheet, "@container rr (max-width: 350px) {\n", "\n}\n")
+    assert row + " {\n    gap: calc(var(--rr-space) * 0.5);" in narrowest
+    assert row + " .rr-button {\n    min-width: calc(var(--rr-button-size) * 0.9);" in narrowest
+    assert row + " .rr-get {\n    width: calc(var(--rr-button-size) * 0.9);" in narrowest
 
 
 def test_an_episode_that_is_over_on_air_says_that_its_rest_follows():
@@ -914,7 +921,7 @@ def test_an_episode_that_is_over_on_air_says_that_its_rest_follows():
     assert "var ends = Date.parse(episode && episode.ends);" in over
     assert "return isFinite(ends) && nowMs >= ends;" in over
     # the list says the other word at that moment, whatever the programme does
-    assert "watch();\n      turn();\n    }, 2000);" in script
+    assert "watch();\n      turn();\n      sleepDue();" in script
     turned = part(script, "function turn() {", "\n    function clockAt(")
     assert "if (!state.turnsAt || moment < state.turnsAt) {\n        return;" in turned
     assert "state.turnsAt = short.next;" in turned
@@ -943,7 +950,7 @@ def test_the_page_lets_its_worker_run_and_says_where_the_key_goes():
     assert player.PUSH_MARK not in web("embed.js")
 
 
-def test_the_browser_keeps_the_favourites_and_nothing_else():
+def test_the_browser_keeps_the_favourites_on_the_device():
     """And only on the page of the player itself, where the station offers its app."""
     assert "localStorage" not in web("embed.js")
     script = web("player.js")
@@ -955,13 +962,15 @@ def test_the_browser_keeps_the_favourites_and_nothing_else():
     # one entry, named after the folder of the player
     assert script.count("keptAs =") == 1
     assert '"rastarewind:" + new URL(".", programmeUrl).pathname + ":favourites"' in script
-    # written in one place: the names of the marked shows, nothing of what was heard
-    assert script.count(".setItem(") == 1
+    # written in one place: the names of the marked shows.  The other thing
+    # the browser keeps is where the listener stopped, which has its own test.
+    assert script.count(".setItem(") == 2
     assert "kept.setItem(keptAs, favouritesText(state.favourites, state.carrying));" in script
     written = "JSON.stringify({ v: 1, shows: shows, names: marked.names, old: marked.shows });"
     assert written in script
     # read when the page opens, and when another window of the browser has written
-    assert script.count(".getItem(") == 2
+    assert script.count(".getItem(") == 3
+    assert script.count("kept.getItem(keptAs)") == 2
     assert script.count('addEventListener("storage"') == 1
     # the star and the list of the favourites are there only where something is kept
     assert "views.favourites.hidden = !kept;" in script
@@ -1061,7 +1070,7 @@ def test_one_row_of_buttons_leads_through_what_there_is():
     sheet, script = web("player.css"), web("player.js")
     assert listed("VIEWS") == ["days", "shows", "favourites", "programme"]
     # the page opens with the days, as ever
-    assert "view: VIEWS[0]," in script
+    assert 'view: only ? "shows" : VIEWS[0],' in script
     # a group of buttons; the one whose view is shown says so
     built = part(script, 'var nav = element("div", "rr-nav");', "var find = element(")
     assert 'nav.setAttribute("role", "group");' in built
@@ -1073,7 +1082,7 @@ def test_one_row_of_buttons_leads_through_what_there_is():
     # there once there is something to go through - in every layout, and
     # as a part of another page too
     assert "var there = state.loaded && (state.days.length > 0 || plans());" in drawn
-    assert "nav.hidden = !there;" in drawn
+    assert "nav.hidden = !there || !!only;" in drawn
     assert "var above = [nav, find, showHead];" in script
     placed = part(script, "var above = [nav, find, showHead];", "order.forEach(")
     assert "above.forEach(function (part) {" in placed
@@ -1167,8 +1176,8 @@ def test_the_shows_stand_by_their_names_with_a_field_to_find_one():
     assert "showStar.hidden = !kept;" in head
     assert "toggleFavourite(entry.shows[0]);" in script
     bar = part(script, "function renderShowBar() {", "\n    }\n")
-    assert 'find.hidden = state.view !== "shows" || !!entry;' in bar
-    assert "showHead.hidden = !entry;" in bar
+    assert 'find.hidden = state.view !== "shows" || !!entry || !!only;' in bar
+    assert "showHead.hidden = !entry || !!only;" in bar
     # only an address of the web becomes a link, opened apart from the page
     assert "if (/^https?:\\/\\//i.test(url)) {" in bar
     assert 'link.rel = "noopener noreferrer";' in bar
@@ -1182,7 +1191,7 @@ def test_the_shows_stand_by_their_names_with_a_field_to_find_one():
     assert 'if (row.getAttribute("data-name") === key) {' in closed
     # nothing of the opened show is online any more: back to them all
     arrived = part(script, "reconcile();", "var drawn =")
-    assert 'if (state.view === "shows" && state.show && !openedShow()) {' in arrived
+    assert 'if (state.view === "shows" && state.show && !openedShow() && !only) {' in arrived
     found = texts()
     assert (found["de"]["search"], found["de"]["shows_none"]) == (
         "Sendung suchen",
@@ -1337,8 +1346,10 @@ def test_the_stage_has_the_app_among_its_buttons():
     stage = '.rr[data-layout="stage"] '
     # after the volume and before the link - and only where there is an app
     assert (
-        "row = [back, forward, status, spacer, volume].concat(appUrl ? ofApp : [], [copy, own]);"
-        in script
+        "row = [back, forward, status, spacer, volume].concat(\n"
+        "        appUrl ? ofApp : [],\n"
+        "        [sleep, copy, own]\n"
+        "      );" in script
     )
     assert (
         'element("button", stage ? "rr-button rr-get rr-install" : "rr-chip rr-install")'
@@ -1411,7 +1422,7 @@ def test_who_takes_the_way_to_the_app_on_another_page_is_asked_to_install_it():
     assert "asking.prompt();" in ask and "state.offer = false;" in ask
     assert script.count(".prompt()") == 1
     # as a part of another page nothing is asked, and nothing of that page's address is read
-    assert script.count("wantsInstall(") == 2 and script.count("window.location.search") == 4
+    assert script.count("wantsInstall(") == 2 and script.count("window.location.search") == 5
 
 
 def test_on_a_phone_the_page_asks_everybody_whether_to_install_it():
@@ -1509,7 +1520,7 @@ def test_the_row_a_listener_chooses_stays_in_sight():
     # only a row the listener has chosen moves the page - not the player going on by itself
     chosen = made[made.index('button.addEventListener("click"') :]
     assert chosen.index("var stood = item.getBoundingClientRect().top;") < chosen.index(
-        "if (select(episode.id, 0, true)) {"
+        "if (select(episode.id, from, true)) {"
     ) < chosen.index("settle(episode.id, stood);")
     assert script.count("settle(") == 2
     settle = part(script, "function settle(id, stood) {", "function renderArt(")
@@ -1581,7 +1592,11 @@ def test_in_a_page_of_another_website_the_player_leaves_that_page_alone():
     came = script[script.index("var came = ") :]
     came = came[: came.index("replaceState")]
     assert "var came = !inPage && " in came and "if (came) {" in came
-    assert script.count("replaceState") == 3
+    # ... and the fourth the name of a show a link asked for
+    asked = script[script.index("var linkedShow = ") :]
+    asked = asked[: asked.index("replaceState")]
+    assert 'var linkedShow = inPage ? "" : ' in asked and "if (linkedShow) {" in asked
+    assert script.count("replaceState") == 4
     # what the address of the website's page asks for is not for the player
     assert 'new URLSearchParams(inPage ? "" : window.location.search)' in script
     # and the page of the player itself is the only one that starts by itself
@@ -1593,7 +1608,8 @@ def test_a_link_that_is_followed_starts_what_it_names():
     script = web("player.js")
     assert 'return kind !== "reload" && kind !== "back_forward";' in script
     # the link that opened the page, and a link followed in the open page
-    assert "select(asked.episode, asked.t || 0, leads && byLink(openedHow()))" in script
+    assert "var linked = byLink(openedHow());" in script
+    assert "if (!select(asked.episode, from, leads && linked)) {" in script
     followed = script[script.index('addEventListener("hashchange"') :]
     followed = followed[: followed.index('addEventListener("visibilitychange"')]
     assert "select(asked.episode, asked.t || 0, leads);" in followed
@@ -1897,7 +1913,7 @@ def test_on_the_stage_the_clock_rides_below_the_line():
 def test_the_word_to_the_listener_stands_among_the_buttons():
     """List and stage keep no line free for it; narrow, it takes one while there is a word."""
     sheet, script = web("player.css"), web("player.js")
-    assert "var row = [back, play, forward, status, spacer, volume, copy, own];" in script
+    assert "var row = [back, play, forward, status, spacer, volume, sleep, copy, own];" in script
     assert "row = [back, forward, status, spacer, volume].concat(" in script
     # the schedule keeps it below its buttons, and no room for it while there is none
     assert "parts = [seek, controls, status];" in script
@@ -1979,3 +1995,178 @@ def test_the_marks_of_the_days_stand_in_sevens():
     # they give way to one another instead of running out of the player
     marks = block(sheet, ".rr-dots i")
     assert "flex: 0 1 1.4em;" in marks and "min-width: 3px;" in marks
+
+
+# ---------------------------------------------------------------------------
+# where the listener stopped, the sleep timer, a link handed on, one show alone
+# ---------------------------------------------------------------------------
+
+
+def number(name: str) -> int:
+    """A number the script declares: ``var NAME = 30;``."""
+    return int(re.search(rf"var {name} = (\d+);", web("player.js")).group(1))
+
+
+def test_the_browser_keeps_where_the_listener_stopped():
+    """On the page of the player, next to the favourites - to go on there another time."""
+    sheet, script = web("player.css"), web("player.js")
+    # a second entry, named after the folder of the player like the first
+    assert script.count("heardAs =") == 1
+    assert '"rastarewind:" + new URL(".", programmeUrl).pathname + ":heard"' in script
+    assert "heard: heardFrom(kept ? kept.getItem(heardAs) : null)," in script
+    # written in one place: the moment in an episode, whether it was heard, when
+    assert "kept.setItem(heardAs, heardText(state.heard));" in script
+    written = part(script, "function heardText(heard) {", "\n  }\n")
+    assert "of[id] = [entry.t, entry.done ? 1 : 0, entry.when];" in written
+    assert "return JSON.stringify({ v: 1, last: heard.last, of: of });" in written
+    # only where the browser keeps anything, and only a place that has moved
+    keep = part(script, "function keepHeard() {", "\n    }\n")
+    assert "if (!kept || !state.heardMoved || !episode || !state.source) {" in keep
+    # while it plays, now and then ...
+    assert number("HEARD_EVERY_MS") == 10000
+    moving = part(script, 'audio.addEventListener("timeupdate"', 'audio.addEventListener("ended"')
+    assert "if (Date.now() - state.heardKept >= HEARD_EVERY_MS) {\n          keepHeard();" in moving
+    # ... and at once when it stops, at its end, before another episode is the chosen one
+    assert "keepHeard();" in part(script, "function stopPlaying() {", "\n    }\n")
+    ended = part(script, 'audio.addEventListener("ended"', "function recover()")
+    assert ended.index("keepHeard();") < ended.index("var went = playOn();")
+    chosen = part(script, "function select(id, t, autoplay, keepDay) {", "\n    }\n")
+    assert chosen.index("keepHeard();") < chosen.index("state.currentId = id;")
+    # the page is put away
+    assert 'window.addEventListener("pagehide", keepHeard);' in script
+    # of an episode that is not online any more, nothing stays
+    taken = part(script, "function apply(document_) {", "function refresh() {")
+    assert "var still = heardOf(state.heard, Object.keys(state.byId).map(Number));" in taken
+    # heard to its end, or hardly begun: from the start
+    assert (number("HEARD_REST"), number("HEARD_LEAST")) == (30, 15)
+    # a row that is chosen goes on where the listener stopped
+    assert "return kept ? heardAt(state.heard, episode.id, spanOf(episode)) : 0;" in script
+    row = part(script, "function renderList() {", "function settle(")
+    assert row.index("var from = goesOnAt(episode);") < row.index("select(episode.id, from, true)")
+    # the page opens with the episode listened to last: it waits, the list stays where it is
+    up = part(script, "function takeUp() {", "\n    }\n")
+    assert "if (from && select(last, from, false, true)) {" in up
+    assert "} else if (ok) {\n        takeUp();" in script
+    # loaded again, an episode waits where the listener stopped - a link says its own moment
+    assert "if (!linked && named) {\n          from = goesOnAt(named) || from;" in script
+    # a row says what was heard: a line as long as that, and a word
+    assert 'main.appendChild(element("span", "rr-note rr-heard"));' in row
+    line = block(sheet, '.rr-item[data-heard="begun"] .rr-episode::after')
+    assert "width: calc(var(--_heard, 0) * 100%);" in line
+    assert "display: none;" in block(sheet, '.rr-item[data-current="true"] .rr-episode::after')
+    for language, found in texts().items():
+        assert "{n}" in found["heard_left"] and found["heard"], language
+    # as a part of another page nothing is kept: nothing is said there either
+    wear = part(script, "function wearHeard(item, episode) {", "\n    }\n")
+    assert wear.index("if (!kept) {\n        return;") < wear.index("item.setAttribute(")
+
+
+def test_the_sleep_timer_stops_after_minutes_or_at_the_end_of_the_episode():
+    sheet, script = web("player.css"), web("player.js")
+    minutes = re.search(r"var SLEEP_MINUTES = \[(.*?)\];", script).group(1)
+    assert [int(found) for found in minutes.split(",")] == [15, 30, 60, 120, 180]
+    # a button of every layout, before the one for the link
+    assert "var row = [back, play, forward, status, spacer, volume, sleep, copy, own];" in script
+    assert "row = [play, now, back, forward, volume, spacer, sleep, copy, own];" in script
+    assert "[sleep, copy, own]" in script
+    # the choice is made in the list the device has for one, which lies over the button
+    assert 'var sleepPick = element("select", "rr-sleep-pick");' in script
+    pick = block(sheet, ".rr .rr-sleep-pick")
+    assert "inset: 0;" in pick and "opacity: 0;" in pick
+    assert "font-size: max(1em, 16px);" in pick
+    made = part(script, "function renderSleep() {", "\n    }\n")
+    # its first line says what holds and is no choice; "off" is one only while a timer runs
+    assert "option.disabled = index === 0;" in made
+    assert 'if (on) {\n          choices.push(["0", text.sleep_off]);' in made
+    assert 'choices.push(["end", text.sleep_end]);' in made
+    assert 'sleepPick.value = "";' in made
+    # so many minutes: looked at while it plays, and by the clock of the page
+    due = part(script, "function sleepDue() {", "\n    }\n")
+    assert "if (!state.sleepAt || Date.now() < state.sleepAt) {\n        return;" in due
+    assert due.index("stopPlaying();") < due.index("setStatus(state.text.sleep_done);")
+    moving = part(script, 'audio.addEventListener("timeupdate"', 'audio.addEventListener("ended"')
+    assert "sleepDue();" in moving
+    assert "sleepDue();\n      renderSleep();\n    }, 2000);" in script
+    # the end of the episode: nothing follows by itself - not the next one, not more of this one
+    ended = part(script, 'audio.addEventListener("ended"', "function recover()")
+    stop = part(ended, "if (state.sleepEnd) {", "var went = playOn();")
+    assert "state.sleepEnd = false;" in stop and "state.held = true;" in stop
+    assert "setStatus(state.text.sleep_done);\n        return;" in stop
+    # nothing chosen yet: the button waits like those beside it
+    assert "sleepPick.disabled = empty;" in script
+    assert "opacity: 0.45;" in block(sheet, '.rr .rr-sleep[data-waits="true"]')
+    # a timer that runs is seen
+    assert "background: var(--rr-accent);" in block(
+        sheet, '.rr .rr-sleep[data-on="true"],\n.rr .rr-sleep[data-on="true"]:hover'
+    )
+    for language, found in texts().items():
+        for key in ("sleep_minutes", "sleep_hours", "sleep_left"):
+            assert "{n}" in found[key], (language, key)
+    # six buttons in the row of a narrow stage: the minutes take the place of the moon
+    narrow = narrow_rules(sheet)
+    assert '.rr[data-layout="stage"] .rr-sleep-left:not(:empty) + svg {' in narrow
+    assert script.index("sleep.appendChild(sleepLeft);") < script.index(
+        'sleep.appendChild(icon("moon"));'
+    )
+
+
+def test_a_phone_hands_a_link_to_its_share_menu():
+    """Where the device has one; a computer copies the link as before."""
+    script = web("player.js")
+    assert 'var shares = !!handheld && typeof navigator.share === "function";' in script
+    assert 'copy.appendChild(icon(shares ? "share" : "link"));' in script
+    assert "var hands = shares ? text.share_link : text.copy_link;" in script
+    click = part(script, 'copy.addEventListener("click"', 'sleepPick.addEventListener("change"')
+    assert script.count("navigator.share(") == 1
+    assert click.index("if (!shares) {\n        copied();") < click.index("navigator.share(")
+    # put away by the listener: nothing is said; refused by the browser: copied instead
+    assert 'if (!error || error.name !== "AbortError") {\n          copied();' in click
+    # the name of the show and of the station, and the link - nothing else
+    handed = 'navigator.share({ title: station ? name + " – " + station : name, url: url });'
+    assert handed in click
+
+
+def test_a_link_that_is_handed_on_leads_over_the_card_of_the_episode():
+    script = web("player.js")
+    link = part(script, "function linkTo(episode, t) {", "\n    }\n")
+    # where the programme names cards - and not from a page of another website
+    assert 'var cards = inPage ? "" : cardsOf(state.programme && state.programme.cards);' in link
+    assert "return hereAt(episode, t);" in link
+    assert "return new URL(cardLink(cards, episode.id, t), programmeUrl).href;" in link
+    # only a plain folder next to the programme is taken for one
+    plain = 'typeof value === "string" && /^[a-z0-9]{1,20}\\/$/.test(value) ? value : "";'
+    assert "return " + plain in script
+    # a window of its own opens at the page itself
+    assert "var url = episode ? hereAt(episode, momentNow()) : window.location.href;" in script
+    # the card leads on: to the episode, at the moment the link carries - and leaves no trace
+    lead = web("lead.js")
+    assert 'var moment = /^#t=(\\d{1,12})$/.exec(window.location.hash);' in lead
+    assert 'if (!/^\\d{1,12}$/.test(episode || "")) {\n    return;' in lead
+    assert "window.location.replace(" in lead and "location.href =" not in lead
+    assert '"#e=" + episode + "&t=" + (moment ? moment[1] : "0")' in lead
+    # inside the app, to where the app starts - and only to what this program writes there
+    assert 'if (asApp && /^\\.\\/\\?layout=[a-z]{1,20}$/.test(app)) {' in lead
+
+
+def test_a_page_asks_for_the_player_of_one_show():
+    """By the name of the show, on the element; the page of the player takes it as a link."""
+    embed, script = web("embed.js"), web("player.js")
+    assert 'root.setAttribute("data-show", host.getAttribute("data-show"));' in embed
+    assert 'var only = inPage ? nameKey(root.getAttribute("data-show")) : "";' in script
+    # the player of that show: its episodes of every day, and no way to anything else
+    assert 'view: only ? "shows" : VIEWS[0],' in script and "show: only," in script
+    assert "nav.hidden = !there || !!only;" in script
+    assert 'var names = state.view === "shows" && !opened && !only;' in script
+    assert "} else if (!ahead && !names && !only) {" in script
+    assert "} else if (only && !openedShow()) {\n        text = state.text.show_nothing;" in script
+    # it stays that show when nothing of it is online, and goes on with that show
+    assert 'if (state.view === "shows" && state.show && !openedShow() && !only) {' in script
+    assert "return state.byId[episode.id] && (!only || inSight(episode));" in script
+    # a link to an episode of another show is not followed there
+    assert script.count("if (only && wanted && !inSight(wanted)) {") == 1
+    assert script.count("if (only && named && !inSight(named)) {") == 1
+    # the page of the player: the show is opened among the others, the word leaves the address
+    assert 'var linkedShow = inPage ? "" : nameKey(query.get("show"));' in script
+    assert 'withoutWord(window.location.search, "show") +' in script
+    opened = part(script, "if (ok && linkedShow) {", "if (ok && asked.episode !== null) {")
+    assert 'state.view = "shows";\n          state.show = linkedShow;' in opened

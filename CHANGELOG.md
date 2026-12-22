@@ -25,6 +25,37 @@
   is. A browser that can show no notifications has no bell; an iPhone
   that has the page in Safari has it, and a touch says that
   notifications come with the app.
+- The page of the player and the app go on where a listener stopped,
+  where the app is switched on. A row says how much of its episode is
+  left - "45 min left", with a line as long as what was heard - or
+  "Heard". An episode that was begun goes on at that moment when it is
+  chosen, and one that was heard to its end starts anew. Opened without
+  a link, the page shows the episode listened to last at its moment,
+  ready to go on. The moments are kept by the browser, on the device,
+  for as long as their episodes are online, and are sent nowhere.
+- A sleep timer among the buttons of the player, in every layout and in
+  the player on a website: stop in 15, 30 or 60 minutes, in 2 or 3
+  hours, or at the end of the episode. The button with the moon opens
+  the list the device has for a choice; while a timer runs, the button
+  says how many minutes are left.
+- On a phone and a tablet the button for the link opens the share menu
+  of the device, with the name of the show and the link to the moment.
+  A computer copies the link as before.
+- A link shows as a card where links are shown so - in a messenger, a
+  social network, a mail program. The page of the player says in its
+  head what the station is: its name, what there is to listen to, its
+  logo. And every episode that is online has a small page of its own,
+  `e/<id>.html`, that says what the episode is: the show, the day and
+  the time, the first line of its description, the picture of the
+  show. The link the player hands on leads to that page, and the page
+  leads on to the player at the moment the link names. The pages are
+  written where `public_base_url` is set; nothing else is to be set.
+  Links of the form that was handed on before lead where they did.
+- The player of one show on a website: `data-show="Morning Show"` on
+  the element of the player shows the episodes of that show alone, of
+  every day that is online, and goes on from one of them to the next.
+  And a link to a show on the page of the player:
+  `?show=Morning%20Show` opens it among the shows.
 
 ### Changed
 
@@ -39,6 +70,16 @@
   its page sets `upcoming_days = 0`.
 - A link to an episode that is followed while the list shows something
   else leads back to the days, where the episode can be seen.
+- What the browser keeps on the page of the player, where the app is
+  switched on, is two things now: the names of the favourite shows, and
+  where the listener stopped in the episodes that are online. The
+  operation guide has the words for a station that tells its listeners
+  what is kept on their devices (section 3, "The player as an app").
+- The public folder has one more file of the player, `lead.js`, and,
+  where `public_base_url` is set, a folder `e` with a page for every
+  episode. The page of an episode that went offline says nothing of the
+  episode any more and stays for a year: a link in an old conversation
+  still leads to the player, which says that the episode is gone.
 
 ### Fixed
 

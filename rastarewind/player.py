@@ -35,7 +35,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from . import app, pictures, push
+from . import app, cards, pictures, push
 from .config import Config
 from .store import STATION_NAME, STATION_TIMEZONE, UPCOMING_END, Store
 from .timeutil import from_iso, to_iso
@@ -49,9 +49,9 @@ UPCOMING_NAME = "upcoming.json"
 THEME_NAME = "theme.css"
 WEB_DIR = Path(__file__).resolve().parent / "web"
 #: the files of the player: the style sheet and the script, the page of the
-#: player itself, and the script that puts the player into a page of
-#: another website
-PLAYER_FILES = ("player.css", "player.js", "index.html", "embed.js")
+#: player itself, the script that puts the player into a page of another
+#: website, and the one that leads from the card of an episode to the player
+PLAYER_FILES = ("player.css", "player.js", "index.html", "embed.js", cards.LEAD_NAME)
 #: the two that name the others
 TOLD_FILES = ("index.html", "embed.js")
 #: in those two: replaced by a short checksum of the player's files, so
@@ -201,6 +201,10 @@ def programme(cfg: Config, store: Store, now: datetime, listed: list) -> dict:
     if tells_upcoming(cfg, store):
         # next to this document; a page from before does not look for it
         document["upcoming"] = UPCOMING_NAME
+    if cards.told(cfg):
+        # a folder next to this document: a link that is handed on leads
+        # over the card of its episode
+        document["cards"] = f"{cards.FOLDER}/"
     return document
 
 
@@ -282,7 +286,11 @@ def _put(cfg: Config, name: str, content: bytes) -> bool:
 
 def write_programme(cfg: Config, store: Store, now: datetime, listed: list) -> bool:
     """Write ``programme.json`` when what it says has changed.  True when written."""
-    document = programme(cfg, store, now, listed)
+    return put_programme(cfg, programme(cfg, store, now, listed))
+
+
+def put_programme(cfg: Config, document: dict) -> bool:
+    """... from the document that was made for it."""
     target = cfg.public_dir / PROGRAMME_NAME
     try:
         present = json.loads(target.read_text(encoding="utf-8"))
@@ -382,11 +390,12 @@ def _put_fonts(cfg: Config, fonts: dict[str, bytes], errors: list[str]) -> None:
                 errors.append(f"font file {entry.name}: {exc}")
 
 
-def install(cfg: Config) -> list[str]:
+def install(cfg: Config, store: Store) -> list[str]:
     """
     Put the player into the public folder, and the looks of the station: its
-    style sheet and the font files next to it.  Returns what went wrong, as
-    text; a file that is already right is not touched.
+    style sheet and the font files next to it.  The page says in its head
+    what the station is, for those that show a link as a card.  Returns
+    what went wrong, as text; a file that is already right is not touched.
     """
     errors = []
     contents = {name: (WEB_DIR / name).read_bytes() for name in PLAYER_FILES}
@@ -431,6 +440,7 @@ def install(cfg: Config) -> list[str]:
         told = told.replace(SCHEME_MARK.encode(), cfg.scheme.encode())
         told = told.replace(PLAY_ON_MARK.encode(), str(cfg.play_on_hours).encode())
         told = told.replace(APP_HEAD_MARK.encode(), app.head(cfg).encode())
+        told = told.replace(cards.HEAD_MARK.encode(), cards.head(cfg, store).encode())
         told = told.replace(PUSH_MARK.encode(), told_with.encode())
         contents[name] = told.replace(APP_MARK.encode(), app.start_path(cfg).encode())
 

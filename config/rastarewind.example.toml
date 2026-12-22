@@ -39,7 +39,9 @@ publish_days = 7
 raw_retention_days = 10
 
 # Public address of the public\ folder - the address of the player -, with
-# a trailing slash.  Only "status" prints it; nothing else depends on it.
+# a trailing slash.  "status" prints it, and two things need it: the
+# cards of the episodes - what a messenger shows of a link to one - and
+# notifications.
 public_base_url = "https://rewind.example.org/"
 
 # Language of the player for a browser that asks for none it speaks: "en" or

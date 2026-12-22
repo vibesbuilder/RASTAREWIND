@@ -24,6 +24,16 @@
   var UPCOMING_MS = 300000;
   /** hours the player goes on from episode to episode untouched, where the page does not say */
   var PLAY_ON_HOURS = 4;
+  /** the sleep timer stops what plays after so many minutes */
+  var SLEEP_MINUTES = [15, 30, 60, 120, 180];
+  /** so many seconds before its end an episode counts as heard to the end */
+  var HEARD_REST = 30;
+  /** ... and with less than so many seconds of it, as not begun */
+  var HEARD_LEAST = 15;
+  /** the most episodes the browser keeps a place of */
+  var MOST_HEARD = 600;
+  /** while it plays, the place in an episode is kept so often (ms) */
+  var HEARD_EVERY_MS = 10000;
   var BACK_SECONDS = 15;
   var FORWARD_SECONDS = 30;
   /** a hole shorter than this is not worth a word (s) */
@@ -148,6 +158,21 @@
       close: "Close",
       open_app: "Open as app",
       more_in_app: "More features in the app",
+      share_link: "Share this moment",
+      heard: "Heard",
+      heard_left: "{n} min left",
+      taken_up: "Going on where you stopped.",
+      last_heard: "Last listened to. Press play to go on.",
+      show_nothing: "Nothing of this show is online at the moment.",
+      sleep: "Sleep timer",
+      sleep_off: "Sleep timer off",
+      sleep_minutes: "Stop in {n} minutes",
+      sleep_hour: "Stop in 1 hour",
+      sleep_hours: "Stop in {n} hours",
+      sleep_end: "Stop at the end of the episode",
+      sleep_left: "Sleep timer: {n} min left",
+      sleep_until_end: "Sleep timer: until the end of the episode",
+      sleep_done: "Sleep timer: playback stopped.",
       tell: "Notifications",
       tell_start: "Switch notifications on",
       tell_off: "Get a message on this device when a new episode of your favourites is online.",
@@ -247,6 +272,21 @@
       close: "Schließen",
       open_app: "Als App öffnen",
       more_in_app: "Mehr Funktionen in der App",
+      share_link: "Diese Stelle teilen",
+      heard: "Gehört",
+      heard_left: "Noch {n} min",
+      taken_up: "Weiter an der Stelle, an der du aufgehört hast.",
+      last_heard: "Zuletzt gehört. Zum Weiterhören auf Abspielen drücken.",
+      show_nothing: "Von dieser Sendung ist gerade nichts online.",
+      sleep: "Schlaf-Timer",
+      sleep_off: "Schlaf-Timer aus",
+      sleep_minutes: "Stopp in {n} Minuten",
+      sleep_hour: "Stopp in 1 Stunde",
+      sleep_hours: "Stopp in {n} Stunden",
+      sleep_end: "Stopp am Ende der Episode",
+      sleep_left: "Schlaf-Timer: noch {n} min",
+      sleep_until_end: "Schlaf-Timer: bis zum Ende der Episode",
+      sleep_done: "Schlaf-Timer: Wiedergabe angehalten.",
       tell: "Benachrichtigungen",
       tell_start: "Benachrichtigungen einschalten",
       tell_off:
@@ -870,6 +910,118 @@
   }
 
   /**
+   * What a listener has heard, from what the browser kept for the page:
+   * of an episode, by its number, the moment the listener came to (seconds
+   * after its start), whether it was heard to its end once, and when that
+   * was written (s) - and the episode listened to last.  Anything else
+   * that lies there - written by hand, or of another kind - counts as
+   * nothing heard.
+   */
+  function heardFrom(kept) {
+    var found = { last: null, of: {} };
+    var read = null;
+    try {
+      read = JSON.parse(String(kept || ""));
+    } catch (error) {
+      read = null;
+    }
+    var of = read && read.v === 1 ? read.of : null;
+    if (!of || typeof of !== "object" || Array.isArray(of)) {
+      return found;
+    }
+    var count = 0;
+    Object.keys(of).forEach(function (id) {
+      var entry = of[id];
+      if (!/^\d{1,12}$/.test(id) || !Array.isArray(entry) || count >= MOST_HEARD) {
+        return;
+      }
+      var plain = [entry[0], entry[2]].every(function (value) {
+        return typeof value === "number" && isFinite(value) && value >= 0;
+      });
+      if (!plain) {
+        return;
+      }
+      found.of[id] = { t: Math.floor(entry[0]), done: entry[1] === 1, when: Math.floor(entry[2]) };
+      count += 1;
+    });
+    if (typeof read.last === "number" && found.of[String(read.last)]) {
+      found.last = read.last;
+    }
+    return found;
+  }
+
+  /** What the browser keeps of it: the places, and nothing else of a listener. */
+  function heardText(heard) {
+    var of = {};
+    Object.keys(heard.of).forEach(function (id) {
+      var entry = heard.of[id];
+      of[id] = [entry.t, entry.done ? 1 : 0, entry.when];
+    });
+    return JSON.stringify({ v: 1, last: heard.last, of: of });
+  }
+
+  /**
+   * What was heard once a listener has come to the moment ``t`` of an
+   * episode that is ``span`` seconds long: that episode is the one
+   * listened to last.  Heard to its end once, it stays so.  Where there
+   * are too many, those go that were listened to longest ago.
+   */
+  function heardWith(heard, id, t, span, nowMs) {
+    var of = {};
+    Object.keys(heard.of).forEach(function (key) {
+      of[key] = heard.of[key];
+    });
+    var before = of[String(id)];
+    var at = Math.max(0, Math.floor(t));
+    of[String(id)] = {
+      t: at,
+      done: !!(before && before.done) || at >= span - HEARD_REST,
+      when: Math.floor(nowMs / 1000)
+    };
+    var keys = Object.keys(of);
+    if (keys.length > MOST_HEARD) {
+      keys.sort(function (a, b) {
+        return of[a].when - of[b].when;
+      });
+      keys.slice(0, keys.length - MOST_HEARD).forEach(function (key) {
+        delete of[key];
+      });
+    }
+    return { last: id, of: of };
+  }
+
+  /**
+   * ... and without the episodes that are not online any more (``ids``:
+   * those that are): of them nothing is kept.  The same thing back where
+   * nothing went.
+   */
+  function heardOf(heard, ids) {
+    var of = {};
+    var gone = false;
+    Object.keys(heard.of).forEach(function (key) {
+      if (ids.indexOf(Number(key)) >= 0) {
+        of[key] = heard.of[key];
+      } else {
+        gone = true;
+      }
+    });
+    if (!gone) {
+      return heard;
+    }
+    return { last: heard.last !== null && of[String(heard.last)] ? heard.last : null, of: of };
+  }
+
+  /**
+   * Where to go on with an episode that is ``span`` seconds long: at the
+   * moment the listener came to - from its start where nothing of it was
+   * heard, hardly anything, or all of it.
+   */
+  function heardAt(heard, id, span) {
+    var entry = heard.of[String(id)];
+    return !entry || entry.t < HEARD_LEAST || entry.t >= span - HEARD_REST ? 0 : entry.t;
+  }
+
+  /**
    * The marks after the star of a show was pressed: without the show if it
    * was marked, with it if not.  A show is marked by its name, so the mark
    * holds for every show called the same.  ``same`` are the numbers of
@@ -1096,15 +1248,55 @@
       });
   }
 
-  /** The query of an address without that word, the rest as it stood. */
-  function withoutInstall(search) {
+  /** The query of an address without a word, the rest as it stood. */
+  function withoutWord(search, word) {
     var kept = String(search || "")
       .replace(/^\?/, "")
       .split("&")
       .filter(function (part) {
-        return part && part.split("=")[0] !== INSTALL_WORD;
+        return part && part.split("=")[0] !== word;
       });
     return kept.length ? "?" + kept.join("&") : "";
+  }
+
+  function withoutInstall(search) {
+    return withoutWord(search, INSTALL_WORD);
+  }
+
+  /**
+   * Where the cards of the episodes lie, from what the programme says of
+   * it: a folder next to the programme, by a plain name - or "".  A card
+   * is a small page that says what a link leads to, for a messenger that
+   * shows links as cards, and leads on to the player.
+   */
+  function cardsOf(value) {
+    return typeof value === "string" && /^[a-z0-9]{1,20}\/$/.test(value) ? value : "";
+  }
+
+  /** The address of the card of an episode, seen from the programme, with a moment. */
+  function cardLink(cards, id, t) {
+    return cards + id + ".html#t=" + Math.max(0, Math.floor(t || 0));
+  }
+
+  /**
+   * What the sleep timer is asked for, from what its list hands over: so
+   * many minutes, "end" for the end of the episode, 0 for no timer - or
+   * null for anything else.
+   */
+  function sleepOf(value) {
+    if (value === "end") {
+      return "end";
+    }
+    if (value === "0") {
+      return 0;
+    }
+    var minutes = /^\d{1,3}$/.test(String(value)) ? Number(value) : 0;
+    return SLEEP_MINUTES.indexOf(minutes) >= 0 ? minutes : null;
+  }
+
+  /** Whole minutes until a moment, counted up: never less than one. */
+  function minutesLeft(untilMs, nowMs) {
+    return Math.max(1, Math.ceil((untilMs - nowMs) / 60000));
   }
 
   /**
@@ -1223,6 +1415,17 @@
     installLink: installLink,
     wantsInstall: wantsInstall,
     withoutInstall: withoutInstall,
+    withoutWord: withoutWord,
+    heardFrom: heardFrom,
+    heardText: heardText,
+    heardWith: heardWith,
+    heardOf: heardOf,
+    heardAt: heardAt,
+    cardsOf: cardsOf,
+    cardLink: cardLink,
+    sleepOf: sleepOf,
+    sleepMinutes: SLEEP_MINUTES,
+    minutesLeft: minutesLeft,
     blockFor: blockFor,
     isAnswer: isAnswer,
     playOnOf: playOnOf,
@@ -1269,6 +1472,13 @@
       "1-1.75-1.75v-15A1.75 1.75 0 0 1 8.5 2.75zM12 7.25v7M9.25 11.75L12 14.5l2.75-2.75",
     // messages: a bell - a line where they are off, an area where they are on
     bell: "M6.25 16.5V11a5.75 5.75 0 0 1 11.5 0v5.5l1.5 2H4.75zM10 21a2.2 2.2 0 0 0 4 0",
+    // handing a link on: three points, and what joins them
+    share:
+      "M14.75 5.5a2.75 2.75 0 1 1 5.5 0a2.75 2.75 0 1 1-5.5 0zM3.75 12a2.75 2.75 0 1 1 5.5 " +
+      "0a2.75 2.75 0 1 1-5.5 0zM14.75 18.5a2.75 2.75 0 1 1 5.5 0a2.75 2.75 0 1 1-5.5 " +
+      "0zM6.09 11.31l11-6.5.82 1.38-11 6.5zM6.91 11.31l11 6.5-.82 1.38-11-6.5z",
+    // the sleep timer: a moon
+    moon: "M20.2 14.6A8.5 8.5 0 0 1 9.4 3.8a8.5 8.5 0 1 0 10.8 10.8z",
     // looking for a show: a glass, drawn as a line
     search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20",
     // drawn as lines, not as areas
@@ -1356,11 +1566,34 @@
         // a page that may not change its address offers the app all the same
       }
     }
+    // One show alone: a page of another website asks for it by its name
+    // on the element, and the player there is the one of that show.  The
+    // page of the player itself takes a name from its address - a link to
+    // a show - and opens that show among the others; the address loses
+    // the word at once, like the one above.
+    var only = inPage ? nameKey(root.getAttribute("data-show")) : "";
+    var linkedShow = inPage ? "" : nameKey(query.get("show"));
+    if (linkedShow) {
+      try {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname +
+            withoutWord(window.location.search, "show") +
+            window.location.hash
+        );
+      } catch (error) {
+        // a page that may not change its address opens the show all the same
+      }
+    }
     // Favourites: the shows a listener has marked, kept by the browser on
     // this device and sent nowhere.  A part of another website keeps
     // nothing in the browser of the visitors of that website.
     var kept = null;
     var keptAs = "rastarewind:" + new URL(".", programmeUrl).pathname + ":favourites";
+    // ... and, kept in the same way, where the listener stopped in the
+    // episodes that are online: to go on there another time
+    var heardAs = "rastarewind:" + new URL(".", programmeUrl).pathname + ":heard";
     if (alone && appUrl) {
       try {
         kept = window.localStorage;
@@ -1499,19 +1732,36 @@
        * ("favourites"), or what is planned for the days ahead
        * ("programme") - and what the row of these views was drawn from
        */
-      view: VIEWS[0],
+      view: only ? "shows" : VIEWS[0],
       madeNav: "",
       /**
        * of the shows: the one that is opened, by its name as it is compared
        * ("": the list of them all), what was typed to find one, where the
        * page stood when one was opened, and what was said of the opened one
        */
-      show: "",
+      show: only,
       query: "",
       showsAt: null,
       madeShow: "",
       /** what the listener has marked */
       favourites: favouritesFrom(kept ? kept.getItem(keptAs) : null),
+      /**
+       * what the listener has heard: the place in every episode that is
+       * online, and the one listened to last - whether the place in what
+       * plays has moved since it was kept, and when it was kept (ms)
+       */
+      heard: heardFrom(kept ? kept.getItem(heardAs) : null),
+      heardMoved: false,
+      heardKept: 0,
+      /**
+       * the sleep timer: when it stops what plays (ms, 0: not by the
+       * clock), whether it stops at the end of the episode - and what its
+       * button and the choices of its list were made from
+       */
+      sleepAt: 0,
+      sleepEnd: false,
+      madeSleep: "",
+      shapedSleep: "",
       /** the shows of the programme that carry a mark, by number */
       carrying: [],
       /** of the favourites: what is online ("online"), or when they are on air next */
@@ -1867,8 +2117,21 @@
     volume.min = "0";
     volume.max = "100";
     volume.value = "100";
+    // a phone or a tablet has a menu that hands a link to another app
+    var shares = !!handheld && typeof navigator.share === "function";
     var copy = element("button", "rr-button");
-    copy.appendChild(icon("link"));
+    copy.appendChild(icon(shares ? "share" : "link"));
+    // The sleep timer: a sign, the minutes that are left - and, over all
+    // of it and not to be seen, the list the device has for a choice.
+    // The minutes stand first for the style sheet, which shows them after
+    // the sign, or in its place where the row is narrow.
+    var sleep = element("span", "rr-button rr-sleep");
+    var sleepLeft = element("span", "rr-sleep-left");
+    sleepLeft.setAttribute("aria-hidden", "true");
+    sleep.appendChild(sleepLeft);
+    sleep.appendChild(icon("moon"));
+    var sleepPick = element("select", "rr-sleep-pick");
+    sleep.appendChild(sleepPick);
     var own = element("button", "rr-button");
     own.appendChild(icon("window"));
     own.hidden = !embedded;
@@ -1885,16 +2148,19 @@
     var top = element("div", "rr-top");
     // list and stage: the word to the listener stands among the buttons,
     // where there is room - no line of the player is kept free for it
-    var row = [back, play, forward, status, spacer, volume, copy, own];
+    var row = [back, play, forward, status, spacer, volume, sleep, copy, own];
     var parts = [now, seek, controls];
     if (schedule) {
-      row = [play, now, back, forward, volume, spacer, copy, own];
+      row = [play, now, back, forward, volume, spacer, sleep, copy, own];
       parts = [seek, controls, status];
     } else if (stage) {
       top.appendChild(play);
       top.appendChild(now);
       top.appendChild(art);
-      row = [back, forward, status, spacer, volume].concat(appUrl ? ofApp : [], [copy, own]);
+      row = [back, forward, status, spacer, volume].concat(
+        appUrl ? ofApp : [],
+        [sleep, copy, own]
+      );
       parts = [top, seek, controls];
     }
     row.forEach(function (part) {
@@ -2109,6 +2375,101 @@
         // the browser keeps no more: the mark holds as long as the page is open
       }
       marksChanged();
+    }
+
+    function writeHeard() {
+      try {
+        kept.setItem(heardAs, heardText(state.heard));
+      } catch (error) {
+        // the browser keeps no more: the places hold as long as the page is open
+      }
+    }
+
+    /**
+     * The browser keeps where the listener is in what plays, where it
+     * keeps anything - and only when that place has moved since.
+     */
+    function keepHeard() {
+      var episode = current();
+      if (!kept || !state.heardMoved || !episode || !state.source) {
+        return;
+      }
+      state.heardMoved = false;
+      state.heardKept = Date.now();
+      state.heard = heardWith(
+        state.heard,
+        episode.id,
+        momentNow(),
+        spanOf(episode),
+        state.heardKept
+      );
+      writeHeard();
+      var button = list.querySelector('.rr-episode[data-episode="' + episode.id + '"]');
+      if (button) {
+        wearHeard(button.parentNode, episode);
+      }
+    }
+
+    /** The listener moved the place in what plays: kept at once while nothing plays. */
+    function moved() {
+      state.heardMoved = true;
+      if (!state.wantPlay) {
+        keepHeard();
+      }
+    }
+
+    /** Where a chosen episode begins: where the listener stopped in it, if that is kept. */
+    function goesOnAt(episode) {
+      return kept ? heardAt(state.heard, episode.id, spanOf(episode)) : 0;
+    }
+
+    /**
+     * What a row says of what was heard of its episode: a line as long as
+     * that part of it, with the minutes that are left - or that it was
+     * heard to its end.
+     */
+    function wearHeard(item, episode) {
+      if (!kept) {
+        return;
+      }
+      var span = spanOf(episode);
+      var entry = state.heard.of[String(episode.id)];
+      var at = heardAt(state.heard, episode.id, span);
+      var done = !!entry && entry.done;
+      item.setAttribute("data-heard", at > 0 ? "begun" : done ? "done" : "no");
+      item.style.setProperty("--_heard", String(Math.min(1, at / span)));
+      var word = item.querySelector(".rr-heard");
+      if (word) {
+        var minutes = Math.max(1, Math.round((span - at) / 60));
+        var says = done ? state.text.heard : "";
+        word.textContent = at > 0 ? fill(state.text.heard_left, { n: minutes }) : says;
+        word.hidden = !word.textContent;
+      }
+    }
+
+    /** Every row says anew what was heard of its episode. */
+    function wearAllHeard() {
+      var rows = list.querySelectorAll(".rr-episode[data-episode]");
+      Array.prototype.forEach.call(rows, function (button) {
+        var episode = state.byId[button.getAttribute("data-episode")];
+        if (episode) {
+          wearHeard(button.parentNode, episode);
+        }
+      });
+    }
+
+    /**
+     * The page was opened without a link to an episode: the one listened
+     * to last waits where the listener stopped in it.  The list stays at
+     * the newest day.
+     */
+    function takeUp() {
+      var last = kept ? state.heard.last : null;
+      var episode = last === null ? null : state.byId[last];
+      var from = episode && playable(episode) ? goesOnAt(episode) : 0;
+      if (from && select(last, from, false, true)) {
+        setStatus(state.text.last_heard, true);
+      }
     }
 
     /** One word to the service of the station; refused where it does not take it. */
@@ -2591,8 +2952,23 @@
       }
     }
 
-    function linkTo(episode, t) {
+    /** The address of this page at a moment of an episode. */
+    function hereAt(episode, t) {
       return window.location.href.split("#")[0] + formatHash(episode.id, t);
+    }
+
+    /**
+     * The link to a moment that is handed on.  Where the station has cards
+     * for its episodes, it leads over the card of the episode: a messenger
+     * shows what the link is about, and the card leads on to this page.  A
+     * player in a page of another website hands on the address of that page.
+     */
+    function linkTo(episode, t) {
+      var cards = inPage ? "" : cardsOf(state.programme && state.programme.cards);
+      if (!cards) {
+        return hereAt(episode, t);
+      }
+      return new URL(cardLink(cards, episode.id, t), programmeUrl).href;
     }
 
     function rememberInAddress() {
@@ -2640,8 +3016,10 @@
       range.setAttribute("aria-label", text.position);
       volume.setAttribute("aria-label", text.volume);
       volume.title = text.volume;
-      copy.setAttribute("aria-label", text.copy_link);
-      copy.title = text.copy_link;
+      var hands = shares ? text.share_link : text.copy_link;
+      copy.setAttribute("aria-label", hands);
+      copy.title = hands;
+      renderSleep();
       own.setAttribute("aria-label", text.own_window);
       own.title = text.own_window;
       renderApp();
@@ -2705,7 +3083,7 @@
         return;
       }
       state.madeNav = made;
-      nav.hidden = !there;
+      nav.hidden = !there || !!only;
       nav.setAttribute("aria-label", text.views);
       var named = {
         days: text.view_days,
@@ -2728,10 +3106,11 @@
     function renderShowBar() {
       var text = state.text;
       var entry = openedShow();
-      find.hidden = state.view !== "shows" || !!entry;
+      find.hidden = state.view !== "shows" || !!entry || !!only;
       search.setAttribute("aria-label", text.search);
       search.placeholder = text.search;
-      showHead.hidden = !entry;
+      // the page that asks for one show says itself which show that is
+      showHead.hidden = !entry || !!only;
       if (!entry) {
         return;
       }
@@ -2969,6 +3348,8 @@
         text = state.notice;
       } else if (inFavourites() && !favouriteEpisodes().length) {
         text = hasFavourites() ? state.text.favourites_nothing : state.text.favourites_none;
+      } else if (only && !openedShow()) {
+        text = state.text.show_nothing;
       } else if (state.view === "shows" && !openedShow() && !foundShows().length) {
         text = state.text.shows_none;
       }
@@ -3570,7 +3951,7 @@
       }
       // the shows by their names, until one of them is opened
       var opened = openedShow();
-      var names = state.view === "shows" && !opened;
+      var names = state.view === "shows" && !opened && !only;
       if (names) {
         again = drawShows(fresh, heldName);
       }
@@ -3581,7 +3962,7 @@
         shown = showEpisodes();
       } else if (inFavourites()) {
         shown = ahead ? [] : favouriteEpisodes();
-      } else if (!ahead && !names) {
+      } else if (!ahead && !names && !only) {
         shown = state.programme.episodes.filter(function (episode) {
           return episode.day === state.day && state.byId[episode.id];
         });
@@ -3639,6 +4020,10 @@
           line.setAttribute("data-kind", note.kind);
           main.appendChild(line);
         }
+        if (kept) {
+          // what was heard of it: said below, and anew while it plays
+          main.appendChild(element("span", "rr-note rr-heard"));
+        }
         button.appendChild(main);
         button.appendChild(element("span", "rr-dur", spanLabel(episode)));
         var go = element("span", "rr-go");
@@ -3652,12 +4037,18 @@
           } else {
             // the listener chose this row: it stays in sight
             var stood = item.getBoundingClientRect().top;
-            if (select(episode.id, 0, true)) {
+            // on with it where the listener stopped, where that is kept
+            var from = goesOnAt(episode);
+            if (select(episode.id, from, true)) {
               settle(episode.id, stood);
+              if (from) {
+                setStatus(state.text.taken_up, true);
+              }
             }
           }
         });
         item.appendChild(button);
+        wearHeard(item, episode);
         if (chosen) {
           renderAbout(item, episode);
         }
@@ -3756,6 +4147,9 @@
         [play, back, forward, copy].forEach(function (button) {
           button.disabled = empty;
         });
+        // the sleep timer waits with them: there is nothing to stop
+        sleepPick.disabled = empty;
+        sleep.setAttribute("data-waits", empty ? "true" : "false");
         range.disabled = empty;
         clear(marks);
         if (empty) {
@@ -3905,6 +4299,8 @@
       if (!episode) {
         return false;
       }
+      // the place in what played until now, before another episode is the chosen one
+      keepHeard();
       state.currentId = id;
       if (!keepDay) {
         state.day = episode.day;
@@ -3946,6 +4342,7 @@
       audio.pause();
       renderControls();
       rememberInAddress();
+      keepHeard();
     }
 
     function toggle() {
@@ -3988,7 +4385,8 @@
     /** The episodes that are offered at this moment. */
     function offered() {
       return ((state.programme && state.programme.episodes) || []).filter(function (episode) {
-        return state.byId[episode.id];
+        // the player of one show goes on with that show
+        return state.byId[episode.id] && (!only || inSight(episode));
       });
     }
 
@@ -4035,6 +4433,96 @@
       return true;
     }
 
+    // ---- the sleep timer -------------------------------------------------------
+
+    /** What a choice of the sleep timer is called: "Stop in 30 minutes". */
+    function sleepWord(minutes) {
+      var text = state.text;
+      if (minutes < 60) {
+        return fill(text.sleep_minutes, { n: minutes });
+      }
+      return minutes === 60 ? text.sleep_hour : fill(text.sleep_hours, { n: minutes / 60 });
+    }
+
+    /**
+     * The button of the sleep timer and its list.  The list begins with a
+     * line that says what holds and is no choice: whatever is chosen below
+     * it is a new word - the same one once more, too.
+     */
+    function renderSleep() {
+      var text = state.text;
+      var left = state.sleepAt ? minutesLeft(state.sleepAt, Date.now()) : 0;
+      var on = left > 0 || state.sleepEnd;
+      var made = JSON.stringify([state.language, left, state.sleepEnd]);
+      if (made === state.madeSleep) {
+        return;
+      }
+      state.madeSleep = made;
+      var says = text.sleep;
+      if (left > 0) {
+        says = fill(text.sleep_left, { n: left });
+      } else if (state.sleepEnd) {
+        says = text.sleep_until_end;
+      }
+      // made anew only when it holds other choices: a list that is open
+      // stays as it is while the minutes go by
+      var shape = JSON.stringify([state.language, on]);
+      if (shape !== state.shapedSleep) {
+        state.shapedSleep = shape;
+        var choices = [["", says]];
+        if (on) {
+          choices.push(["0", text.sleep_off]);
+        }
+        SLEEP_MINUTES.forEach(function (minutes) {
+          choices.push([String(minutes), sleepWord(minutes)]);
+        });
+        choices.push(["end", text.sleep_end]);
+        clear(sleepPick);
+        choices.forEach(function (choice, index) {
+          var option = element("option", null, choice[1]);
+          option.value = choice[0];
+          option.disabled = index === 0;
+          sleepPick.appendChild(option);
+        });
+      }
+      sleepPick.firstChild.textContent = says;
+      sleepPick.value = "";
+      sleepPick.setAttribute("aria-label", says);
+      sleep.title = says;
+      sleep.setAttribute("data-on", on ? "true" : "false");
+      sleepLeft.textContent = left > 0 ? String(left) : "";
+    }
+
+    /** The listener has chosen: so many minutes, the end of the episode, or no timer. */
+    function setSleep(asked) {
+      if (asked === null) {
+        return;
+      }
+      state.sleepAt = typeof asked === "number" && asked > 0 ? Date.now() + asked * 60000 : 0;
+      state.sleepEnd = asked === "end";
+      renderSleep();
+      var says = state.text.sleep_off;
+      if (asked === "end") {
+        says = state.text.sleep_end;
+      } else if (asked) {
+        says = sleepWord(asked);
+      }
+      setStatus(says + ".", true);
+    }
+
+    /** The minutes of the sleep timer are over: what plays stops. */
+    function sleepDue() {
+      if (!state.sleepAt || Date.now() < state.sleepAt) {
+        return;
+      }
+      state.sleepAt = 0;
+      renderSleep();
+      if (state.wantPlay) {
+        stopPlaying();
+        setStatus(state.text.sleep_done);
+      }
+    }
+
     function goTo(pos) {
       state.atEnd = false;
       state.held = false;
@@ -4075,6 +4563,7 @@
         goTo(target.kind === "beyond" ? last : Math.min(target.pos, source.duration));
       }
       rememberInAddress();
+      moved();
     }
 
     function skip(seconds) {
@@ -4084,6 +4573,7 @@
       setStatus("");
       goTo(Math.min(Math.max(0, position() + seconds), Math.max(0, state.source.duration - 0.5)));
       rememberInAddress();
+      moved();
     }
 
     function tellSystem(episode) {
@@ -4236,6 +4726,14 @@
         }
       });
       state.days.sort().reverse();
+      if (kept) {
+        // of an episode that is not online any more, no place is kept
+        var still = heardOf(state.heard, Object.keys(state.byId).map(Number));
+        if (still !== state.heard) {
+          state.heard = still;
+          writeHeard();
+        }
+      }
       if (state.days.indexOf(state.day) < 0) {
         state.day = state.days.length ? state.days[0] : null;
       }
@@ -4247,7 +4745,7 @@
         state.view = VIEWS[0];
         state.drawn = "";
       }
-      if (state.view === "shows" && state.show && !openedShow()) {
+      if (state.view === "shows" && state.show && !openedShow() && !only) {
         // nothing of the opened show is online any more: back to them all
         state.show = "";
       }
@@ -4344,12 +4842,35 @@
       state.lastPos = pos;
       state.lastPiece = piece;
       tick();
+      if (state.wantPlay && step !== 0) {
+        // the place moves on: kept now and then, for the day the page is put away
+        state.heardMoved = true;
+        if (Date.now() - state.heardKept >= HEARD_EVERY_MS) {
+          keepHeard();
+        }
+      }
+      // a page in the background gets this moment sooner than its clock
+      sleepDue();
     });
 
     audio.addEventListener("ended", function () {
       var ended = state.source;
       state.atEnd = true;
       state.wantPlay = false;
+      state.heardMoved = true;
+      keepHeard();
+      if (state.sleepEnd) {
+        // The sleep timer asked for this end: nothing follows by itself -
+        // not the next episode, and not more of this one that comes
+        // later.  Play goes on from here, as after a long time untouched.
+        state.sleepEnd = false;
+        state.held = true;
+        renderSleep();
+        renderControls();
+        rememberInAddress();
+        setStatus(state.text.sleep_done);
+        return;
+      }
       // On with the next episode at once, where it is known: a page in the
       // background may not get another moment to start it.
       var went = playOn();
@@ -4498,6 +5019,7 @@
         state.wantPlay = false;
         renderControls();
       }
+      keepHeard();
     });
     audio.addEventListener("play", function () {
       if (!state.wantPlay) {
@@ -4583,17 +5105,47 @@
       var shown = function () {
         setStatus(fill(state.text.link_shown, { url: url }));
       };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(function () {
-          setStatus(state.text.link_copied, true);
-        }, shown);
-      } else {
-        shown();
+      var copied = function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function () {
+            setStatus(state.text.link_copied, true);
+          }, shown);
+        } else {
+          shown();
+        }
+      };
+      if (!shares) {
+        copied();
+        return;
       }
+      // The menu of the device hands the link to another app.  Put away by
+      // the listener, there is nothing to say; where the browser refuses
+      // it - a page in a frame may not ask for it - the link is copied.
+      var station = state.programme.station && state.programme.station.name;
+      var name = showOf(episode).name || state.text.title;
+      var asked = null;
+      try {
+        asked = navigator.share({ title: station ? name + " – " + station : name, url: url });
+      } catch (error) {
+        asked = null;
+      }
+      if (!asked || typeof asked.then !== "function") {
+        copied();
+        return;
+      }
+      asked.then(null, function (error) {
+        if (!error || error.name !== "AbortError") {
+          copied();
+        }
+      });
+    });
+    sleepPick.addEventListener("change", function () {
+      setSleep(sleepOf(sleepPick.value));
+      sleepPick.value = "";
     });
     own.addEventListener("click", function () {
       var episode = current();
-      var url = episode ? linkTo(episode, momentNow()) : window.location.href;
+      var url = episode ? hereAt(episode, momentNow()) : window.location.href;
       window.open(url, "_blank", "noopener");
       if (state.source) {
         stopPlaying();
@@ -4829,6 +5381,12 @@
     if (kept) {
       // marked in another window of this browser: the same list here
       window.addEventListener("storage", function (event) {
+        if (event.key === heardAs) {
+          // listened to in another window of this browser: the rows say it here
+          state.heard = heardFrom(event.newValue);
+          wearAllHeard();
+          return;
+        }
         if (event.key !== keptAs) {
           return;
         }
@@ -4876,6 +5434,10 @@
       // somebody followed a link in the open page: that is a wish to listen
       if (asked.episode !== state.currentId) {
         var wanted = state.byId[asked.episode];
+        if (only && wanted && !inSight(wanted)) {
+          // the player of one show plays nothing of another
+          return;
+        }
         if (wanted && !inSight(wanted)) {
           // not in what the list shows: back to the days, where it can be seen
           state.view = VIEWS[0];
@@ -4896,10 +5458,17 @@
       if (!document.hidden && Date.now() - state.lastRefresh > AWAITING_MS) {
         refresh();
       }
+      if (document.hidden) {
+        // put away, perhaps for good: the place in what plays is kept
+        keepHeard();
+      }
     });
+    window.addEventListener("pagehide", keepHeard);
     window.setInterval(function () {
       watch();
       turn();
+      sleepDue();
+      renderSleep();
     }, 2000);
     window.setInterval(function () {
       var due = state.awaiting ? AWAITING_MS : REFRESH_MS;
@@ -4927,14 +5496,38 @@
     renderMessage();
     refresh().then(function (ok) {
       var asked = parseHash(window.location.hash);
+      if (ok && linkedShow) {
+        // a link to a show: it is opened, where something of it is online
+        var known = shownShows().some(function (entry) {
+          return entry.key === linkedShow;
+        });
+        if (known) {
+          state.view = "shows";
+          state.show = linkedShow;
+          renderView();
+        }
+      }
       if (ok && asked.episode !== null) {
+        var named = state.byId[asked.episode];
+        if (only && named && !inSight(named)) {
+          // the player of one show plays nothing of another
+          return;
+        }
         // A link starts what it names, where the browser lets a page play
         // without a click; where it does not, the episode waits as before
-        // (startPlaying).  Not when the page was only loaded again.
-        if (!select(asked.episode, asked.t || 0, leads && byLink(openedHow()))) {
+        // (startPlaying).  Not when the page was only loaded again: then
+        // the episode waits where the listener stopped in it.
+        var linked = byLink(openedHow());
+        var from = asked.t || 0;
+        if (!linked && named) {
+          from = goesOnAt(named) || from;
+        }
+        if (!select(asked.episode, from, leads && linked)) {
           state.notice = state.text.gone;
           renderMessage();
         }
+      } else if (ok) {
+        takeUp();
       }
     });
 

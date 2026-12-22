@@ -52,11 +52,17 @@ Version 0.2.0 - what changed is in the [changelog](CHANGELOG.md).
   planned.
 - At the end of an episode the next one of the broadcast follows by
   itself - for a set number of hours without a touch, or not at all.
+- A sleep timer: stop in 15 minutes to 3 hours, or at the end of the
+  episode.
+- A link to a moment goes to the share menu of a phone, and shows as a
+  card where links are shown so: the show, the day and the time, the
+  picture of the show.
 - As an app, where a station switches it on: a phone puts the page of
   the player on its home screen and opens it without the bars of a
   browser, and the page keeps the favourite shows of its listener on
   the device - and says when they are on air next, where the studio
-  delivers what it has planned.
+  delivers what it has planned. An episode goes on where its listener
+  stopped.
 - Notifications, where a station switches them on: a device tells its
   listener when a new episode of a favourite show can be listened to.
 - English and German, chosen by the browser of the listener.
@@ -160,7 +166,8 @@ As a part of the page, put there by a script:
 The style sheets of the website do not reach the player, and those of the
 player do not reach the website; the player wears the font of the page
 around it. The element may ask for a language, a layout and colours:
-`data-lang="de"`, `data-layout="list"`, `data-scheme="dark"`.
+`data-lang="de"`, `data-layout="list"`, `data-scheme="dark"` - and for
+the player of one show: `data-show="Morning Show"`.
 
 Or in a frame:
 

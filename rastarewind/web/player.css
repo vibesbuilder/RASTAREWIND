@@ -562,6 +562,31 @@ body > .rr > .rr-inner {
   color: var(--rr-warn);
 }
 
+/*
+ * What was heard of an episode, where the browser keeps that: a line at
+ * the lower edge of its row, as long as the part that was heard - and a
+ * word, which says how much is left or that it was heard to its end.
+ */
+.rr .rr-episode {
+  position: relative;
+}
+
+.rr-item[data-heard="begun"] .rr-episode::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--_heard, 0) * 100%);
+  height: 3px;
+  background: var(--rr-mark);
+  pointer-events: none;
+}
+
+/* the chosen episode: the player shows where the listener is in it */
+.rr-item[data-current="true"] .rr-episode::after {
+  display: none;
+}
+
 .rr-dur {
   font-size: 0.875em;
   color: var(--rr-muted);
@@ -1364,6 +1389,8 @@ body > .rr > .rr-inner {
   padding: calc(var(--rr-space) * 1.75) calc(var(--rr-space) * 2) calc(var(--rr-space) * 1.75)
     calc(var(--rr-space) * 2.25);
   border-radius: inherit;
+  /* the line of what was heard ends where the card is round */
+  overflow: hidden;
 }
 
 .rr[data-layout="stage"] .rr-episode:hover {
@@ -1978,6 +2005,64 @@ body > .rr > .rr-inner {
   stroke-linejoin: round;
 }
 
+/*
+ * The sleep timer: a moon among the buttons, with the minutes that are
+ * left.  The list of the device lies over all of it and is not seen - a
+ * touch anywhere on the button opens it.
+ */
+.rr .rr-sleep {
+  position: relative;
+  gap: calc(var(--rr-space) * 0.5);
+  cursor: pointer;
+}
+
+.rr .rr-sleep-pick {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  font: inherit;
+  /* a phone comes closer to a field with small letters */
+  font-size: max(1em, 16px);
+  appearance: none;
+}
+
+.rr .rr-sleep:has(.rr-sleep-pick:focus-visible) {
+  outline: 3px solid var(--rr-mark);
+  outline-offset: 2px;
+}
+
+/* after the moon */
+.rr-sleep-left {
+  order: 1;
+}
+
+.rr-sleep-left:empty {
+  display: none;
+}
+
+/* nothing chosen yet: it waits like the buttons beside it */
+.rr .rr-sleep[data-waits="true"] {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.rr .rr-sleep[data-waits="true"] .rr-sleep-pick {
+  cursor: default;
+}
+
+.rr .rr-sleep[data-on="true"],
+.rr .rr-sleep[data-on="true"]:hover {
+  border-color: var(--rr-accent);
+  background: var(--rr-accent);
+  color: var(--rr-on-accent);
+}
+
 .rr-player[data-empty="true"] .rr-bubble,
 .rr-player[data-empty="true"] .rr-range {
   visibility: hidden;
@@ -2136,6 +2221,16 @@ body > .rr > .rr-inner {
     margin-top: var(--rr-space);
   }
 
+  /* up to six buttons stand in this row: they take less room at their sides */
+  .rr[data-layout="stage"] .rr-controls .rr-button:not(.rr-get) {
+    padding: 0 calc(var(--rr-space) * 0.75);
+  }
+
+  /* ... and the minutes of the sleep timer stand in the place of its moon */
+  .rr[data-layout="stage"] .rr-sleep-left:not(:empty) + svg {
+    display: none;
+  }
+
   .rr-week {
     gap: calc(var(--rr-space) * 0.5);
     padding: calc(var(--rr-space) * 1.75) calc(var(--rr-pad) * 0.75) calc(var(--rr-space) * 0.5);
@@ -2252,6 +2347,19 @@ body > .rr > .rr-inner {
   .rr .rr-view {
     padding: 0 calc(var(--rr-space) * 0.25);
     font-size: 0.8125em;
+  }
+
+  /* ... and the buttons of the stage closer together, a little narrower */
+  .rr[data-layout="stage"] .rr-controls {
+    gap: calc(var(--rr-space) * 0.5);
+  }
+
+  .rr[data-layout="stage"] .rr-controls .rr-button {
+    min-width: calc(var(--rr-button-size) * 0.9);
+  }
+
+  .rr[data-layout="stage"] .rr-controls .rr-get {
+    width: calc(var(--rr-button-size) * 0.9);
   }
 }
 
@@ -2403,6 +2511,16 @@ body > .rr > .rr-inner {
       margin-top: var(--rr-space);
     }
 
+    /* up to six buttons stand in this row: they take less room at their sides */
+    .rr[data-layout="stage"] .rr-controls .rr-button:not(.rr-get) {
+      padding: 0 calc(var(--rr-space) * 0.75);
+    }
+
+    /* ... and the minutes of the sleep timer stand in the place of its moon */
+    .rr[data-layout="stage"] .rr-sleep-left:not(:empty) + svg {
+      display: none;
+    }
+
     .rr-week {
       gap: calc(var(--rr-space) * 0.5);
       padding: calc(var(--rr-space) * 1.75) calc(var(--rr-pad) * 0.75) calc(var(--rr-space) * 0.5);
@@ -2519,6 +2637,19 @@ body > .rr > .rr-inner {
     .rr .rr-view {
       padding: 0 calc(var(--rr-space) * 0.25);
       font-size: 0.8125em;
+    }
+
+    /* ... and the buttons of the stage closer together, a little narrower */
+    .rr[data-layout="stage"] .rr-controls {
+      gap: calc(var(--rr-space) * 0.5);
+    }
+
+    .rr[data-layout="stage"] .rr-controls .rr-button {
+      min-width: calc(var(--rr-button-size) * 0.9);
+    }
+
+    .rr[data-layout="stage"] .rr-controls .rr-get {
+      width: calc(var(--rr-button-size) * 0.9);
     }
   }
 }

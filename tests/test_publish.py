@@ -117,8 +117,12 @@ def test_public_folder_holds_the_player_and_what_is_online(world):
     world.run()
     names = {entry.name for entry in world.cfg().public_dir.iterdir()}
     # nothing else: no list of the folder, no file that tells more than the player shows
-    player = {"index.html", "player.css", "player.js", "embed.js", "theme.css", "programme.json"}
-    assert names == player | set(world.online())
+    player = {"index.html", "player.css", "player.js", "embed.js", "lead.js", "theme.css"}
+    assert names == player | {"programme.json"} | set(world.online())
+    # with the address of the player, the cards of the episodes - a folder, and nothing else
+    world.run(public_base_url="https://rewind.example.org/")
+    more = {entry.name for entry in world.cfg().public_dir.iterdir()}
+    assert more == names | {"e"}
 
 
 def test_raw_folder_is_not_the_public_folder(world):
