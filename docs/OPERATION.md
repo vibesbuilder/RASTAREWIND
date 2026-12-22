@@ -503,6 +503,10 @@ favourites come with it.
    Start-ScheduledTask -TaskName 'RASTAREWIND push'
    ```
 
+   Where Python is not open to the group Users - a Python in the profile
+   of a user -, the name of this task needs to read and execute its
+   folder as well, as the task of the runs does (section 5).
+
    Its log is `push\service\service.log`: that it listens, and when a
    device came or left and how many there are. It names no device and no
    address.
