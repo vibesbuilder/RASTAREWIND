@@ -270,6 +270,22 @@
       [2, 4]
     );
     check("favourites: nothing marked, no show", core.markedShows(none, called), []);
+    var some = {
+      1: { name: "Morning Show" },
+      2: { name: "Morning Show", list: "none" },
+      3: { name: "Night Mix", list: "search" },
+      4: { name: "Late Lounge", list: "none" }
+    };
+    check(
+      "favourites: a show kept out of the shows is none, called like a marked one or not",
+      core.markedShows({ names: ["Morning Show", "Late Lounge", "Night Mix"], shows: [] }, some),
+      [1, 3]
+    );
+    check(
+      "favourites: nor one that is still marked by number",
+      core.markedShows({ names: [], shows: [4, 1] }, some),
+      [1]
+    );
     check(
       "favourites: no programme, no show",
       core.markedShows({ names: ["Night Mix"], shows: [4] }, null),
@@ -603,6 +619,25 @@
     check("dates: of the marked shows, the soonest first", idsOf(core.upcomingOf(planned, both, early)), "30,31,32");
     check("dates: of one show", idsOf(core.upcomingOf(planned, { names: ["Night Mix"], shows: [] }, early)), "31");
     check("dates: of a show still marked by number", idsOf(core.upcomingOf(planned, { names: [], shows: [2] }, early)), "31");
+    var partly = {
+      format: 1,
+      shows: {
+        1: { name: "Morning Show" },
+        2: { name: "Night Mix", list: "none" },
+        3: { name: "morning show", list: "none" }
+      },
+      episodes: planned.episodes
+    };
+    check(
+      "dates: none of a show kept out of the shows",
+      idsOf(core.upcomingOf(partly, both, early)),
+      "30,32"
+    );
+    check(
+      "dates: nor of one still marked by number",
+      idsOf(core.upcomingOf(partly, { names: [], shows: [2, 3] }, early)),
+      ""
+    );
     check(
       "dates: of every show that is called like a marked one",
       idsOf(

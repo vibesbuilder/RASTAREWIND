@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
-from conftest import NOW, RUNNING
+from conftest import NOW, RUNNING, SHOWS
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -28,7 +28,7 @@ from helpers import at
 
 from rastarewind import app, player, push, pushserve
 from rastarewind.__main__ import main
-from rastarewind.config import App, Config, Push
+from rastarewind.config import App, Config, Push, Shows
 from rastarewind.timeutil import to_iso
 
 PLAYER = "https://rewind.example.org/listen/"
@@ -110,10 +110,11 @@ def take_in(cfg: Config, device: Device, key: bool = True, known: bool = True, *
         all_known(cfg)
 
 
-def item(number: int, name: str, ends, covered=None, playable: bool = True):
+def item(number: int, name: str, ends, covered=None, playable: bool = True, show: int = 7):
     """An episode as ``publish.listed`` gives it."""
     row = {
         "id": number,
+        "show_id": show,
         "show_name": name,
         "starts_utc": to_iso(ends - timedelta(hours=1)),
         "ends_utc": to_iso(ends),
@@ -794,6 +795,52 @@ def test_a_whole_episode_of_a_marked_show_is_told_once(tmp_path):
     assert json.loads(device.read(service.got[1][2]))["id"] == 4
 
 
+def test_nobody_is_told_of_a_show_the_station_keeps_out_of_the_shows(tmp_path):
+    kept_out = Shows(
+        search_only_names=frozenset({"evening jazz"}),
+        hidden_ids=frozenset({31}),
+        hidden_names=frozenset({"night mix"}),
+        hidden_types=frozenset({"repeat"}),
+    )
+    cfg, device, service = config(tmp_path, shows=kept_out), Device(), Service()
+    take_in(cfg, device, names=["Morning Show", "Night Mix", "Evening Jazz", "Late Lounge"])
+    looked(cfg)
+    later = NOW + timedelta(minutes=5)
+    online = [
+        item(1, "Morning Show", later, show=3),
+        # its repeat: called like the show, kept out by its type
+        item(2, "Morning Show", later, show=57),
+        # kept out by its name, and by its number
+        item(3, "Night Mix", later, show=8),
+        item(4, "Late Lounge", later, show=31),
+        # found by the search alone: a show like the others here
+        item(5, "Evening Jazz", later, show=9),
+    ]
+    kinds = {3: ("live", "Live"), 57: ("rep", "Repeat")}
+    found = push.tell(cfg, later, online, service, kinds=kinds)
+    assert (found.episodes, found.written, found.sent) == (2, 2, 2)
+    assert sorted(json.loads(device.read(got[2]))["id"] for got in service.got) == [1, 5]
+    # let into the shows later, they bring no news of what was online before
+    found = push.tell(config(tmp_path), later + timedelta(minutes=5), online, service, kinds=kinds)
+    assert (found.episodes, found.written) == (0, 0)
+    assert len(service.got) == 2
+    # ... and are told of from then on
+    online.append(item(6, "Morning Show", later + timedelta(minutes=10), show=57))
+    found = push.tell(config(tmp_path), later + timedelta(minutes=10), online, service, kinds=kinds)
+    assert (found.episodes, found.written) == (1, 1)
+    assert json.loads(device.read(service.got[2][2]))["id"] == 6
+
+
+def test_without_types_a_list_of_types_keeps_nobody_from_being_told(tmp_path):
+    kept_out = Shows(hidden_types=frozenset({"repeat"}))
+    cfg, device, service = config(tmp_path, shows=kept_out), Device(), Service()
+    take_in(cfg, device, names=["Morning Show"])
+    looked(cfg)
+    later = NOW + timedelta(minutes=5)
+    found = push.tell(cfg, later, [item(1, "Morning Show", later, show=57)], service)
+    assert (found.episodes, found.written) == (1, 1)
+
+
 def test_every_device_is_told_in_its_language(tmp_path):
     cfg, service = config(tmp_path), Service()
     one, two, three = Device(), Device(), Device()
@@ -1338,6 +1385,28 @@ def test_a_run_tells_of_an_episode_once_it_is_whole(world, short_step, monkeypat
     assert said["starts"] == to_iso(at(11, 58, 30))
     world.run(now=at(12, 15), **settings)
     assert len(service.got) == 2
+
+
+def test_a_run_tells_nobody_of_a_show_kept_out_by_its_type(world, short_step, monkeypatch):
+    service = Service()
+    monkeypatch.setattr(push, "post", service)
+    settings = telling(world, shows=Shows(hidden_types=frozenset({"repeat"})))
+    device = Device()
+    take_in(world.cfg(**settings), device, known=False)
+    # the show of the episode is a repeat at the studio
+    repeats = [{**show, "type": ("repeat", "Repeat")} for show in SHOWS]
+    world.programme(RUNNING, shows=repeats)
+    world.complete_until(at(12))
+    result = world.run(now=at(12, 1), **settings)
+    assert result.notes == []
+    assert json.loads(device.read(service.got[0][2]))["welcome"] is True
+    world.complete_until(at(12, 9))
+    result = world.run(now=at(12, 10), **settings)
+    assert result.notes == []
+    # whole and online - and nobody hears of it
+    assert world.row(20)["covered_utc"] == to_iso(at(12, 5))
+    assert (result.push.episodes, result.push.written) == (0, 0)
+    assert len(service.got) == 1
 
 
 def test_what_goes_wrong_with_the_messages_does_not_spoil_a_run(world, monkeypatch, caplog):

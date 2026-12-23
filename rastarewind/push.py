@@ -728,6 +728,23 @@ def _news(devices: Devices, listed: list, now: datetime) -> list:
     return [row for row in new if from_iso(row["ends_utc"]) > now - FRESH]
 
 
+def _open(cfg: Config, news: list, kinds: Optional[dict]) -> list:
+    """
+    Of the new episodes, those somebody may be told of: not the ones of a
+    show the station keeps out of the shows altogether (``[shows]``, the
+    lists ``hidden_...``).  Such a show is no favourite on the page
+    either - the repeat of a show is called like the show, and its
+    listeners are told of the show once.  ``kinds``: the type of every
+    show that has one (``Store.show_types``).
+    """
+    kinds = kinds or {}
+    return [
+        row
+        for row in news
+        if cfg.shows.listing(row["show_id"], row["show_name"], kinds.get(row["show_id"])) != "none"
+    ]
+
+
 def _write(cfg: Config, devices: Devices, news: list, now: datetime) -> int:
     """A message for every device whose listener marked the show of a new episode."""
     if not news:
@@ -853,18 +870,22 @@ def tell(
     listed: list,
     send: Optional[Callable] = None,
     budget: float = BUDGET_SECONDS,
+    kinds: Optional[dict] = None,
 ) -> Told:
     """
     One look at what is online (``publish.listed``): write the messages for
     what is new, and hand over what waits.  Raises ``PushError`` where
-    messages cannot work at all - no package, no key.
+    messages cannot work at all - no package, no key.  ``kinds``: the types
+    of the shows, for the shows the station keeps out by their type.
     """
     found = Told()
     with Devices(db_path(cfg)) as devices:
         before = devices.get(LOOKED)
         # what is told and the messages for it are written together or not at
-        # all: a run that is cut short tells in the next one, and never twice
-        news = _news(devices, listed, now)
+        # all: a run that is cut short tells in the next one, and never twice.
+        # What nobody is told of is remembered like the rest: a show that is
+        # let into the shows later brings no news of what was online before
+        news = _open(cfg, _news(devices, listed, now), kinds)
         found.episodes = len(news)
         # before the news, so that it is the first thing a device gets
         found.new = _greet(cfg, devices, now)

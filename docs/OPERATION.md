@@ -86,7 +86,7 @@ In `rastarewind.toml`:
 | `[notify]` | who is told when something is wrong, and how (section 9); nobody, until a way is set up |
 | `[stats]` | `access_log`: the access log of the web server, to count who listened (section 6); nothing is counted until it is set |
 | `[app]` | the player as an app on the home screen of a phone, with favourites (below); off until it is switched on |
-| `[shows]` | shows the view "Shows" of the player leaves out: not in its list, or neither in the list nor found by its search (below); none until some are named |
+| `[shows]` | shows the view "Shows" of the player leaves out: not in its list, or neither in the list nor found by its search - and then no favourites either (below); none until some are named |
 
 The file is read at the start of every run; a change takes effect with the
 next run and needs no restart. A key the program does not know is an error
@@ -260,7 +260,8 @@ The page opens with the first.
   so the studio has to look at least as far ahead; a change of plan
   there is on the page with its next extract. On the page of the player
   and in the app every date has the star of its show: a show can be
-  marked where its date stands, also one nothing is online of yet.
+  marked where its date stands, also one nothing is online of yet. A
+  show that is kept out of the shows altogether (below) has no star.
 
 The player on the website has the row too, without the favourites. With
 `upcoming_days = 0`, or while the studio delivers no dates, there is no
@@ -286,19 +287,31 @@ Each of the two takes ids (`..._ids`), exact names (`..._names`; upper
 and lower case do not matter) and types (`..._types`). A show that both
 lists name is hidden.
 
-- **Only that view.** Such a show is published like every other. The
-  days show it, the programme of the days ahead does, and a listener who
-  marked it has it among the favourites and is told of its episodes.
+- **Published all the same.** Such a show is published like every
+  other: the days show it, and so does the programme of the days ahead.
   Links to its episodes and their cards stay what they are.
+- **Found by the search alone** (`search_only_...`): everywhere else a
+  show like the others. It has its star, a listener who marked it has
+  it among the favourites and is told of its episodes.
+- **Hidden** (`hidden_...`): in the days and in the programme, and
+  nowhere else. It is no favourite - it has no star, its episodes and
+  dates are not among the favourites, and nobody gets a notification
+  for it. That holds for a listener who marked it before it was hidden
+  too; the mark is kept on the device and counts again when the show is
+  let in.
 - **Shows of one name.** Where a hidden show is called like one that is
   not - the repeat of a show under the name of the show - the row of
   that name stays, and it counts and opens the episodes of the other
-  shows alone. The favourites go by the name: there the episodes of
-  both are listed.
+  shows alone. So do the favourites: who marked the name has the
+  episodes of the show, and is told of them, without those of its
+  repeat.
 - **No way leads to a hidden show** in that view: a link `?show=<name>`
   to it opens the days. The player of one show on a website
   (section 8) shows it all the same - there the website asks for the
   show by its name.
+- **What was online before is not told later.** A show that is taken
+  out of the hidden ones brings notifications for its episodes from
+  then on, not for those that were online already.
 - **Types** are the show types of the studio. RASTAREWIND learns them
   from the data extract, once the studio sends them
   ([RASTAREWIND_EXPORT_SHOW_TYPE.md](RASTAREWIND_EXPORT_SHOW_TYPE.md)).
@@ -503,7 +516,9 @@ is online. A show is marked by its name: where the studio keeps one
 programme as several shows of the same name - the news, as one show for
 every hour they are on air -, the star of one marks them all, and one
 that is added later under that name is marked too. Capital letters and
-spaces make no other name. This is on the page of the player and in the
+spaces make no other name. A show the station hides (`[shows]`, above)
+is none of them: it has no star and is no favourite, whatever it is
+called. This is on the page of the player and in the
 app - not in the player on the website. In the stage layout the star of
 a show stands beside how long the opened episode is, in the other two
 below what is said about the episode.
@@ -602,7 +617,8 @@ favourites come with it.
   are not gathered into one message: a show that is on air every hour
   gives a message every hour.
 - By the name of the show, as the favourites go: one mark holds for every
-  show of that name.
+  show of that name - but for a show the station hides (`[shows]`,
+  above): of its episodes nobody is told.
 - Nothing at the start. The first run with notifications on tells of
   nothing that is online already, and so does the first run after a pause
   of more than two hours.

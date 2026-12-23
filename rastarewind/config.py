@@ -174,9 +174,12 @@ class Notify:
 @dataclass(frozen=True)
 class Shows:
     """
-    Shows that the view "Shows" of the player leaves out.  They stay what
-    they are everywhere else: in the days, in the programme of the days
-    ahead, among the favourites of a listener who marked them.
+    Shows that the view "Shows" of the player leaves out.  One that is
+    found by the search alone is a show like the others everywhere else.
+    One that is kept out altogether is in the days and in the programme
+    of the days ahead, and nowhere else: it is no favourite - no star,
+    not among the favourites of who marked a show of its name -, and
+    nobody is told of its episodes.
 
     A show is named by its id, by its name, or by the type it has at the
     studio - the code of the type or its name.  Names and types are kept

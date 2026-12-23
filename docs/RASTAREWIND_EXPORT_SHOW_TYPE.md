@@ -12,8 +12,8 @@ then nothing is sent and nothing is expected.  Section numbers without a
 **State on the RASTAREWIND side:** the receiver takes the key as written
 here and keeps the type of every show.  A station names types in its
 configuration to keep the shows of such a type out of the list of the
-shows the player has, or out of that list and its search.  A RASTAREWIND
-from before ignores the key.
+shows the player has, or out of that list, its search, the favourites
+and the notifications.  A RASTAREWIND from before ignores the key.
 
 Terms: **MUST** / **MUST NOT** are binding, **SHOULD** is a strong
 recommendation, **MAY** is optional.
@@ -117,9 +117,14 @@ stay as they are.)
   neither in the list nor found by its search.  The same lists take ids
   and names of shows, so a station can begin before the studio sends
   types.
-- **Only that one view.**  Such a show is cut, published, listed among
-  the days and in the programme of the days ahead, and counted like
-  every other.  A listener who marked it has it among the favourites.
+- **Published all the same.**  Such a show is cut, published, listed
+  among the days and in the programme of the days ahead, and counted
+  like every other.
+- **No favourite, where it is kept out altogether.**  A show that is
+  neither in the list nor found has no star, is not among the favourites
+  of a listener who marked a show of the same name, and brings no
+  notification: who marked a show hears of the show, and not again of
+  its repeat.
 - **A type the receiver cannot read** - not an object, no word in it, a
   control character - counts as none.  The show and the extract count
   all the same: nothing in this addition makes the receiver refuse an

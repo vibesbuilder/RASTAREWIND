@@ -192,20 +192,23 @@ show_names = []
 [shows]
 
 # Shows that the view "Shows" of the player leaves out.  They are published
-# like all the others: the days show them, the programme of the days ahead
-# does, and so do the favourites of a listener who marked them.  Only the
-# list of the shows - or that list and its search - does not name them.
+# like all the others: the days show them, and so does the programme of the
+# days ahead.
 #
 # A show is named by its id in RASTATIME, by its exact name (upper and lower
 # case do not matter), or by the type it has there: the code of the type or
 # its name, e.g. "repeat".  Types are known once the studio sends them with
 # its data extract; until then a list of types leaves out nothing.
 #
-# Not in the list, but found by a listener who types its name:
+# Not in the list, but found by a listener who types its name.  Everywhere
+# else such a show is a show like the others:
 search_only_ids = []
 search_only_names = []
 search_only_types = []
-# Neither in the list nor found by the search:
+# Neither in the list nor found by the search - and no favourite: such a
+# show has no star, it is not among the favourites of a listener who marked
+# a show of the same name, and nobody is told of its episodes.  Meant for
+# the repeats of shows, which are called like their shows:
 hidden_ids = []
 hidden_names = []
 hidden_types = []

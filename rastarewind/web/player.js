@@ -804,7 +804,10 @@
   /**
    * Of the shows a programme names (by number): the numbers of those a
    * listener has marked - every show called like a marked name, and what
-   * is still marked by number.
+   * is still marked by number.  A show the station keeps out of the shows
+   * altogether is no favourite, whatever is marked: the repeat of a show
+   * is called like the show, and who marked the show did not ask for it
+   * twice.
    */
   function markedShows(marked, shows) {
     var keys = marked.names.map(nameKey);
@@ -812,7 +815,10 @@
       .map(Number)
       .filter(function (id) {
         var key = nameKey(shows[id] && shows[id].name);
-        return marked.shows.indexOf(id) >= 0 || (!!key && keys.indexOf(key) >= 0);
+        return (
+          listingOf(shows[id]) !== "none" &&
+          (marked.shows.indexOf(id) >= 0 || (!!key && keys.indexOf(key) >= 0))
+        );
       });
   }
 
@@ -877,16 +883,21 @@
 
   /**
    * When the marked shows are on air next: of what is planned, the
-   * episodes of the shows ``marked``.
+   * episodes of the shows ``marked`` - without those of a show the
+   * station keeps out of the shows altogether, also where it is still
+   * marked by number.
    */
   function upcomingOf(planned, marked, nowMs) {
     var ahead = plannedOf(planned, nowMs);
     if (!ahead.length) {
       return [];
     }
-    var shows = markedShows(marked, planned.shows).concat(marked.shows);
+    var named = planned.shows || {};
+    var shows = markedShows(marked, named).concat(marked.shows);
     return ahead.filter(function (episode) {
-      return shows.indexOf(Number(episode.show)) >= 0;
+      return (
+        shows.indexOf(Number(episode.show)) >= 0 && listingOf(named[episode.show]) !== "none"
+      );
     });
   }
 
@@ -2459,6 +2470,17 @@
       return state.carrying.indexOf(id) >= 0 || state.favourites.shows.indexOf(id) >= 0;
     }
 
+    /**
+     * A show can be marked unless the station keeps it out of the shows
+     * altogether: such a show is no favourite, so it has no star.
+     */
+    function canMark(show) {
+      var id = Number(show);
+      var planned = (state.upcoming && state.upcoming.shows) || {};
+      var entry = (state.programme && state.programme.shows[id]) || planned[id];
+      return listingOf(entry) !== "none";
+    }
+
     function hasFavourites() {
       return state.favourites.names.length + state.favourites.shows.length > 0;
     }
@@ -3495,6 +3517,9 @@
     /** Mark a show, or take the mark away; the browser keeps what is marked. */
     function toggleFavourite(show) {
       var id = Number(show);
+      if (!canMark(id)) {
+        return;
+      }
       // a show that is only planned is named by what is planned
       var planned = (state.upcoming && state.upcoming.shows) || {};
       // the mark is one of the show's name: it holds for every show called so
@@ -3735,10 +3760,13 @@
     /**
      * A date: a row like the one of an episode, of the show ``shows``
      * names for it.  With ``star`` it has the star of that show - the way
-     * into the favourites, and out of them, where the date stands.
+     * into the favourites, and out of them, where the date stands.  A show
+     * that cannot be a favourite has none.
      */
     function aheadItem(episode, shows, starred, star) {
       var show = shows[episode.show] || { name: "" };
+      var may = listingOf(show) !== "none";
+      starred = starred && may;
       var item = element("li", "rr-item");
       item.setAttribute("data-current", "false");
       item.setAttribute("data-ahead", "true");
@@ -3761,7 +3789,7 @@
       }
       row.appendChild(main);
       row.appendChild(element("span", "rr-dur", spanLabel(episode)));
-      if (star) {
+      if (star && may) {
         // the star says it: no second one after the name
         item.setAttribute("data-starred", "true");
         var mark = element("button", "rr-fav rr-rowstar");
@@ -4111,7 +4139,7 @@
         )
       );
       about.appendChild(line);
-      if (kept) {
+      if (kept && canMark(episode.show)) {
         // the star of the show: the way into the favourites, and out of them
         var star = element("button", "rr-chip rr-fav");
         star.type = "button";

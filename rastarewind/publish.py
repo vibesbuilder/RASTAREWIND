@@ -645,7 +645,9 @@ def push_pass(cfg: Config, store: Store, now: datetime, result: RunResult) -> No
         return
     said = []
     try:
-        result.push = push.tell(cfg, now, listed(cfg, store, now))
+        result.push = push.tell(
+            cfg, now, listed(cfg, store, now), kinds=store.show_types()
+        )
     except push.PushError as exc:
         said.append(f"push: {exc}")
     except Exception as exc:  # the run has done its work; say it and go on

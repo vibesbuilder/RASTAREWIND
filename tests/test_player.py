@@ -1035,7 +1035,8 @@ def test_the_browser_keeps_the_favourites_on_the_device():
     assert "showStar.hidden = !kept;" in script
     about = script[script.index("function renderAbout(") :]
     about = about[: about.index("\n    function ", 10)]
-    assert "if (kept) {" in about and "toggleFavourite(episode.show);" in about
+    assert "if (kept && canMark(episode.show)) {" in about
+    assert "toggleFavourite(episode.show);" in about
 
 
 def test_a_show_is_a_favourite_by_its_name():
@@ -1169,6 +1170,31 @@ def test_the_list_of_one_show_says_when_it_is_on_air_next():
     assert "border-top:" in block(sheet, ".rr .rr-nexthead")
 
 
+def test_a_show_kept_out_of_the_shows_is_no_favourite_and_has_no_star():
+    script = web("player.js")
+    # no favourite, whatever is marked: by name ...
+    marked = part(script, "function markedShows(", "\n  }\n")
+    assert 'listingOf(shows[id]) !== "none" &&' in marked
+    # ... or by a number from before, among the dates
+    ahead = part(script, "function upcomingOf(", "\n  }\n")
+    assert 'listingOf(named[episode.show]) !== "none"' in ahead
+    # so the lists of the favourites go without it: they ask what is marked
+    assert "state.carrying = markedShows(state.favourites, state.programme.shows);" in script
+    listed = part(script, "function favouriteEpisodes(", "\n    }\n")
+    assert "isFavourite(episode.show)" in listed
+    # and it has no star: not in what opens of an episode, not at a date
+    may = part(script, "function canMark(", "\n    }\n")
+    assert "(state.programme && state.programme.shows[id]) || planned[id]" in may
+    assert 'return listingOf(entry) !== "none";' in may
+    about = script[script.index("function renderAbout(") :]
+    assert "if (kept && canMark(episode.show)) {" in about[: about.index("\n    function ", 10)]
+    drawn = part(script, "function aheadItem(", "\n    }\n")
+    assert 'var may = listingOf(show) !== "none";' in drawn
+    assert "starred = starred && may;" in drawn and "if (star && may) {" in drawn
+    pressed = part(script, "function toggleFavourite(", "\n    }\n")
+    assert "if (!canMark(id)) {\n        return;" in pressed
+
+
 def test_a_show_can_be_kept_out_of_the_list_of_the_shows_or_out_of_their_search():
     script = web("player.js")
     said = part(script, "function listingOf(show) {", "\n  }\n")
@@ -1186,8 +1212,9 @@ def test_a_show_can_be_kept_out_of_the_list_of_the_shows_or_out_of_their_search(
     opened = part(script, "function openedShow() {", "\n    }\n")
     assert 'if (entry.key === state.show && (entry.list !== "none" || only)) {' in opened
     assert 'return entry.key === linkedShow && entry.list !== "none";' in script
-    # nowhere else is it asked: the days, the programme, the favourites show such a show
-    assert script.count("listingOf(") == 4
+    # the days and the programme show such a show; besides the shows it is
+    # asked for the favourites alone - what is marked, their dates, the stars
+    assert script.count("listingOf(") == 8
     assert script.count(".list ") == 4
 
 
@@ -1598,7 +1625,7 @@ def test_on_the_stage_the_star_of_a_show_stands_beside_how_long_it_is():
     sheet, script = web("player.css"), web("player.js")
     about = script[script.index("function renderAbout(") :]
     about = about[: about.index("\n    function ", 10)]
-    marked = about[about.index("if (kept) {") :]
+    marked = about[about.index("if (kept && canMark(episode.show)) {") :]
     assert marked.index("if (stage) {") < marked.index("length.appendChild(star);")
     assert marked.index("length.appendChild(star);") < marked.index('"rr-marking"')
     stage = '.rr[data-layout="stage"] '

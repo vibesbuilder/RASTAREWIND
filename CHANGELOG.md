@@ -6,7 +6,8 @@
 
 - "Programme": every date has the star of its show, on the page of the
   player and in the app. A show can be marked where its date stands -
-  also one nothing is online of yet.
+  also one nothing is online of yet. A show that is kept out of the
+  shows altogether (below) has none.
 - "Shows": below the episodes of an opened show stands when the show is
   on air next, where the studio delivers what it has planned. The
   player of one show on a website says it too, also while nothing of
@@ -16,12 +17,18 @@
   its search (`search_only_ids`, `search_only_names`,
   `search_only_types`), and shows that are neither in the list nor
   found (`hidden_ids`, `hidden_names`, `hidden_types`). Such a show is
-  published like every other: the days show it, the programme of the
-  days ahead does, and so do the favourites of a listener who marked
-  it. Where shows of one name are partly kept out - the repeat of a
-  show that is called like the show - the row of that name counts and
-  opens the others alone. `programme.json` and `upcoming.json` say it
-  with a key `list` of a show; a player from before passes it over.
+  published like every other: the days show it, and so does the
+  programme of the days ahead. Where shows of one name are partly kept
+  out - the repeat of a show that is called like the show - the row of
+  that name counts and opens the others alone. `programme.json` and
+  `upcoming.json` say it with a key `list` of a show; a player from
+  before passes it over.
+- A show that is neither in the list nor found is no favourite either:
+  it has no star, its episodes and dates are not among the favourites
+  of a listener who marked a show of the same name, and nobody gets a
+  notification for it. Who marked a show hears of the show, not of its
+  repeat. A show that is found by the search alone stays a show like
+  the others in all of that.
 - The receiver takes the type a show has at the studio - `type` of a
   show in the data extract, with `code` and `name` - and keeps it, so
   that `[shows]` can name types: `hidden_types = ["repeat"]`. Proposed
@@ -52,6 +59,9 @@
 - `[shows]` goes into the configuration only after the program has been
   updated, and comes out of it before a way back: a program from before
   refuses a section it does not know.
+- Where notifications are on, start the task of their service again
+  after the update, as after every update (operation guide, section
+  10).
 
 ## 0.3.0 - 2026-12-22
 

@@ -720,7 +720,9 @@ version stays 1, and a studio that does not send it changes nothing.
 - **Asked in one place.** The configuration names types (`[shows]`), by
   code or by name; `Shows.listing` compares both without regard to upper
   and lower case and says where a show stands in the view of the shows.
-  Cutting, publishing, expiry and counting do not read the type.
+  The documents of the player and the notifications ask it
+  (sections 5.17 and 5.16). Cutting, publishing, expiry and counting do
+  not read the type.
 - **Not handed on.** The page gets the answer - the key `list` of a show
   (section 5.2) -, not the type.
 
@@ -1725,7 +1727,9 @@ first, with a heading where a day begins.
   and nothing a listener sees tells them apart. So a mark is one of a
   name: the star of one show marks every show called the same, in the
   list, among the dates ahead (section 5.15), and a show that comes
-  under that name later. Names are compared without regard to capital
+  under that name later - but for a show the station keeps out of the
+  shows altogether, which is no favourite (section 5.17). Names are
+  compared without regard to capital
   letters and to the spaces in and around them (`nameKey`); nothing else
   makes two names one. The cost: a show that gets another name loses its
   mark.
@@ -2062,6 +2066,10 @@ programme was written):
 - For whom: every device whose listener marked a show of that name. The
   names are compared the way the page compares them (`name_key`, the
   twin of `nameKey` in the script; a test holds the two together).
+- For nobody: an episode of a show the station keeps out of the shows
+  altogether (`_open`; section 5.17). It is remembered as told like the
+  others, so a show that is let in later brings no news of what was
+  online before.
 - What is told and the messages for it are written in one step: a run
   that is cut short tells in the next one, and never twice.
 - The messages wait in a list of their own (`queue`) and are handed
@@ -2378,11 +2386,27 @@ studio (section 3.11).
   `upcoming.json` carry `list` for such a show (section 5.2), and the
   script leaves it out (`showsNamed`, `showsFound`). Leaving the show
   out of the documents was no way: the days and the programme show it.
-- **Only this view.** The days, the programme of the days ahead and the
-  favourites show such a show as before, it is told of, and links to
-  its episodes lead where they led. A show that somebody marked is
-  theirs: taking it from the favourites because a list changed would
-  take the notifications with it.
+- **The days and the programme show it as before**, and links to its
+  episodes lead where they led.
+- **Kept out altogether, a show is no favourite** (`markedShows`,
+  `upcomingOf`, `canMark`; for the notifications `push._open`). First
+  built the other way - a show that somebody marked is theirs -, and
+  changed on the word of the station this was built for: the repeat of
+  a show is called like the show, a mark is one of a name
+  (section 5.12), and so who marked the show had every episode twice
+  among the favourites and two messages for it. Such a show has no
+  star - not in what opens of an episode, not at its date -, its
+  episodes and dates are not among the favourites, and nobody is told
+  of them. The mark of a name stays what it is: it holds for the shows
+  of that name that are not kept out, and for a show that is let in
+  again. A show that is found by the search alone stays a favourite
+  like any other: who looks for it finds it, so who finds it may mark
+  it.
+- **No star rather than a star that marks the name.** The star at a
+  repeat could have marked the show it repeats. But a star that is
+  filled says "you are told of this one", and of the repeat nobody is;
+  and where every show of a name is kept out, it would promise
+  something that never comes.
 - **A name with shows of both kinds** - the repeat that is called like
   its show - is one row of the shows that are not kept out: their
   episodes are counted and opened, and the next date is one of theirs.
@@ -2414,7 +2438,8 @@ file of section 5.15, not picked by the marks.
 - **Every date has the star of its show** (`aheadItem`), where the
   browser keeps favourites: who reads the programme marks a show where
   it stands - also one nothing is online of, which is named by what is
-  planned. The star is the one thing to press in the row. The list is
+  planned. A show that is kept out of the shows altogether has none
+  (above). The star is the one thing to press in the row. The list is
   not made anew by a touch, and one that is made anew leaves the
   keyboard on its star. Among the dates of the favourites there is no
   star: every row there is marked, and a mark taken away would leave a
@@ -2458,7 +2483,12 @@ planned. The question after a star and what it says after a yes, a no
 and a refusal; the switch and the bell in their colours. That browser
 refuses notifications, so its answers were stood in for, as before. The
 self-test covers `listingOf`, `nextOf` and the rows of shows of both
-kinds.
+kinds. After the change that takes such shows from the favourites: a
+name marked that has a show kept out and two that are not - the
+episodes and the dates of the two alone among the favourites, no star
+at the third in the programme and in what opens of its episode. The
+self-test covers the marks (`markedShows`, `upcomingOf`), the tests of
+`push` who is told.
 
 Not tried there either: a real phone, Firefox, Safari, a screen reader;
 types of a real studio - it does not send them yet.
@@ -2908,10 +2938,8 @@ the SFTP server.
   has not been installed on a phone by this side.
 - What a real messenger shows of a card, and the share menu of a real
   phone (section 5.21).
-- The type of a show (section 3.11) waits for the studio side. Open
-  with it: whether the repeat of a marked show should stay out of the
-  favourites and their notifications - today a favourite goes by its
-  name, whatever type its shows have.
+- The type of a show (section 3.11): a delivery of the real export
+  with types has not been read by this side yet.
 - Later stages: sections inside an episode; layer 2 (section 4.2); a
   delivery target other than a local folder (upload to external web
   space); formats other than MP3.

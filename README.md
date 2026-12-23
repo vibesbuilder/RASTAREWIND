@@ -48,8 +48,9 @@ Version 0.3.0 - what changed is in the [changelog](CHANGELOG.md).
   days.
 - Every show by its name, with a field to find one, and its episodes of
   every day that is online - and when it is on air next. A station
-  keeps shows out of that list, or out of the list and its search: by
-  name, or by the type they have at the studio, such as repeats.
+  keeps shows out of that list, or out of the list, its search, the
+  favourites and the notifications: by name, or by the type they have
+  at the studio, such as repeats.
 - The programme of the days ahead, where the studio delivers what it has
   planned.
 - At the end of an episode the next one of the broadcast follows by
