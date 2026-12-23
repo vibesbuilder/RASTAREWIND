@@ -279,13 +279,26 @@ own:
 # not in the list, but found by a listener who types its name
 search_only_names = ["News"]
 # neither in the list nor found
+hidden_names = ["Night Mix", "Late Lounge"]
 hidden_types = ["repeat"]
-hidden_ids = [41]
 ```
 
-Each of the two takes ids (`..._ids`), exact names (`..._names`; upper
-and lower case do not matter) and types (`..._types`). A show that both
-lists name is hidden.
+Each of the two takes names, ids and types - six keys in all:
+`search_only_names`, `search_only_ids`, `search_only_types` and
+`hidden_names`, `hidden_ids`, `hidden_types`. A show that both lists
+name is hidden.
+
+- **By its name** is the simplest: the exact name as the player shows
+  it; upper and lower case do not matter. It holds for every show of
+  that name - where the studio keeps one programme as several shows,
+  one entry names them all.
+- **By its id** (`hidden_ids = [41, 57]`) names one show alone, and
+  holds when the show gets another name. The id is the number the show
+  has in RASTATIME; the player has it too - in `programme.json` of the
+  public folder every show stands under its number.
+- **By its type** names every show of that type (below).
+
+What the lists do, and what they leave as it is:
 
 - **Published all the same.** Such a show is published like every
   other: the days show it, and so does the programme of the days ahead.
