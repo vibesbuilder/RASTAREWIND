@@ -27,6 +27,7 @@
   --rr-mark: #1a5fb4;
   --rr-link: #1a5fb4;
   --rr-warn: #8a4b00;
+  --rr-alert: #d92d20;
   --rr-rail: #d5d8dc;
   --rr-have: #9ab8de;
   --rr-shadow: rgba(0, 0, 0, 0.18);
@@ -60,6 +61,7 @@
   --rr-mark: #8ab4f8;
   --rr-link: #a8c7fa;
   --rr-warn: #ffb866;
+  --rr-alert: #ff6b5e;
   --rr-rail: #3a414d;
   --rr-have: #4f6a94;
   --rr-shadow: rgba(0, 0, 0, 0.5);
@@ -1043,12 +1045,42 @@ body > .rr > .rr-inner {
   padding: 0 calc(var(--rr-space) * 2);
 }
 
+/* a sheet that waits for what comes of an answer */
+.rr .rr-offer .rr-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .rr .rr-offer .rr-yes,
 .rr .rr-offer .rr-yes:hover {
   border-color: var(--rr-accent);
   background: var(--rr-accent);
   color: var(--rr-on-accent);
   font-weight: var(--rr-weight-strong);
+}
+
+/* The question after a star - shall this device be told of new episodes? -
+   is such a sheet, too: a bell stands where the other has the symbol of
+   the app. */
+.rr-ask-sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.5em;
+  height: 3.5em;
+  border-radius: 50%;
+  background: var(--rr-accent);
+  color: var(--rr-on-accent);
+}
+
+.rr .rr-ask-sign svg {
+  width: 1.7em;
+  height: 1.7em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
 .rr-open {
@@ -1144,20 +1176,79 @@ body > .rr > .rr-inner {
   stroke-linecap: round;
 }
 
-.rr .rr-bell[aria-pressed="true"] {
-  background: var(--rr-accent);
+/* While this device is not told, the switch is the one button of the
+   favourites that is to be seen: large, in the colour of the station.
+   Once the device is told it is a small button again, with a full bell. */
+.rr .rr-bell[aria-pressed="false"]:not(:disabled),
+.rr .rr-bell[aria-pressed="false"]:not(:disabled):hover {
+  min-height: var(--rr-button-size);
+  padding: 0 calc(var(--rr-space) * 2.25);
   border-color: var(--rr-accent);
+  background: var(--rr-accent);
   color: var(--rr-on-accent);
   font-weight: var(--rr-weight-strong);
+  box-shadow: 0 4px 14px var(--rr-shadow);
+}
+
+@media (hover: hover) {
+  .rr .rr-bell[aria-pressed="false"]:not(:disabled):hover {
+    filter: brightness(1.1);
+  }
 }
 
 .rr .rr-bell[aria-pressed="true"] svg {
   fill: currentColor;
+  color: var(--rr-mark);
 }
 
 .rr .rr-bell:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* A bell that waits for a touch rings a few times when it appears: the
+   switch while it is off, the sign of the stage, the one of the question. */
+.rr .rr-ring svg,
+.rr .rr-bell[aria-pressed="false"]:not(:disabled) svg,
+.rr .rr-ask-sign svg {
+  transform-origin: 50% 12%;
+  animation: rr-ring 4s ease-in-out 0.8s 3;
+}
+
+@keyframes rr-ring {
+  0%,
+  25%,
+  100% {
+    transform: rotate(0);
+  }
+
+  4% {
+    transform: rotate(-16deg);
+  }
+
+  8% {
+    transform: rotate(14deg);
+  }
+
+  12% {
+    transform: rotate(-11deg);
+  }
+
+  16% {
+    transform: rotate(8deg);
+  }
+
+  20% {
+    transform: rotate(-4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rr .rr-ring svg,
+  .rr .rr-bell[aria-pressed="false"]:not(:disabled) svg,
+  .rr .rr-ask-sign svg {
+    animation: none;
+  }
 }
 
 .rr-tell-says {
@@ -1172,6 +1263,38 @@ body > .rr > .rr-inner {
 .rr .rr-ahead:hover {
   background: none;
   cursor: default;
+}
+
+/* ... but, in the programme of a day, the star of its show: the way into
+   the favourites where the date stands */
+.rr .rr-rowstar {
+  display: grid;
+  place-items: center;
+  width: 2.4em;
+  height: 2.4em;
+  border: var(--rr-line-width) solid var(--rr-line);
+  border-radius: calc(var(--rr-radius) * 4);
+  color: var(--rr-fg);
+}
+
+.rr .rr-rowstar:hover {
+  background: var(--rr-surface);
+}
+
+.rr .rr-rowstar svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+/* that star says it: no second one after the name */
+.rr-item[data-starred="true"] .rr-name::after {
+  content: none;
+}
+
+/* one show: below its episodes, when it is on air next */
+.rr .rr-nexthead {
+  margin-top: calc(var(--rr-space) * 1.5);
+  border-top: var(--rr-line-width) solid var(--rr-line);
 }
 
 /* -- episodes: list ---------------------------------------------------------- */
@@ -1359,6 +1482,15 @@ body > .rr > .rr-inner {
   padding: 0 0 var(--rr-space) calc(3.4em + 1.75em);
 }
 
+/* the star of a date: after how long it is, and the row grows no higher */
+.rr[data-layout="schedule"] .rr-rowstar {
+  grid-column: 5;
+  grid-row: 1;
+  width: 2em;
+  height: 2em;
+  margin: -0.2em 0 -0.2em var(--rr-space);
+}
+
 /* -- episodes: stage - a card each -------------------------------------------- */
 
 .rr[data-layout="stage"] .rr-list {
@@ -1441,6 +1573,21 @@ body > .rr > .rr-inner {
 
 .rr[data-layout="stage"] .rr-about .rr-length {
   display: block;
+}
+
+/* the star of a date stands where an episode has its mark */
+.rr[data-layout="stage"] .rr-rowstar,
+.rr[data-layout="stage"] .rr-rowstar:hover {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: 2.9em;
+  height: 2.9em;
+  border-color: transparent;
+  background: var(--rr-bg);
+}
+
+.rr[data-layout="stage"] .rr-rowstar:hover {
+  border-color: var(--rr-muted);
 }
 
 /* ... and beside how long it is stands the star of the show: a button as
@@ -1975,6 +2122,34 @@ body > .rr > .rr-inner {
 .rr[data-layout="stage"] .rr-ring svg {
   width: 1.3em;
   height: 1.3em;
+}
+
+/* the bell is to be seen, too: in the colour of the station, and with a
+   dot at its corner - something waits here */
+.rr[data-layout="stage"] .rr-ring,
+.rr[data-layout="stage"] .rr-ring:hover {
+  position: relative;
+  border-color: var(--rr-accent);
+  background: var(--rr-accent);
+  color: var(--rr-on-accent);
+}
+
+.rr[data-layout="stage"] .rr-ring::after {
+  content: "";
+  position: absolute;
+  top: -0.35em;
+  right: -0.35em;
+  width: 0.8em;
+  height: 0.8em;
+  border: 2px solid var(--rr-bg);
+  border-radius: 50%;
+  background: var(--rr-alert);
+}
+
+@media (hover: hover) {
+  .rr[data-layout="stage"] .rr-ring:hover {
+    filter: brightness(1.1);
+  }
 }
 
 .rr[data-layout="stage"] .rr-get,

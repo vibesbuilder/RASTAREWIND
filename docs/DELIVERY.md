@@ -148,7 +148,10 @@ then renamed over the one before.
   missing makes the whole extract a wrong one. A show without a name is
   left out, and its episodes with it. Optional for a show: `description`,
   `genre`, `url` (text), `background_color` (six hex digits; the colour of
-  the show in the player) and `image` (section 3).
+  the show in the player), `image` (section 3) and `type` - what kind of
+  show it is, as `{"code": "repeat", "name": "Repeat"}`: a station can
+  keep the shows of a type out of the list of the shows the player has
+  ([RASTAREWIND_EXPORT_SHOW_TYPE.md](RASTAREWIND_EXPORT_SHOW_TYPE.md)).
 - **The numbers** of shows and episodes are whole numbers and stay with
   what they stand for: a new number is a new episode. Keep them below
   9 007 199 254 740 992 - the player reads them in a browser. A system that

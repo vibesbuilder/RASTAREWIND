@@ -733,6 +733,118 @@
     check("shows: nothing typed, all", core.showsFound(named, "  ").length, 5);
     check("shows: none is called so", core.showsFound(named, "jazz").length, 0);
 
+    // -- shows the station keeps out of the view of the shows ------------------
+    check("listing: a show like the others", core.listingOf({ name: "Morning Show" }), "");
+    check("listing: for the search alone", core.listingOf({ list: "search" }), "search");
+    check("listing: out of the view", core.listingOf({ list: "none" }), "none");
+    check(
+      "listing: a word nobody knows says nothing",
+      [core.listingOf({ list: "all" }), core.listingOf({ list: 1 }), core.listingOf(null)],
+      ["", "", ""]
+    );
+    var kept = {
+      1: { name: "Morning Show" },
+      2: { name: "Night Mix", list: "search" },
+      3: { name: "morning  show", list: "none" },
+      4: { name: "Café Global", list: "none" },
+      6: { name: "Top 20", list: "search" },
+      7: { name: "Top 100" }
+    };
+    var out = core.showsNamed(kept, aired, "en");
+    check(
+      "listing: every name has its row, and the row says where it stands",
+      out.map(function (show) {
+        return [show.name, show.list];
+      }),
+      [
+        ["Café Global", "none"],
+        ["Morning Show", ""],
+        ["Night Mix", "search"],
+        ["Top 20", "search"],
+        ["Top 100", ""]
+      ]
+    );
+    check("listing: a row of shows like the others says so", named[1].list, "");
+    check(
+      "listing: a show that is kept out is none of the row of its name",
+      [out[1].shows, out[1].count],
+      [[1], 2]
+    );
+    check(
+      "listing: ... unless every show of the name is kept out",
+      [out[0].shows, out[0].count],
+      [[4], 1]
+    );
+    var both = core.showsNamed(
+      { 1: { name: "News" }, 2: { name: "NEWS", list: "search" }, 3: { name: " News ", list: "none" } },
+      [
+        { show: "1", starts: "2026-03-02T08:00:00Z" },
+        { show: "3", starts: "2026-03-02T12:00:00Z" },
+        { show: "3", starts: "2026-03-03T12:00:00Z" },
+        { show: "2", starts: "2026-03-03T17:00:00Z" }
+      ],
+      "en"
+    );
+    check(
+      "listing: one show of the name in the list, and the row is in the list",
+      [both.length, both[0].list, both[0].shows, both[0].count],
+      [1, "", [2, 1], 2]
+    );
+    check(
+      "listing: nothing typed, what stands in the list",
+      namesOf(core.showsFound(out, " ")),
+      ["Morning Show", "Top 100"]
+    );
+    check(
+      "listing: a word finds what is there for the search",
+      namesOf(core.showsFound(out, "top")),
+      ["Top 20", "Top 100"]
+    );
+    check("listing: ... each by its name", namesOf(core.showsFound(out, "night")), ["Night Mix"]);
+    check("listing: what is kept out is found by no word", core.showsFound(out, "cafe").length, 0);
+
+    // -- when a show is on air next ---------------------------------------------
+    check("next: the soonest date of the show", core.nextOf(planned, "morning show", early).id, 30);
+    check(
+      "next: one that has begun is none",
+      core.nextOf(planned, "morning show", Date.parse("2026-03-03T07:00:00Z")).id,
+      32
+    );
+    check("next: of another show", core.nextOf(planned, "night mix", early).id, 31);
+    check("next: a show nothing is planned of", core.nextOf(planned, "top 20", early), null);
+    check(
+      "next: all passed",
+      core.nextOf(planned, "morning show", Date.parse("2026-03-09T00:00:00Z")),
+      null
+    );
+    check("next: no name, no date", core.nextOf(planned, "", early), null);
+    check("next: nothing loaded", core.nextOf(null, "morning show", early), null);
+    var halfOut = {
+      format: 1,
+      shows: {
+        1: { name: "Morning Show", list: "none" },
+        2: { name: "Night Mix", list: "none" },
+        3: { name: "morning  SHOW", list: "search" }
+      },
+      episodes: planned.episodes
+    };
+    check(
+      "next: of every show called so, but not of one that is kept out",
+      core.nextOf(halfOut, "morning show", early).id,
+      33
+    );
+    check("next: a name of shows that are all kept out", core.nextOf(halfOut, "night mix", early), null);
+    check(
+      "next: ... is said to a page that asks for that name alone",
+      core.nextOf(halfOut, "night mix", early, true).id,
+      31
+    );
+    check(
+      "next: ... which gets the others first all the same",
+      core.nextOf(halfOut, "morning show", early, true).id,
+      33
+    );
+
     // -- from one episode to the next -----------------------------------------
     check("playing on: the hours the page says", core.playOnOf("6"), 6);
     check("playing on: none at all", core.playOnOf("0"), 0);

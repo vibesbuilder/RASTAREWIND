@@ -665,6 +665,16 @@ def test_extract_brings_the_colours_of_the_shows(box):
     assert json.loads(box.value(store.SHOW_COLOURS)) == {"1": "3366cc"}
 
 
+def test_extract_brings_the_types_of_the_shows(box):
+    shows = [
+        {"id": 1, "name": "Morning Show", "type": {"code": "live", "name": "Live"}},
+        {"id": 2, "name": "Example Magazine", "type": "repeat"},
+    ]
+    box.extract(at(12, 9), shows=shows)
+    box.receive()
+    assert json.loads(box.value(store.SHOW_TYPES)) == {"1": ["live", "Live"]}
+
+
 def test_episode_after_the_midnight_of_the_station_belongs_to_the_next_day(box):
     # 22:30 UTC is half past midnight at the studio
     late = [(20, 1, at(22, 30), at(23))]

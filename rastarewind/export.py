@@ -40,6 +40,8 @@ _PICTURE = re.compile(r"^[0-9a-f]{64}\.(jpg|png|webp)$")
 OUTBOX_NAME = "outbox"
 STATS_NAME = "stats.json"
 
+#: the longest code or name of a type of show that is taken
+KIND_MAX = 64
 MAX_META_BYTES = 64 * 1024
 MAX_EXTRACT_BYTES = 64 * 1024 * 1024
 #: how far ahead of this machine's clock the studio's clock may be
@@ -82,6 +84,24 @@ def _whole(value, what: str) -> int:
 
 def _text(value) -> Optional[str]:
     return value if isinstance(value, str) else None
+
+
+def kind_of(value) -> Optional[tuple[str, str]]:
+    """
+    The type a show has at the studio, as its code and its name - one of
+    the two may be missing.  None for anything else: the key is an
+    addition, and what it says wrong costs a show its type, not the
+    extract.
+    """
+    if not isinstance(value, dict):
+        return None
+    code, name = (
+        word.strip()[:KIND_MAX] if isinstance(word, str) else ""
+        for word in (value.get("code"), value.get("name"))
+    )
+    if any(ord(letter) < 32 for letter in code + name):
+        return None
+    return (code, name) if code or name else None
 
 
 def _load(path: Path, limit: int) -> dict:
@@ -249,6 +269,8 @@ def _shows(data: dict) -> tuple[tuple[dict, ...], set[int]]:
             "colour": _text(entry.get("background_color")),
             # the name of its picture in the folder of the pictures, or None
             "image": picture_name(entry.get("image")),
+            # the type it has at the studio - its code and its name - or None
+            "type": kind_of(entry.get("type")),
         }
     return tuple(shows.values()), unnamed
 

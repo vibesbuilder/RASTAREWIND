@@ -175,6 +175,12 @@
       sleep_done: "Sleep timer: playback stopped.",
       tell: "Notifications",
       tell_start: "Switch notifications on",
+      tell_ask: "Never miss an episode",
+      tell_done: "Notifications are on",
+      tell_ask_show:
+        "Get a message on this device as soon as " +
+        "a new episode of “{show}” is online.",
+      next_date: "Next date",
       tell_off: "Get a message on this device when a new episode of your favourites is online.",
       tell_on: "This device gets a message when a new episode of your favourites is online.",
       tell_blocked:
@@ -289,6 +295,12 @@
       sleep_done: "Schlaf-Timer: Wiedergabe angehalten.",
       tell: "Benachrichtigungen",
       tell_start: "Benachrichtigungen einschalten",
+      tell_ask: "Keine Episode mehr verpassen",
+      tell_done: "Benachrichtigungen sind eingeschaltet",
+      tell_ask_show:
+        "Lass dir auf diesem Gerät Bescheid geben, " +
+        "sobald eine neue Episode von „{show}“ online ist.",
+      next_date: "Nächster Termin",
       tell_off:
         "Lass dir auf diesem Gerät Bescheid geben, " +
         "sobald eine neue Episode deiner Favoriten online ist.",
@@ -879,6 +891,37 @@
   }
 
   /**
+   * Where a show stands in the view of the shows, as the station has it:
+   * "" - in the list -, "search" - found there by the search only - or
+   * "none".  Everywhere else such a show is a show like the others.
+   */
+  function listingOf(show) {
+    var said = show && show.list;
+    return said === "search" || said === "none" ? said : "";
+  }
+
+  /**
+   * When a show is on air next: of what is planned, the soonest episode
+   * of the shows called ``key`` (nameKey) - or null.  A show the station
+   * keeps out of the view of the shows does not count; only where every
+   * show of that name is such a one, and ``all`` asks for it, the soonest
+   * of them is said.
+   */
+  function nextOf(planned, key, nowMs, all) {
+    if (!key) {
+      return null;
+    }
+    var shows = (planned && planned.shows) || {};
+    var same = plannedOf(planned, nowMs).filter(function (episode) {
+      return nameKey((shows[episode.show] || {}).name) === key;
+    });
+    var open = same.filter(function (episode) {
+      return listingOf(shows[episode.show]) !== "none";
+    });
+    return (open.length ? open[0] : all ? same[0] : null) || null;
+  }
+
+  /**
    * The calendar days ("2026-06-05") a list of episodes names, each once,
    * the newest first.  What is no such day is left out.
    */
@@ -1064,6 +1107,12 @@
    * show is called (``name``: as most of the episodes write it), the
    * numbers of the shows called so - the one broadcast last first - and
    * how many of the episodes are theirs.
+   * A show the station keeps out of this view (listingOf: "none") is not
+   * among them, and its episodes are not counted - unless every show of
+   * the name is such a one: then they are the row, and it says so
+   * (``list``: "none").  Otherwise ``list`` says whether the row stands
+   * in the list ("": one of its shows does) or is found by the search
+   * only ("search").
    * In the order of the names, as ``language`` sorts them.  A show without
    * a name is none.
    */
@@ -1095,11 +1144,16 @@
     }
     return found
       .map(function (entry) {
-        var numbers = Object.keys(entry.last)
-          .map(Number)
-          .sort(function (a, b) {
-            return entry.last[b] - entry.last[a] || a - b;
-          });
+        var every = Object.keys(entry.last).map(Number);
+        var open = every.filter(function (id) {
+          return listingOf(shows[id]) !== "none";
+        });
+        var listed = open.some(function (id) {
+          return !listingOf(shows[id]);
+        });
+        var numbers = (open.length ? open : every).sort(function (a, b) {
+          return entry.last[b] - entry.last[a] || a - b;
+        });
         // written as most of its episodes are - of two ways as often, as the
         // show of the lower number is: the name does not change over a day
         var written = {};
@@ -1120,7 +1174,10 @@
           key: entry.key,
           name: named.name,
           shows: numbers,
-          count: entry.count
+          count: numbers.reduce(function (sum, id) {
+            return sum + entry.each[id];
+          }, 0),
+          list: !open.length ? "none" : listed ? "" : "search"
         };
       })
       .sort(function (a, b) {
@@ -1131,11 +1188,16 @@
 
   /**
    * Of such shows those a listener looks for: every word that was typed
-   * stands in the name.  Nothing typed: all of them.
+   * stands in the name.  Nothing typed: all that stand in the list.  A
+   * show the station has for the search alone is found by a word, and
+   * one it keeps out of the view by nothing.
    */
   function showsFound(named, typed) {
     var words = searchKey(typed).split(" ").filter(Boolean);
     return named.filter(function (show) {
+      if (show.list === "none" || (show.list === "search" && !words.length)) {
+        return false;
+      }
       var name = searchKey(show.name);
       return words.every(function (word) {
         return name.indexOf(word) >= 0;
@@ -1402,6 +1464,8 @@
     upcomingName: upcomingName,
     upcomingOf: upcomingOf,
     plannedOf: plannedOf,
+    nextOf: nextOf,
+    listingOf: listingOf,
     daysOf: daysOf,
     searchKey: searchKey,
     showsNamed: showsNamed,
@@ -1743,6 +1807,12 @@
       query: "",
       showsAt: null,
       madeShow: "",
+      /** one show: the date it is on air next, as the list was drawn with it */
+      drawnNext: "",
+      /** when the question about the messages was put above the page (0: it is not there) */
+      askedAt: 0,
+      /** ... and it was answered with yes: the sheet waits for what comes of it */
+      asking: false,
       /** what the listener has marked */
       favourites: favouritesFrom(kept ? kept.getItem(keptAs) : null),
       /**
@@ -2023,6 +2093,29 @@
       offerBox.appendChild(part);
     });
     offer.appendChild(offerBox);
+    // Who marks a show is asked whether this device shall be told of its
+    // new episodes: a sheet like the one above, with the name of the show.
+    var ask = element("dialog", "rr-offer rr-ask");
+    var askBox = element("div", "rr-offer-box");
+    var askHead = element("div", "rr-offer-head");
+    var askSign = element("span", "rr-ask-sign");
+    askSign.setAttribute("aria-hidden", "true");
+    askSign.appendChild(icon("bell"));
+    var askText = element("p", "rr-offer-ask");
+    var askWay = element("p", "rr-offer-way");
+    var askButtons = element("div", "rr-offer-buttons");
+    var askNo = element("button", "rr-chip rr-no");
+    askNo.type = "button";
+    var askYes = element("button", "rr-chip rr-yes");
+    askYes.type = "button";
+    askHead.appendChild(askSign);
+    askHead.appendChild(askText);
+    askButtons.appendChild(askNo);
+    askButtons.appendChild(askYes);
+    [askHead, askWay, askButtons].forEach(function (part) {
+      askBox.appendChild(part);
+    });
+    ask.appendChild(askBox);
     // the symbol of the app, as the page names it for a home screen
     var symbol = alone && appUrl ? document.querySelector('link[rel="apple-touch-icon"]') : null;
     var ofApp = [];
@@ -2191,6 +2284,9 @@
     root.appendChild(inner);
     if (appUrl && alone) {
       root.appendChild(offer);
+    }
+    if (pushKey) {
+      root.appendChild(ask);
     }
     if (!inPage) {
       // the page of the player itself: a page of another website has its own bars
@@ -2589,6 +2685,7 @@
       var done = function (says) {
         state.tellBusy = false;
         sayTell(says);
+        answerAsk(says);
       };
       state.tellBusy = true;
       sayTell("");
@@ -2827,7 +2924,8 @@
         })
         .then(function () {
           lookAhead();
-          if (showsDates() && aheadKey() !== state.drawnAhead) {
+          var dates = showsDates() && aheadKey() !== state.drawnAhead;
+          if (dates || nextKey() !== state.drawnNext) {
             renderMessage();
             renderDays();
             renderList();
@@ -2875,7 +2973,9 @@
       var found = null;
       if (state.view === "shows" && state.show) {
         shownShows().forEach(function (entry) {
-          if (entry.key === state.show) {
+          // a show the station keeps out of this view opens only where
+          // a page asks for it alone, by its name
+          if (entry.key === state.show && (entry.list !== "none" || only)) {
             found = entry;
           }
         });
@@ -2896,6 +2996,34 @@
         .sort(function (a, b) {
           return startsMs(b) - startsMs(a);
         });
+    }
+
+    /**
+     * The list is of one show - an opened one, or the one a page asks for
+     * alone: its name as it is compared.  "" otherwise.
+     */
+    function oneShow() {
+      if (state.view !== "shows") {
+        return "";
+      }
+      var entry = openedShow();
+      return entry ? entry.key : only;
+    }
+
+    /** ... and below its episodes stands when it is on air next, where the station tells dates. */
+    function showsNext() {
+      return plans() && !!oneShow();
+    }
+
+    /** That date - or null: none is known, or the list is of no one show. */
+    function nextEpisode() {
+      return showsNext() ? nextOf(state.upcoming, oneShow(), Date.now(), !!only) : null;
+    }
+
+    /** What the list says of it is drawn from this. */
+    function nextKey() {
+      var next = nextEpisode();
+      return next ? String(next.id) : "";
     }
 
     /**
@@ -3027,8 +3155,11 @@
     }
 
     /** The star of a show: an area where the show is a favourite. */
-    function wearStar(button, show) {
-      var on = isFavourite(show);
+    function wearStar(button, show, on) {
+      if (on === undefined) {
+        // who draws a date says it: its show may be none of the programme
+        on = isFavourite(show);
+      }
       var says = on ? state.text.favourite_remove : state.text.favourite_add;
       button.setAttribute("aria-pressed", on ? "true" : "false");
       button.setAttribute("aria-label", says);
@@ -3215,7 +3346,8 @@
       var text = state.text;
       tellBar.hidden = !shown && !says;
       bell.hidden = !shown;
-      bellLabel.textContent = text.tell;
+      // while this device is not told, the switch says what a touch does
+      bellLabel.textContent = state.told ? text.tell : text.tell_start;
       bell.setAttribute("aria-pressed", state.told ? "true" : "false");
       bell.disabled = !canTell || state.tellBusy;
       tellLine.textContent = says ? text[says] + (none ? " " + text.favourites_none : "") : "";
@@ -3278,30 +3410,121 @@
       }
     }
 
+    /**
+     * A show was marked: the moment to ask whether this device shall be
+     * told of its new episodes - where it can be told, is not yet, and
+     * the listener has not said no to the browser.  Asked at every mark:
+     * who puts the question away is asked again with the next show.
+     */
+    function askTell(name) {
+      if (
+        !pushKey ||
+        !canTell ||
+        !state.tellLooked ||
+        state.told ||
+        state.tellBusy ||
+        window.Notification.permission === "denied" ||
+        ask.hasAttribute("open") ||
+        offer.hasAttribute("open")
+      ) {
+        return;
+      }
+      var text = state.text;
+      var said = String(name || "")
+        .replace(/\s+/g, " ")
+        .trim();
+      ask.setAttribute("aria-label", text.tell);
+      askText.textContent = text.tell_ask;
+      askWay.textContent = said ? fill(text.tell_ask_show, { show: said }) : text.tell_off;
+      askNo.textContent = text.not_now;
+      askNo.disabled = false;
+      askYes.textContent = text.tell_start;
+      askYes.disabled = false;
+      askYes.hidden = false;
+      state.asking = false;
+      state.askedAt = Date.now();
+      try {
+        // above everything, like the question of the app
+        ask.showModal();
+      } catch (error) {
+        ask.setAttribute("open", "");
+      }
+    }
+
+    /**
+     * What came of a yes to that question is said where it was asked:
+     * the sheet stays until the listener has read it.  Nothing to say -
+     * the browser asked, and got no answer - and the sheet goes.
+     */
+    function answerAsk(says) {
+      if (!state.asking) {
+        return;
+      }
+      state.asking = false;
+      if (!says || !ask.hasAttribute("open")) {
+        closeAsk();
+        return;
+      }
+      var text = state.text;
+      askText.textContent = says === "tell_on" ? text.tell_done : text.tell;
+      askWay.textContent = text[says];
+      askYes.hidden = true;
+      askNo.textContent = text.close;
+      askNo.disabled = false;
+      try {
+        askNo.focus();
+      } catch (error) {
+        // a browser that moves no focus: the button is there all the same
+      }
+    }
+
+    /** Take that question away. */
+    function closeAsk() {
+      state.asking = false;
+      state.askedAt = 0;
+      if (!ask.hasAttribute("open")) {
+        return;
+      }
+      if (typeof ask.close === "function") {
+        ask.close();
+      } else {
+        ask.removeAttribute("open");
+      }
+    }
+
     /** Mark a show, or take the mark away; the browser keeps what is marked. */
     function toggleFavourite(show) {
       var id = Number(show);
+      // a show that is only planned is named by what is planned
+      var planned = (state.upcoming && state.upcoming.shows) || {};
       // the mark is one of the show's name: it holds for every show called so
-      var name = (state.programme.shows[id] || {}).name;
+      var name = (state.programme.shows[id] || planned[id] || {}).name;
       var called = { names: [name], shows: [] };
-      var same = markedShows(called, state.programme.shows).concat(
-        markedShows(called, state.upcoming && state.upcoming.shows)
-      );
+      var same = markedShows(called, state.programme.shows).concat(markedShows(called, planned));
+      var one = {};
+      one[id] = { name: name };
+      var had = markedShows(state.favourites, one).length > 0;
       state.favourites = favouritesWith(state.favourites, id, name, same);
       state.carrying = markedShows(state.favourites, state.programme.shows);
       keepFavourites();
       // The list is not made anew: the listener is on the star.  An
       // episode whose show lost its mark stays in the list of the
       // favourites until that list is opened again.
+      var ahead = markedShows(state.favourites, planned).concat(state.favourites.shows);
       Array.prototype.forEach.call(list.children, function (item) {
         var number = item.getAttribute("data-show");
-        if (number === null || item.getAttribute("data-ahead") === "true") {
+        if (number === null) {
           return;
         }
-        item.setAttribute("data-favourite", isFavourite(number) ? "true" : "false");
+        // a date goes by the shows of what is planned
+        var on =
+          item.getAttribute("data-ahead") === "true"
+            ? ahead.indexOf(Number(number)) >= 0
+            : isFavourite(number);
+        item.setAttribute("data-favourite", on ? "true" : "false");
         var star = item.querySelector(".rr-fav");
         if (star) {
-          wearStar(star, number);
+          wearStar(star, number, on);
         }
       });
       renderMessage();
@@ -3309,6 +3532,9 @@
       renderTell();
       // ... and the star of an opened show says what it is
       renderShowBar();
+      if (!had && markedShows(state.favourites, one).length > 0) {
+        askTell(name);
+      }
     }
 
     function renderControls() {
@@ -3477,13 +3703,17 @@
      * Dates: when the marked shows are on air next - a row for a date, a
      * heading where a day begins - or what is planned for one day ahead, of
      * every show.  Nothing of it can be played - a date says when to come
-     * back - so a row is no button.
+     * back - so a row is no button.  In the programme of a day a row has
+     * the star of its show, where the browser keeps favourites.  Returns
+     * the star the keyboard was on (``held``: the number of its date), if
+     * it is there.
      */
-    function drawAhead(fresh) {
+    function drawAhead(fresh, held) {
       var shows = (state.upcoming && state.upcoming.shows) || {};
       var marked = markedShows(state.favourites, shows).concat(state.favourites.shows);
       var byDay = showsPlan();
       var part = "";
+      var again = null;
       aheadEpisodes().forEach(function (episode) {
         if (!byDay && episode.day !== part) {
           part = episode.day;
@@ -3492,33 +3722,69 @@
           part = partOfDay(clockAt(episode, 0).hour);
           fresh.appendChild(partHead(part));
         }
-        var show = shows[episode.show] || { name: "" };
-        var item = element("li", "rr-item");
-        item.setAttribute("data-current", "false");
-        item.setAttribute("data-ahead", "true");
-        item.setAttribute("data-show", String(episode.show));
         var starred = marked.indexOf(Number(episode.show)) >= 0;
-        item.setAttribute("data-favourite", starred ? "true" : "false");
-        var colour = colourOf(show.colour);
-        if (colour) {
-          item.style.setProperty("--_show", colour);
-        }
-        if (stage) {
-          item.setAttribute("data-playable", "false");
-        }
-        var row = element("div", "rr-episode rr-ahead");
-        row.appendChild(timesOf(episode));
-        var main = element("span", "rr-main");
-        main.appendChild(element("span", "rr-name", show.name));
-        var about = episode.description || show.description;
-        if (about) {
-          main.appendChild(element("span", "rr-desc", String(about).split("\n")[0]));
-        }
-        row.appendChild(main);
-        row.appendChild(element("span", "rr-dur", spanLabel(episode)));
-        item.appendChild(row);
+        var item = aheadItem(episode, shows, starred, !!kept && byDay);
         fresh.appendChild(item);
+        if (held !== null && held === String(episode.id)) {
+          again = item.querySelector(".rr-rowstar");
+        }
       });
+      return again;
+    }
+
+    /**
+     * A date: a row like the one of an episode, of the show ``shows``
+     * names for it.  With ``star`` it has the star of that show - the way
+     * into the favourites, and out of them, where the date stands.
+     */
+    function aheadItem(episode, shows, starred, star) {
+      var show = shows[episode.show] || { name: "" };
+      var item = element("li", "rr-item");
+      item.setAttribute("data-current", "false");
+      item.setAttribute("data-ahead", "true");
+      item.setAttribute("data-show", String(episode.show));
+      item.setAttribute("data-favourite", starred ? "true" : "false");
+      var colour = colourOf(show.colour);
+      if (colour) {
+        item.style.setProperty("--_show", colour);
+      }
+      if (stage) {
+        item.setAttribute("data-playable", "false");
+      }
+      var row = element("div", "rr-episode rr-ahead");
+      row.appendChild(timesOf(episode));
+      var main = element("span", "rr-main");
+      main.appendChild(element("span", "rr-name", show.name));
+      var about = episode.description || show.description;
+      if (about) {
+        main.appendChild(element("span", "rr-desc", String(about).split("\n")[0]));
+      }
+      row.appendChild(main);
+      row.appendChild(element("span", "rr-dur", spanLabel(episode)));
+      if (star) {
+        // the star says it: no second one after the name
+        item.setAttribute("data-starred", "true");
+        var mark = element("button", "rr-fav rr-rowstar");
+        mark.type = "button";
+        mark.setAttribute("data-star", String(episode.id));
+        mark.appendChild(icon("star"));
+        wearStar(mark, episode.show, starred);
+        mark.addEventListener("click", function () {
+          toggleFavourite(episode.show);
+        });
+        row.appendChild(mark);
+      }
+      item.appendChild(row);
+      return item;
+    }
+
+    /** One show: the heading above the date it is on air next. */
+    function nextHead(day) {
+      var head = dayHead(day);
+      head.className += " rr-nexthead";
+      var line = head.firstChild;
+      line.textContent = state.text.next_date + " · " + line.textContent;
+      return head;
     }
 
     /** The button of a day: a tile on the stage, a word in the list. */
@@ -3934,6 +4200,7 @@
       var focused = scope.activeElement;
       var held = focused && list.contains(focused) ? focused.getAttribute("data-episode") : null;
       var heldName = focused && list.contains(focused) ? focused.getAttribute("data-name") : null;
+      var heldStar = focused && list.contains(focused) ? focused.getAttribute("data-star") : null;
       if (!state.programme) {
         clear(list);
         return;
@@ -3947,8 +4214,11 @@
       var ahead = showsDates();
       state.drawnAhead = ahead ? aheadKey() : "";
       if (ahead) {
-        drawAhead(fresh);
+        again = drawAhead(fresh, heldStar);
       }
+      // one show: below its episodes, when it is on air next
+      var next = nextEpisode();
+      state.drawnNext = next ? String(next.id) : "";
       // the shows by their names, until one of them is opened
       var opened = openedShow();
       var names = state.view === "shows" && !opened && !only;
@@ -4057,6 +4327,12 @@
           again = button;
         }
       });
+      if (next) {
+        var planned = state.upcoming.shows || {};
+        var marks = markedShows(state.favourites, planned).concat(state.favourites.shows);
+        fresh.appendChild(nextHead(next.day));
+        fresh.appendChild(aheadItem(next, planned, marks.indexOf(Number(next.show)) >= 0, false));
+      }
       clear(list);
       list.appendChild(fresh);
       if (again) {
@@ -4759,6 +5035,13 @@
           state.drawn = "";
         }
       }
+      if (showsNext()) {
+        // one show: when it is on air next is asked for like the dates
+        loadUpcoming();
+        if (nextKey() !== state.drawnNext) {
+          state.drawn = "";
+        }
+      }
       // drawn again only when there is something new: a list that is rebuilt
       // every two minutes takes the place a keyboard or a screen reader is at
       // (schedule and stage say "today" and "yesterday", which a midnight changes;
@@ -5215,6 +5498,10 @@
     function openShow(key) {
       state.showsAt = window.pageYOffset || 0;
       state.show = key;
+      if (showsNext()) {
+        // when it is on air next: the list says it once the dates are here
+        loadUpcoming();
+      }
       renderView();
       if (openedShow()) {
         rise(showHead);
@@ -5260,6 +5547,8 @@
       if (showsDates()) {
         loadUpcoming();
         lookAhead();
+      } else if (showsNext()) {
+        loadUpcoming();
       }
       renderView();
     }
@@ -5343,6 +5632,31 @@
         state.offer = false;
         renderApp();
       }
+    });
+    askYes.addEventListener("click", function () {
+      if (!isAnswer(state.askedAt, Date.now())) {
+        return;
+      }
+      if (state.told || state.tellBusy) {
+        closeAsk();
+        return;
+      }
+      // the sheet stays and says what comes of it
+      state.asking = true;
+      askYes.disabled = true;
+      askNo.disabled = true;
+      // in this very touch: a browser lets a page ask only then
+      switchTell();
+    });
+    askNo.addEventListener("click", function () {
+      if (isAnswer(state.askedAt, Date.now())) {
+        closeAsk();
+      }
+    });
+    ask.addEventListener("close", function () {
+      // put away by a key: what comes of a yes is said beside the switch
+      state.asking = false;
+      state.askedAt = 0;
     });
     if (appUrl && alone) {
       window.addEventListener("beforeinstallprompt", function (event) {
@@ -5498,12 +5812,16 @@
       var asked = parseHash(window.location.hash);
       if (ok && linkedShow) {
         // a link to a show: it is opened, where something of it is online
+        // (a show the station keeps out of the view of the shows is not)
         var known = shownShows().some(function (entry) {
-          return entry.key === linkedShow;
+          return entry.key === linkedShow && entry.list !== "none";
         });
         if (known) {
           state.view = "shows";
           state.show = linkedShow;
+          if (showsNext()) {
+            loadUpcoming();
+          }
           renderView();
         }
       }

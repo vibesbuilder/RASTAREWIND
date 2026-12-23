@@ -131,9 +131,9 @@ def _day(row) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _show(row, colours: dict, named: dict, made) -> dict:
+def _show(cfg: Config, row, colours: dict, named: dict, made, kinds: dict) -> dict:
     """A show as the page gets it."""
-    return {
+    show = {
         "name": row["show_name"] or "",
         "description": clean_text(row["show_description"]),
         "genre": clean_text(row["show_genre"], 100),
@@ -143,6 +143,12 @@ def _show(row, colours: dict, named: dict, made) -> dict:
         # next to this document, like the audio; or nothing
         "picture": pictures.path_of(made, named.get(row["show_id"])),
     }
+    # where the configuration takes it out of the view of the shows:
+    # "search" - found there by the search only - or "none"
+    listing = cfg.shows.listing(row["show_id"], row["show_name"], kinds.get(row["show_id"]))
+    if listing:
+        show["list"] = listing
+    return show
 
 
 def programme(cfg: Config, store: Store, now: datetime, listed: list) -> dict:
@@ -152,9 +158,11 @@ def programme(cfg: Config, store: Store, now: datetime, listed: list) -> dict:
     colours = store.show_colours()
     # a picture is named only once the file for the player has been made
     named, made = store.show_pictures(), pictures.available(cfg)
+    kinds = store.show_types()
     for item in listed:
         row = item.row
-        shows.setdefault(str(row["show_id"]), _show(row, colours, named, made))
+        if str(row["show_id"]) not in shows:
+            shows[str(row["show_id"])] = _show(cfg, row, colours, named, made, kinds)
         sources = []
         if item.playable:
             sources.append(
@@ -237,13 +245,15 @@ def upcoming(cfg: Config, store: Store, now: datetime) -> dict:
     episodes = []
     colours = store.show_colours()
     named, made = store.show_pictures(), pictures.available(cfg)
+    kinds = store.show_types()
     for row in store.upcoming_rows(now):
         if cfg.is_excluded(row["show_id"], row["show_name"]):
             continue
         today = (now + timedelta(minutes=row["utc_offset"] or 0)).date()
         if (date.fromisoformat(_day(row)) - today).days > cfg.upcoming_days:
             continue
-        shows.setdefault(str(row["show_id"]), _show(row, colours, named, made))
+        if str(row["show_id"]) not in shows:
+            shows[str(row["show_id"])] = _show(cfg, row, colours, named, made, kinds)
         episodes.append(
             {
                 "id": row["id"],

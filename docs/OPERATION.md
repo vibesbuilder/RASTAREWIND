@@ -86,6 +86,7 @@ In `rastarewind.toml`:
 | `[notify]` | who is told when something is wrong, and how (section 9); nobody, until a way is set up |
 | `[stats]` | `access_log`: the access log of the web server, to count who listened (section 6); nothing is counted until it is set |
 | `[app]` | the player as an app on the home screen of a phone, with favourites (below); off until it is switched on |
+| `[shows]` | shows the view "Shows" of the player leaves out: not in its list, or neither in the list nor found by its search (below); none until some are named |
 
 The file is read at the start of every run; a change takes effect with the
 next run and needs no restart. A key the program does not know is an error
@@ -245,7 +246,9 @@ The page opens with the first.
   has to stand in the name. A show opens to its episodes of every day
   that is online, the newest first; "All shows" leads back. Where the
   studio keeps one programme as several shows of the same name, they
-  are one row.
+  are one row. Below the episodes of an opened show stands when it is
+  on air next ("Next date"), where the studio delivers what it has
+  planned.
 - **Favourites:** on the page of the player and in the app, where the
   app is switched on (below).
 - **Programme:** what is planned for the days ahead, of every show, a
@@ -255,12 +258,58 @@ The page opens with the first.
   how far ahead it reaches: the rest of the day and that many days after
   it, 30 unless set. The page can only list what the studio delivers,
   so the studio has to look at least as far ahead; a change of plan
-  there is on the page with its next extract.
+  there is on the page with its next extract. On the page of the player
+  and in the app every date has the star of its show: a show can be
+  marked where its date stands, also one nothing is online of yet.
 
 The player on the website has the row too, without the favourites. With
 `upcoming_days = 0`, or while the studio delivers no dates, there is no
-"Programme" and the public folder holds no `upcoming.json`. Nothing is to
-be set for the shows: they are the shows of what is online.
+"Programme" and the public folder holds no `upcoming.json`. The shows
+are the shows of what is online; which of them the view leaves out is
+set as follows.
+
+**Shows that are not in the list.** A station may not want every show in
+the view "Shows" - the repeats of its shows, a news bulletin that is on
+air every hour, the shows of a partner. Two lists in a section of their
+own:
+
+```toml
+[shows]
+# not in the list, but found by a listener who types its name
+search_only_names = ["News"]
+# neither in the list nor found
+hidden_types = ["repeat"]
+hidden_ids = [41]
+```
+
+Each of the two takes ids (`..._ids`), exact names (`..._names`; upper
+and lower case do not matter) and types (`..._types`). A show that both
+lists name is hidden.
+
+- **Only that view.** Such a show is published like every other. The
+  days show it, the programme of the days ahead does, and a listener who
+  marked it has it among the favourites and is told of its episodes.
+  Links to its episodes and their cards stay what they are.
+- **Shows of one name.** Where a hidden show is called like one that is
+  not - the repeat of a show under the name of the show - the row of
+  that name stays, and it counts and opens the episodes of the other
+  shows alone. The favourites go by the name: there the episodes of
+  both are listed.
+- **No way leads to a hidden show** in that view: a link `?show=<name>`
+  to it opens the days. The player of one show on a website
+  (section 8) shows it all the same - there the website asks for the
+  show by its name.
+- **Types** are the show types of the studio. RASTAREWIND learns them
+  from the data extract, once the studio sends them
+  ([RASTAREWIND_EXPORT_SHOW_TYPE.md](RASTAREWIND_EXPORT_SHOW_TYPE.md)).
+  A type is named by its code or by its name, as the station calls it;
+  upper and lower case do not matter. Until the studio sends types, a
+  list of types leaves out nothing: name ids or names meanwhile.
+- A change of the lists is on the page with the next run; a change of a
+  type at the studio with its next extract.
+
+Going back to a program from before the section: take `[shows]` out of
+the configuration first.
 
 Going back to a program from before the dates: take `upcoming_days` out
 of the configuration first, and delete `upcoming.json` from the public
@@ -507,14 +556,32 @@ removes it, and what a browser kept stays until it is cleared there.
 ### Notifications
 
 A listener can have a device told when a new episode of a favourite show
-is online. In the view of the favourites there is a switch
-"Notifications" ("Benachrichtigungen" in German), with a line that says
-what it does - on the page of the player and in the app, not in the
-player on the website. With the layout `stage` the player has the switch
-among its buttons as well: a bell before the star, there for as long as
-the device gets no notifications and gone once it does. The browser asks
-whether the page may show notifications when the switch is touched, and
-not before. From then on
+is online - on the page of the player and in the app, not in the player
+on the website. The player offers it in three places:
+
+- **In the view of the favourites** there is a switch, with a line that
+  says what it does. While the device gets no notifications it is a
+  large button in the colour of the station, "Switch notifications on"
+  ("Benachrichtigungen einschalten" in German); once it does, a small
+  button "Notifications" with a full bell.
+- **With the layout `stage`** the player has the switch among its
+  buttons as well: a bell in the colour of the station with a dot at
+  its corner, there for as long as the device gets no notifications and
+  gone once it does.
+- **When a show is marked,** the page asks: a sheet at its lower edge,
+  "Never miss an episode", with the name of the show, "Switch
+  notifications on" and "Not now". It asks at every mark for as long as
+  the device gets none - not where the browser has been told to block
+  notifications of the page, and not on an iPhone that has the page in
+  Safari, where notifications come with the app. After a yes the sheet
+  stays and says what came of it.
+
+A bell that waits for a touch rings a few times when it appears; a
+device that asks for less movement shows it still. The dot wears a
+colour of its own, `--rr-alert` in the style sheet of the looks.
+
+The browser asks whether the page may show notifications when one of
+the three is touched, and not before. From then on
 the device gets a message for every episode of a marked show: the name of
 the show, and the day and the time the episode began. A touch on the
 message opens the player at that episode.
@@ -1350,7 +1417,10 @@ the newest first, and goes on from one of them to the next; the row of
 the views and the field to find a show are not there. The name is the one
 the player shows; capital letters and spaces make no difference, and
 where the studio keeps one programme as several shows of the same name,
-they are one. While nothing of the show is online the player says so. A
+they are one. While nothing of the show is online the player says so.
+Below the episodes it says when the show is on air next, where the
+studio delivers what it has planned. A show that the view "Shows" leaves
+out (section 3) is shown here all the same. A
 show that gets another name at the studio has to get it on the website
 too. One line of script serves every such element of a page.
 

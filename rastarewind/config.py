@@ -48,6 +48,14 @@ _MAIN_KEYS = {
     "max_episodes_per_run",
 }
 _EXCLUDE_KEYS = {"show_ids", "show_names"}
+_SHOWS_KEYS = {
+    "search_only_ids",
+    "search_only_names",
+    "search_only_types",
+    "hidden_ids",
+    "hidden_names",
+    "hidden_types",
+}
 _STATS_KEYS = {"access_log", "keep_days", "studio_file"}
 _APP_KEYS = {"enabled", "name", "icon", "colour", "bars", "layout"}
 _PUSH_KEYS = {"enabled", "contact", "port"}
@@ -164,6 +172,47 @@ class Notify:
 
 
 @dataclass(frozen=True)
+class Shows:
+    """
+    Shows that the view "Shows" of the player leaves out.  They stay what
+    they are everywhere else: in the days, in the programme of the days
+    ahead, among the favourites of a listener who marked them.
+
+    A show is named by its id, by its name, or by the type it has at the
+    studio - the code of the type or its name.  Names and types are kept
+    in lower case.
+    """
+
+    #: not in the list of the shows, but found by its search
+    search_only_ids: frozenset[int] = field(default_factory=frozenset)
+    search_only_names: frozenset[str] = field(default_factory=frozenset)
+    search_only_types: frozenset[str] = field(default_factory=frozenset)
+    #: neither in the list nor found
+    hidden_ids: frozenset[int] = field(default_factory=frozenset)
+    hidden_names: frozenset[str] = field(default_factory=frozenset)
+    hidden_types: frozenset[str] = field(default_factory=frozenset)
+
+    def listing(self, show_id: int, show_name: str = "", kind=None) -> str:
+        """
+        Where a show stands in the view of the shows: "" - in the list -,
+        "search" - found by the search only - or "none".  ``kind`` is the
+        type of the show as the studio delivered it, code and name, or
+        None.  Where both lists name a show, it is in neither place.
+        """
+        name = str(show_name or "").strip().casefold()
+        kinds = {str(word or "").strip().casefold() for word in (kind or ())} - {""}
+        if show_id in self.hidden_ids or name in self.hidden_names or kinds & self.hidden_types:
+            return "none"
+        if (
+            show_id in self.search_only_ids
+            or name in self.search_only_names
+            or kinds & self.search_only_types
+        ):
+            return "search"
+        return ""
+
+
+@dataclass(frozen=True)
 class Config:
     data_dir: Path
     #: master switch; while off nothing is published and everything published is removed
@@ -207,6 +256,8 @@ class Config:
     exclude_show_ids: frozenset[int] = field(default_factory=frozenset)
     #: lower-cased names
     exclude_show_names: frozenset[str] = field(default_factory=frozenset)
+    #: shows the view of the shows leaves out
+    shows: Shows = field(default_factory=Shows)
     #: messages when deliveries stop or runs fail
     notify: Notify = field(default_factory=Notify)
     #: who listened to what, counted from the log of the web server
@@ -433,6 +484,35 @@ def _email(notify: dict) -> Optional[Email]:
     )
 
 
+def _ids(table: dict, key: str, where: str) -> frozenset[int]:
+    value = table.get(key, [])
+    if not isinstance(value, list) or any(
+        isinstance(i, bool) or not isinstance(i, int) for i in value
+    ):
+        raise ConfigError(f"{where}.{key} must be a list of whole numbers")
+    return frozenset(value)
+
+
+def _words(table: dict, key: str, where: str) -> frozenset[str]:
+    value = table.get(key, [])
+    if not isinstance(value, list) or any(not isinstance(n, str) for n in value):
+        raise ConfigError(f"{where}.{key} must be a list of names")
+    return frozenset(n.strip().casefold() for n in value if n.strip())
+
+
+def _shows(data: dict) -> Shows:
+    where = "shows"
+    table = _table(data, "shows", _SHOWS_KEYS, where)
+    return Shows(
+        search_only_ids=_ids(table, "search_only_ids", where),
+        search_only_names=_words(table, "search_only_names", where),
+        search_only_types=_words(table, "search_only_types", where),
+        hidden_ids=_ids(table, "hidden_ids", where),
+        hidden_names=_words(table, "hidden_names", where),
+        hidden_types=_words(table, "hidden_types", where),
+    )
+
+
 def _stats(data: dict) -> Stats:
     table = _table(data, "stats", _STATS_KEYS, "stats")
     return Stats(
@@ -507,7 +587,7 @@ def _notify(data: dict) -> Notify:
 
 
 def parse_config(data: dict) -> Config:
-    unknown = set(data) - {"rastarewind", "exclude", "notify", "stats", "app", "push"}
+    unknown = set(data) - {"rastarewind", "exclude", "shows", "notify", "stats", "app", "push"}
     if unknown:
         raise ConfigError(f"unknown section: {', '.join(sorted(unknown))}")
     main = data.get("rastarewind") or {}
@@ -598,6 +678,7 @@ def parse_config(data: dict) -> Config:
         favicon=Path(favicon) if favicon else None,
         exclude_show_ids=frozenset(show_ids),
         exclude_show_names=frozenset(n.strip().casefold() for n in show_names if n.strip()),
+        shows=_shows(data),
         notify=_notify(data),
         stats=_stats(data),
         app=app,

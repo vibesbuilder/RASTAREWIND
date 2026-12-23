@@ -176,6 +176,41 @@ def test_colours_that_cannot_be_read_are_none(store):
     assert store.show_colours() == {5: "ff8800"}
 
 
+def test_types_of_the_shows(store):
+    assert store.show_types() == {}
+    shows = [
+        {"id": 1, "name": "Morning Show", "type": ("live", "Live")},
+        {"id": 2, "name": "Example Magazine", "type": ("repeat", "Repeat")},
+        {"id": 3, "name": "Night Mix", "type": None},
+        {"id": 4, "name": "Late Show"},
+    ]
+    store.apply_programme(shows, [], at(0), at(24))
+    assert store.show_types() == {1: ("live", "Live"), 2: ("repeat", "Repeat")}
+
+    # a show that is not reported keeps its type; one reported without loses it
+    store.apply_programme([{"id": 2, "name": "Example Magazine"}], [], at(0), at(24))
+    assert store.show_types() == {1: ("live", "Live")}
+    other = [{"id": 1, "name": "Morning Show", "type": ("", "Music")}]
+    store.apply_programme(other, [], at(0), at(24))
+    assert store.show_types() == {1: ("", "Music")}
+
+
+def test_types_that_cannot_be_read_are_none(store):
+    store.set_meta("show_types", "not json")
+    assert store.show_types() == {}
+    store.set_meta(
+        "show_types",
+        '{"1": ["live", "Live"], "x": ["a", "b"], "2": "live", "3": ["a"], '
+        '"4": [1, 2], "5": ["", ""]}',
+    )
+    assert store.show_types() == {1: ("live", "Live")}
+    store.set_meta("show_types", "[1, 2]")
+    assert store.show_types() == {}
+    # the next report puts it right
+    store.apply_programme([{"id": 5, "name": "Night Mix", "type": ("news", "")}], [], at(0), at(24))
+    assert store.show_types() == {5: ("news", "")}
+
+
 def test_episode_missing_from_the_report_is_gone(store):
     both = [episode(10, 1, at(6), at(8)), episode(11, 1, at(8), at(9))]
     store.apply_programme(SHOWS, both, at(0), at(24))

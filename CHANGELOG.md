@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+### Added
+
+- "Programme": every date has the star of its show, on the page of the
+  player and in the app. A show can be marked where its date stands -
+  also one nothing is online of yet.
+- "Shows": below the episodes of an opened show stands when the show is
+  on air next, where the studio delivers what it has planned. The
+  player of one show on a website says it too, also while nothing of
+  the show is online.
+- Shows can be kept out of the view "Shows". A new section `[shows]` of
+  the configuration names shows that are not in its list but found by
+  its search (`search_only_ids`, `search_only_names`,
+  `search_only_types`), and shows that are neither in the list nor
+  found (`hidden_ids`, `hidden_names`, `hidden_types`). Such a show is
+  published like every other: the days show it, the programme of the
+  days ahead does, and so do the favourites of a listener who marked
+  it. Where shows of one name are partly kept out - the repeat of a
+  show that is called like the show - the row of that name counts and
+  opens the others alone. `programme.json` and `upcoming.json` say it
+  with a key `list` of a show; a player from before passes it over.
+- The receiver takes the type a show has at the studio - `type` of a
+  show in the data extract, with `code` and `name` - and keeps it, so
+  that `[shows]` can name types: `hidden_types = ["repeat"]`. Proposed
+  to RASTATIME as revision i of the contract
+  (`docs/RASTAREWIND_EXPORT_SHOW_TYPE.md`); until the studio sends
+  types, a list of types leaves out nothing. The state file keeps its
+  layout.
+- Who marks a show is asked whether the device shall get notifications:
+  a sheet at the lower edge of the page with the name of the show,
+  "Switch notifications on" and "Not now". At every mark, for as long
+  as the device gets none - where the station sends notifications, the
+  browser can show them and has not been told to block them. The sheet
+  stays and says what came of the answer.
+
+### Changed
+
+- The switch for notifications is to be seen. In the view of the
+  favourites it is a large button in the colour of the station, "Switch
+  notifications on", while the device gets none, and a small button
+  with a full bell once it does. The bell among the buttons of the
+  stage wears the colour of the station and a dot at its corner
+  (`--rr-alert`, a new colour of the style sheet). A bell that waits
+  for a touch rings a few times when it appears - not on a device that
+  asks for less movement.
+
+### Updating
+
+- `[shows]` goes into the configuration only after the program has been
+  updated, and comes out of it before a way back: a program from before
+  refuses a section it does not know.
+
 ## 0.3.0 - 2026-12-22
 
 ### Added

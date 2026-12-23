@@ -35,6 +35,7 @@
                                background, which a bright accent may not be. */
   --rr-link: #1a5fb4;       /* links */
   --rr-warn: #8a4b00;       /* a word of warning: minutes are missing */
+  --rr-alert: #d92d20;      /* the dot at the bell for notifications */
   --rr-rail: #d5d8dc;       /* the time line, and the rail of the day */
   --rr-have: #9ab8de;       /* the part of the time line that can be heard */
   --rr-shadow: rgba(0, 0, 0, 0.18);  /* the shadow of the control bar */
@@ -78,6 +79,7 @@
   --rr-mark: #8ab4f8;
   --rr-link: #a8c7fa;
   --rr-warn: #ffb866;
+  --rr-alert: #ff6b5e;
   --rr-rail: #3a414d;
   --rr-have: #4f6a94;
   --rr-shadow: rgba(0, 0, 0, 0.5);

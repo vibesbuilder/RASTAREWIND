@@ -189,6 +189,27 @@ port = 8791
 show_ids = []
 show_names = []
 
+[shows]
+
+# Shows that the view "Shows" of the player leaves out.  They are published
+# like all the others: the days show them, the programme of the days ahead
+# does, and so do the favourites of a listener who marked them.  Only the
+# list of the shows - or that list and its search - does not name them.
+#
+# A show is named by its id in RASTATIME, by its exact name (upper and lower
+# case do not matter), or by the type it has there: the code of the type or
+# its name, e.g. "repeat".  Types are known once the studio sends them with
+# its data extract; until then a list of types leaves out nothing.
+#
+# Not in the list, but found by a listener who types its name:
+search_only_ids = []
+search_only_names = []
+search_only_types = []
+# Neither in the list nor found by the search:
+hidden_ids = []
+hidden_names = []
+hidden_types = []
+
 [stats]
 
 # Who listened to what, counted from the access log of the web server - the

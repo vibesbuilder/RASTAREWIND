@@ -47,7 +47,9 @@ Version 0.3.0 - what changed is in the [changelog](CHANGELOG.md).
 - With more than eight days online: steps of a week and a calendar of the
   days.
 - Every show by its name, with a field to find one, and its episodes of
-  every day that is online.
+  every day that is online - and when it is on air next. A station
+  keeps shows out of that list, or out of the list and its search: by
+  name, or by the type they have at the studio, such as repeats.
 - The programme of the days ahead, where the studio delivers what it has
   planned.
 - At the end of an episode the next one of the broadcast follows by
@@ -65,6 +67,7 @@ Version 0.3.0 - what changed is in the [changelog](CHANGELOG.md).
   stopped.
 - Notifications, where a station switches them on: a device tells its
   listener when a new episode of a favourite show can be listened to.
+  The player asks for them when a show is marked.
 - English and German, chosen by the browser of the listener.
 - One plain script: no library, no build step, nothing loaded from
   elsewhere, no cookies.
@@ -290,6 +293,7 @@ In short - the whole of it is in [docs/OPERATION.md](docs/OPERATION.md):
 | [docs/RASTAREWIND_EXPORT_PICTURES.md](docs/RASTAREWIND_EXPORT_PICTURES.md) | addition to the contract: pictures of shows and tracks |
 | [docs/RASTAREWIND_EXPORT_STATS.md](docs/RASTAREWIND_EXPORT_STATS.md) | addition to the contract: the listening figures RASTATIME may fetch |
 | [docs/RASTAREWIND_EXPORT_UPCOMING.md](docs/RASTAREWIND_EXPORT_UPCOMING.md) | proposed addition to the contract: what is planned for the days ahead |
+| [docs/RASTAREWIND_EXPORT_SHOW_TYPE.md](docs/RASTAREWIND_EXPORT_SHOW_TYPE.md) | proposed addition to the contract: the type of a show |
 | [config/rastarewind.example.toml](config/rastarewind.example.toml) | every setting, with its explanation |
 | [CHANGELOG.md](CHANGELOG.md) | what changed |
 

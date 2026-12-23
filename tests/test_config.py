@@ -11,6 +11,7 @@ from rastarewind.config import (
     App,
     ConfigError,
     Push,
+    Shows,
     is_local_url,
     load_config,
     origin_of,
@@ -353,6 +354,65 @@ def test_data_dir_is_required():
 def test_wrong_exclusions_are_refused(exclude):
     with pytest.raises(ConfigError):
         config(exclude=exclude)
+
+
+def test_shows_the_view_of_the_shows_leaves_out():
+    cfg = config()
+    assert cfg.shows == Shows()
+    assert cfg.shows.listing(1, "Morning Show", ("live", "Live")) == ""
+    cfg = parse_config(
+        {
+            "rastarewind": {"data_dir": DATA},
+            "shows": {
+                "search_only_ids": [3],
+                "search_only_names": ["  Night Mix "],
+                "search_only_types": ["News"],
+                "hidden_ids": [7],
+                "hidden_names": ["Late SHOW"],
+                "hidden_types": ["repeat", " Partner Show "],
+            },
+        }
+    )
+    listing = cfg.shows.listing
+    # found by the search only: by id, by name, by the code of a type or by its name
+    assert listing(3, "Anything") == "search"
+    assert listing(9, "night mix") == "search"
+    assert listing(9, "Anything", ("news", "Bulletin")) == "search"
+    assert listing(9, "Anything", ("n", " NEWS ")) == "search"
+    # neither in the list nor found
+    assert listing(7, "Anything") == "none"
+    assert listing(9, " late show ") == "none"
+    assert listing(9, "Anything", ("REPEAT", "")) == "none"
+    assert listing(9, "Anything", ("partner", "Partner show")) == "none"
+    # named by both lists: in neither place
+    assert listing(3, "Late Show") == "none"
+    assert listing(7, "Night Mix", ("news", "News")) == "none"
+    # none of it: a show like the others
+    assert listing(9, "Morning Show", ("live", "Live")) == ""
+    assert listing(9, "", None) == ""
+    assert listing(9, None, ("", "")) == ""
+    # ... and all of them are published: that is what [exclude] is for
+    assert not cfg.is_excluded(7, "Late Show")
+
+
+@pytest.mark.parametrize(
+    "shows",
+    [
+        {"hidden": [1]},
+        {"hidden_ids": ["3"]},
+        {"hidden_ids": [True]},
+        {"hidden_ids": 3},
+        {"search_only_ids": [1.5]},
+        {"hidden_names": [3]},
+        {"search_only_names": "Morning Show"},
+        {"hidden_types": "repeat"},
+        {"search_only_types": [1]},
+        [1, 2],
+    ],
+)
+def test_wrong_lists_of_shows_are_refused(shows):
+    with pytest.raises(ConfigError):
+        parse_config({"rastarewind": {"data_dir": DATA}, "shows": shows})
 
 
 def test_example_file_is_valid_and_switched_off():

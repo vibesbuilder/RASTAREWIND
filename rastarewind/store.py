@@ -53,6 +53,9 @@ SHOW_COLOURS = "show_colours"
 #: JSON object like the colours); the picture of the station; the covers of
 #: the tracks the extract names (a JSON list)
 SHOW_PICTURES = "show_pictures"
+#: the type each show has at the studio (a JSON object like the colours:
+#: id of the show -> its code and its name)
+SHOW_TYPES = "show_types"
 STATION_PICTURE = "station_picture"
 TRACK_PICTURES = "track_pictures"
 #: the logo the configuration names, called after its content like a
@@ -306,11 +309,17 @@ class Store:
 
         A show may carry ``colour``, six hex digits; a show that is reported
         without one, or with something else, has none from then on.  The
-        same goes for ``image``, the name of its picture.
+        same goes for ``image``, the name of its picture, and for ``type``,
+        the type it has at the studio (its code and its name).
         """
         colours = {str(key): value for key, value in self.show_colours().items()}
         pictures = {str(key): value for key, value in self.show_pictures().items()}
+        kinds = {str(key): list(value) for key, value in self.show_types().items()}
         for show in shows:
+            if show.get("type"):
+                kinds[str(int(show["id"]))] = [str(word) for word in show["type"]][:2]
+            else:
+                kinds.pop(str(int(show["id"])), None)
             colour = colour_of(show.get("colour"))
             if colour:
                 colours[str(int(show["id"]))] = colour
@@ -342,6 +351,11 @@ class Store:
             "INSERT INTO meta (key, value) VALUES (?, ?) "
             "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             (SHOW_PICTURES, json.dumps(pictures, sort_keys=True)),
+        )
+        self.db.execute(
+            "INSERT INTO meta (key, value) VALUES (?, ?) "
+            "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            (SHOW_TYPES, json.dumps(kinds, sort_keys=True)),
         )
         # everything in the window counts as gone until the report names it
         self.db.execute(
@@ -451,6 +465,28 @@ class Store:
                 if colour:
                     colours[show_id] = colour
         return colours
+
+    def show_types(self) -> dict[int, tuple[str, str]]:
+        """The type of every show that has one at the studio: its code and its name."""
+        try:
+            stored = json.loads(self.get_meta(SHOW_TYPES) or "{}")
+        except ValueError:
+            return {}
+        kinds = {}
+        if isinstance(stored, dict):
+            for key, value in stored.items():
+                try:
+                    show_id = int(key)
+                except ValueError:
+                    continue
+                if (
+                    isinstance(value, list)
+                    and len(value) == 2
+                    and all(isinstance(word, str) for word in value)
+                    and any(value)
+                ):
+                    kinds[show_id] = (value[0], value[1])
+        return kinds
 
     def show_pictures(self) -> dict[int, str]:
         """The name of the picture of every show that has one."""

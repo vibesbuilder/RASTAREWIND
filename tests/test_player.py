@@ -18,7 +18,7 @@ from conftest import EPISODES, NOW, RUNNING, SHOWS, episode_rows
 from helpers import at
 
 from rastarewind import player, publish
-from rastarewind.config import LANGUAGES, LAYOUTS, SCHEMES, App
+from rastarewind.config import LANGUAGES, LAYOUTS, SCHEMES, App, Shows
 
 ROOT = player.WEB_DIR.parent.parent
 
@@ -625,6 +625,48 @@ def test_excluded_show_has_no_dates(world):
     assert sorted(dates(world)["shows"]) == ["2"]
 
 
+def test_shows_the_view_of_the_shows_leaves_out_are_marked_for_the_page(world):
+    plan(world)
+    world.run(app=APP)
+    # a show like the others says nothing of it
+    assert all("list" not in show for show in document(world)["shows"].values())
+    assert all("list" not in show for show in dates(world)["shows"].values())
+    out = Shows(search_only_ids=frozenset({1}), hidden_names=frozenset({"example magazine"}))
+    world.run(app=APP, shows=out)
+    found = document(world)
+    assert (found["shows"]["1"]["list"], found["shows"]["2"]["list"]) == ("search", "none")
+    # they are published as before: the days and the programme show them
+    assert [episode["id"] for episode in found["episodes"]] == [10, 11]
+    assert planned_ids(world) == [30, 31, 32]
+    said = {number: show["list"] for number, show in dates(world)["shows"].items()}
+    assert said == {"1": "search", "2": "none"}
+    # the lists are empty again: nothing is left of it
+    world.run(app=APP)
+    assert "list" not in json.dumps(document(world)["shows"])
+    assert "list" not in json.dumps(dates(world)["shows"])
+
+
+def test_a_show_is_left_out_by_the_type_it_has_at_the_studio(world):
+    typed = [
+        dict(SHOWS[0], type=("live", "Live")),
+        dict(SHOWS[1], type=("repeat", "Second Run")),
+    ]
+    world.programme(EPISODES, shows=typed)
+    plan(world)
+    # by the code of the type, or by its name; capitals make no other type
+    out = Shows(hidden_types=frozenset({"second run"}), search_only_types=frozenset({"live"}))
+    world.run(app=APP, shows=out)
+    found = document(world)
+    assert (found["shows"]["1"]["list"], found["shows"]["2"]["list"]) == ("search", "none")
+    assert dates(world)["shows"]["2"]["list"] == "none"
+    # the type itself is nothing the page is told
+    assert "Second Run" not in json.dumps(found) and "repeat" not in json.dumps(found)
+    # the studio names no type any more: the show is in the list again
+    world.programme(EPISODES)
+    world.run(app=APP, shows=out)
+    assert "list" not in json.dumps(document(world)["shows"])
+
+
 def test_dates_are_written_only_when_they_say_something_new(world):
     plan(world)
     world.run(app=APP)
@@ -763,8 +805,11 @@ def test_the_page_has_a_worker_only_where_a_listener_asks_for_messages():
     assert script.count("askToTell()") == 2
     switch = part(script, "function switchTell() {", "\n    /**\n     * What this browser has")
     assert "askToTell()" in switch
-    assert script.count("switchTell") == 3
+    assert script.count("switchTell") == 4
     assert 'bell.addEventListener("click", switchTell);' in script
+    # ... and from the question after a star, in the touch that answers it
+    yes = part(script, 'askYes.addEventListener("click"', 'askNo.addEventListener("click"')
+    assert "switchTell();" in yes
     # ... and from the bell among the buttons of the stage, which only switches on
     touched = part(script, 'ring.addEventListener("click", function () {', "\n    });\n")
     assert "if (state.told) {\n        return;" in touched
@@ -839,9 +884,22 @@ def test_the_switch_for_the_messages_is_among_the_favourites():
             "tell_cannot",
         ):
             assert f"\n      {key}:" in texts, (language, key)
+    # While the device is not told, the switch says what a touch does and is
+    # the one button of the favourites that is to be seen; once it is told,
+    # it is a small button with a full bell.
+    assert "bellLabel.textContent = state.told ? text.tell : text.tell_start;" in drawn
     sheet = web("player.css")
+    off = '.rr .rr-bell[aria-pressed="false"]:not(:disabled)'
+    loud = block(sheet, f"{off},\n{off}:hover")
+    for line in (
+        "min-height: var(--rr-button-size);",
+        "background: var(--rr-accent);",
+        "color: var(--rr-on-accent);",
+        "font-weight: var(--rr-weight-strong);",
+    ):
+        assert line in loud, line
     assert "fill: currentColor;" in block(sheet, '.rr .rr-bell[aria-pressed="true"] svg')
-    assert "background: var(--rr-accent);" in block(sheet, '.rr .rr-bell[aria-pressed="true"]')
+    assert '.rr .rr-bell[aria-pressed="true"] {' not in sheet
 
 
 def test_the_stage_has_the_bell_among_its_buttons_while_the_device_is_not_told():
@@ -997,11 +1055,13 @@ def test_a_show_is_a_favourite_by_its_name():
     assert "if (learnt && kept) {" in named and "keepFavourites();" in named
     # the star of one show marks all that are called the same, in what is planned too ...
     pressed = part(script, "function toggleFavourite(", "\n    }\n")
-    assert "markedShows(called, state.programme.shows)" in pressed
-    assert "markedShows(called, state.upcoming && state.upcoming.shows)" in pressed
+    assert "var planned = (state.upcoming && state.upcoming.shows) || {};" in pressed
+    assert "markedShows(called, state.programme.shows).concat(" in pressed
+    assert "markedShows(called, planned)" in pressed
     assert "favouritesWith(state.favourites, id, name, same);" in pressed
     # ... and every row of the list shows it, not those of the one show alone
-    assert 'item.setAttribute("data-favourite", isFavourite(number) ? "true" : "false");' in pressed
+    assert ": isFavourite(number);" in pressed
+    assert 'item.setAttribute("data-favourite", on ? "true" : "false");' in pressed
     assert "String(id)" not in pressed
     # a player from before reads numbers: it finds the shows that carry a mark
     text = part(script, "function favouritesText(", "\n  }\n")
@@ -1025,10 +1085,14 @@ def test_the_dates_of_the_favourites_stand_in_a_view_of_their_own():
     assert 'state.tab = "online";' in part(script, "function chooseView(view) {", "\n    }\n")
     # a date is no button: nothing of it can be played, and it says when to come back
     drawn = part(script, "function drawAhead(", "\n    }\n")
-    assert 'element("div", "rr-episode rr-ahead")' in drawn
-    for word in ("button", "select(", "rr-go", "addEventListener"):
-        assert word not in drawn, word
     assert "fresh.appendChild(dayHead(episode.day));" in drawn
+    row = part(script, "function aheadItem(", "\n    }\n")
+    assert 'element("div", "rr-episode rr-ahead")' in row
+    for word in ("select(", "rr-go"):
+        assert word not in drawn + row, word
+    # the one thing to press in it is the star of its show, where a row has one
+    assert row.count('element("button"') == 1 and row.count("addEventListener") == 1
+    assert "button" not in drawn and "addEventListener" not in drawn
     assert "return state.text.tomorrow;" in script
     # one that has passed is none, whatever the file says: it can be hours old
     assert "return upcomingOf(state.upcoming, state.favourites, Date.now());" in script
@@ -1044,14 +1108,162 @@ def test_the_dates_of_the_favourites_stand_in_a_view_of_their_own():
     assert "cursor: default;" in block(sheet, ".rr .rr-ahead,\n.rr .rr-ahead:hover")
 
 
+def test_a_date_in_the_programme_has_the_star_of_its_show():
+    sheet, script = web("player.css"), web("player.js")
+    # in the programme of a day, on a page that keeps favourites - not among
+    # the dates of the favourites, and never in a page of another website
+    drawn = part(script, "function drawAhead(", "\n    }\n")
+    assert "var byDay = showsPlan();" in drawn
+    assert "var item = aheadItem(episode, shows, starred, !!kept && byDay);" in drawn
+    row = part(script, "function aheadItem(", "\n    }\n")
+    assert 'var mark = element("button", "rr-fav rr-rowstar");' in row
+    assert "wearStar(mark, episode.show, starred);" in row
+    assert "toggleFavourite(episode.show);" in row
+    # a show nothing is online of is named by what is planned
+    pressed = part(script, "function toggleFavourite(", "\n    }\n")
+    assert "var name = (state.programme.shows[id] || planned[id] || {}).name;" in pressed
+    # ... and the rows of dates go by the shows of what is planned
+    assert (
+        "var ahead = markedShows(state.favourites, planned).concat(state.favourites.shows);"
+        in pressed
+    )
+    assert 'item.getAttribute("data-ahead") === "true"' in pressed
+    assert "wearStar(star, number, on);" in pressed
+    # a list that is made anew leaves the keyboard on its star
+    assert 'mark.setAttribute("data-star", String(episode.id));' in row
+    assert 'focused.getAttribute("data-star")' in script
+    assert "again = drawAhead(fresh, heldStar);" in script
+    # the star says it: no second one after the name
+    assert 'item.setAttribute("data-starred", "true");' in row
+    assert "content: none;" in block(sheet, '.rr-item[data-starred="true"] .rr-name::after')
+    # where each layout has room for it
+    assert "grid-column: 5;" in block(sheet, '.rr[data-layout="schedule"] .rr-rowstar')
+    stage = '.rr[data-layout="stage"] .rr-rowstar'
+    assert "grid-row: 1 / 3;" in block(sheet, f"{stage},\n{stage}:hover")
+
+
+def test_the_list_of_one_show_says_when_it_is_on_air_next():
+    sheet, script = web("player.css"), web("player.js")
+    # an opened show, or the one a page of another website asks for alone
+    one = part(script, "function oneShow() {", "\n    }\n")
+    assert 'if (state.view !== "shows") {' in one and "return entry ? entry.key : only;" in one
+    assert "return plans() && !!oneShow();" in part(script, "function showsNext() {", "}")
+    assert "nextOf(state.upcoming, oneShow(), Date.now(), !!only)" in script
+    # below the episodes: a heading, and a row that is no button
+    drawn = part(script, "function renderList() {", "* The row the listener has chosen")
+    assert drawn.index("shown.forEach(") < drawn.index("fresh.appendChild(nextHead(next.day));")
+    assert "aheadItem(next, planned, marks.indexOf(Number(next.show)) >= 0, false)" in drawn
+    head = part(script, "function nextHead(day) {", "\n    }\n")
+    assert "var head = dayHead(day);" in head and "state.text.next_date" in head
+    # drawn anew when the dates arrive, and when that date has passed
+    assert "state.drawnNext = next ? String(next.id) : \"\";" in drawn
+    assert "if (dates || nextKey() !== state.drawnNext) {" in script
+    again = part(script, "function apply(", "// drawn again only when there is something new")
+    assert "if (nextKey() !== state.drawnNext) {\n          state.drawn = \"\";" in again
+    # the soonest of the shows of that name; a passed date is none
+    soon = part(script, "function nextOf(planned, key, nowMs, all) {", "\n  }\n")
+    assert "plannedOf(planned, nowMs)" in soon
+    assert "return (open.length ? open[0] : all ? same[0] : null) || null;" in soon
+    found = texts()
+    assert (found["en"]["next_date"], found["de"]["next_date"]) == ("Next date", "Nächster Termin")
+    assert "border-top:" in block(sheet, ".rr .rr-nexthead")
+
+
+def test_a_show_can_be_kept_out_of_the_list_of_the_shows_or_out_of_their_search():
+    script = web("player.js")
+    said = part(script, "function listingOf(show) {", "\n  }\n")
+    assert 'return said === "search" || said === "none" ? said : "";' in said
+    # one row for a name: the shows that are kept out are none of it ...
+    named = part(script, "function showsNamed(shows, episodes, language) {", "\n  }\n")
+    assert 'return listingOf(shows[id]) !== "none";' in named
+    assert "var numbers = (open.length ? open : every).sort(" in named
+    # ... and the row says where it stands
+    assert 'list: !open.length ? "none" : listed ? "" : "search"' in named
+    # nothing typed: what stands in the list; a word finds what is there for the search
+    found = part(script, "function showsFound(named, typed) {", "\n  }\n")
+    assert 'if (show.list === "none" || (show.list === "search" && !words.length)) {' in found
+    # no way leads to a show that is kept out - but a page that asks for it alone
+    opened = part(script, "function openedShow() {", "\n    }\n")
+    assert 'if (entry.key === state.show && (entry.list !== "none" || only)) {' in opened
+    assert 'return entry.key === linkedShow && entry.list !== "none";' in script
+    # nowhere else is it asked: the days, the programme, the favourites show such a show
+    assert script.count("listingOf(") == 4
+    assert script.count(".list ") == 4
+
+
+def test_who_marks_a_show_is_asked_whether_this_device_shall_be_told():
+    sheet, script = web("player.css"), web("player.js")
+    # a sheet like the one of the app, where the station sends messages
+    assert 'var ask = element("dialog", "rr-offer rr-ask");' in script
+    assert "if (pushKey) {\n      root.appendChild(ask);" in script
+    assert script.count("appendChild(ask)") == 1
+    asked = part(script, "function askTell(name) {", "\n    }\n")
+    # only where the device can be told, is not yet, and the browser was not told no
+    for guard in (
+        "!pushKey ||",
+        "!canTell ||",
+        "!state.tellLooked ||",
+        "state.told ||",
+        'window.Notification.permission === "denied" ||',
+        'offer.hasAttribute("open")',
+    ):
+        assert guard in asked, guard
+    assert asked.index("ask.showModal();") < asked.index('ask.setAttribute("open", "");')
+    assert "fill(text.tell_ask_show, { show: said })" in asked
+    # at a mark, not when a mark is taken away - and at every mark
+    pressed = part(script, "function toggleFavourite(", "\n    }\n")
+    assert "var had = markedShows(state.favourites, one).length > 0;" in pressed
+    assert (
+        "if (!had && markedShows(state.favourites, one).length > 0) {\n        askTell(name);"
+        in pressed
+    )
+    assert script.count("askTell(") == 2
+    # a touch that was on its way when the sheet appeared is no answer
+    yes = part(script, 'askYes.addEventListener("click"', 'askNo.addEventListener("click"')
+    assert yes.index("if (!isAnswer(state.askedAt, Date.now())) {") < yes.index("switchTell();")
+    # the sheet stays and says what came of the yes
+    assert "state.asking = true;" in yes and "closeAsk();\n        return;" in yes
+    switch = part(script, "function switchTell() {", "state.tellBusy = true;")
+    assert "answerAsk(says);" in switch
+    answered = part(script, "function answerAsk(says) {", "\n    }\n")
+    assert 'askText.textContent = says === "tell_on" ? text.tell_done : text.tell;' in answered
+    assert "askWay.textContent = text[says];" in answered
+    assert "if (!says || !ask.hasAttribute(\"open\")) {\n        closeAsk();" in answered
+    found = texts()
+    assert found["de"]["tell_ask"] == "Keine Episode mehr verpassen"
+    assert "{show}" in found["de"]["tell_ask_show"] and "{show}" in found["en"]["tell_ask_show"]
+    assert found["en"]["tell_done"] == "Notifications are on"
+    # a bell where the other sheet has the symbol of the app
+    assert "background: var(--rr-accent);" in block(sheet, ".rr-ask-sign")
+
+
+def test_a_bell_that_waits_for_a_touch_is_to_be_seen():
+    sheet = web("player.css")
+    stage = '.rr[data-layout="stage"] .rr-ring'
+    worn = block(sheet, f"{stage},\n{stage}:hover")
+    assert "background: var(--rr-accent);" in worn and "color: var(--rr-on-accent);" in worn
+    # a dot at its corner, in a colour of its own
+    assert "background: var(--rr-alert);" in block(sheet, f"{stage}::after")
+    assert len(re.findall(r"--rr-alert: #[0-9a-f]{6};", sheet)) == 2
+    assert len(re.findall(r"--rr-alert: #[0-9a-f]{6};", template())) == 2
+    # it rings a few times when it appears - not for a listener who wants no movement
+    assert "animation: rr-ring 4s ease-in-out 0.8s 3;" in sheet
+    assert "@keyframes rr-ring {" in sheet
+    calm = part(sheet, "@keyframes rr-ring {", "/* a date that lies ahead")
+    assert "@media (prefers-reduced-motion: reduce) {" in calm and "animation: none;" in calm
+
+
 def test_the_dates_are_fetched_only_by_a_listener_who_looks_at_them():
     script = web("player.js")
-    # asked for in three places, and in each only while the list shows dates:
+    # asked for in seven places, and in each only while the list shows dates:
     # when the listener chooses those of the favourites or the programme of
-    # the days ahead, and when the programme was asked for again
-    assert script.count("loadUpcoming();") == 3
-    guarded = r"if \(shows(?:Ahead|Dates)\(\)\) \{\n(?:\s*//.*\n)*\s*loadUpcoming\(\);"
-    assert len(re.findall(guarded, script)) == 3
+    # the days ahead, and when the programme was asked for again - and the
+    # same three times, and at a link to a show, while the list is of one
+    # show and says when that show is on air next
+    assert script.count("loadUpcoming();") == 7
+    guarded = r"if \(shows(?:Ahead|Dates|Next)\(\)\) \{\n(?:\s*//.*\n)*\s*loadUpcoming\(\);"
+    assert len(re.findall(guarded, script)) == 7
+    assert "return plans() && !!oneShow();" in part(script, "function showsNext() {", "}")
     assert "return showsAhead() || showsPlan();" in part(script, "function showsDates() {", "}")
     # the file beside the programme, by the plain name the programme gives
     load = part(script, "function loadUpcoming(", "\n    }\n")
@@ -1469,14 +1681,14 @@ def test_the_question_to_install_stands_in_a_sheet_above_the_page():
     placed = part(script, "root.appendChild(inner);", "// ---- small helpers")
     assert "if (appUrl && alone) {\n      root.appendChild(offer);" in placed
     assert script.count("appendChild(offer)") == 1
-    show = part(script, "function showOffer(wanted) {", "/** Mark a show")
+    show = part(script, "function showOffer(wanted) {", "* A show was marked")
     # above everything, nothing below takes a touch; a browser without such sheets shows it too
     assert show.index("offer.showModal();") < show.index('offer.setAttribute("open", "");')
-    assert script.count(".showModal()") == 1
+    assert script.count("offer.showModal()") == 1
     # put away by a key or by the way back of a phone is "not now" - also where the page
     # was not told
     assert "if (wanted && !open && state.offeredAt) {" in show
-    closed = part(script, 'offer.addEventListener("close"', "if (appUrl && alone) {")
+    closed = part(script, 'offer.addEventListener("close"', 'askYes.addEventListener("click"')
     assert "state.offer = false;" in closed
     # the symbol of the app is fetched when the question is asked, not with every page
     assert "offerSign.src = symbol.href;" in show and script.count("offerSign.src") == 1
@@ -1545,7 +1757,7 @@ def test_a_button_is_brighter_under_a_pointer_and_not_under_a_finger():
     """A touched button would stay brighter than the same button on the next page."""
     sheet = re.sub(r"/\*.*?\*/", "", web("player.css"), flags=re.S)
     places = [found.start() for found in re.finditer(r"filter: brightness\(", sheet)]
-    assert len(places) == 2
+    assert len(places) == 4
     for place in places:
         before = sheet[:place]
         opened = before.rindex("@media (hover: hover) {")

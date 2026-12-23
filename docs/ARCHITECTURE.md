@@ -697,6 +697,41 @@ of `export`, `store` and `receiver`, and runs over a delivery with 30 days
 ahead. Not tried: a delivery of the real export - the studio side is not
 built.
 
+### 3.11 The type of a show
+
+A station wants shows of a kind kept out of the list of the shows the
+player has (section 5.17) - repeats above all -, and a name does not say
+what kind a show is. The studio knows it: every show has a show type
+there. The receiver reads one more key of a show in the extract, `type`,
+with the code and the name of that type. The key is this side's proposal
+for a revision i of the contract
+([RASTAREWIND_EXPORT_SHOW_TYPE.md](RASTAREWIND_EXPORT_SHOW_TYPE.md)); the
+version stays 1, and a studio that does not send it changes nothing.
+
+- **Read with patience** (`export.kind_of`): an object with a word under
+  `code`, under `name`, or both, each cut at 64 characters. Anything
+  else - no object, no word, a control character - counts as no type.
+  Nothing in it makes the receiver refuse an extract.
+- **Kept like the colours** (`Store.show_types`): one value of the
+  state, the types by the number of the show, written anew for the shows
+  an extract reports. A show reported without a type has none from then
+  on. A column would have been a new layout of the state file
+  (section 1).
+- **Asked in one place.** The configuration names types (`[shows]`), by
+  code or by name; `Shows.listing` compares both without regard to upper
+  and lower case and says where a show stands in the view of the shows.
+  Cutting, publishing, expiry and counting do not read the type.
+- **Not handed on.** The page gets the answer - the key `list` of a show
+  (section 5.2) -, not the type.
+
+Why the station names the types, and the extract does not say "this is a
+repeat": the studio has such a mark for its own figures, but what a
+station wants out of the list is its choice - repeats here, the shows of
+a partner there -, and a list of types says it for every kind at once.
+
+Tried with the tests of `export`, `store`, `receiver` and `player` only.
+Not tried: a delivery of the real export - the studio side is not built.
+
 ## 4. An episode that is still on air
 
 RASTATIME delivers a recording when its hour is over. If an episode were
@@ -904,6 +939,11 @@ one gets the same rules by the width of the window.
 - `cards`, where the episodes have cards (section 5.21): the folder they
   lie in, next to this document. Added the same way. The script takes
   the value only when it has the form of such a folder.
+- `list` of a show, where the station keeps it out of the view of the
+  shows (section 5.17): `"search"` - not in the list, found by its
+  search - or `"none"`. A show like the others has no such key. Added
+  the same way, and `upcoming.json` carries it too. The script takes
+  the two words and nothing else (`listingOf`).
 - The file is written under another name and moved into place, and only
   when it says something new (`updated` then tells when). The public folder
   holds nothing that tells more than the page shows.
@@ -2166,6 +2206,48 @@ the player and in the app, where the favourites are.
 - As a part of another page there is no switch, no worker and no request
   to the service (`embed.js` knows nothing of it).
 
+**Asking for it.** A switch that waits to be found is switched on by
+few. Decided: the page asks at the moment a listener says what they
+care for, and the two switches are made to be seen. Not taken: a line
+across the top of the page, which is there for everybody all the time,
+and a sheet at every opening, which the page already has for the app
+(section 5.12).
+
+- **A question after a star** (`askTell`): who marks a show gets a sheet
+  at the lower edge of the page - "Never miss an episode", the name of
+  the show, "Switch notifications on" and "Not now". It is the sheet of
+  the app with other words, and a bell where that one has the symbol.
+  Asked at every mark for as long as the device is not told: a "not
+  now" is kept nowhere. Not asked where it could come to nothing - a
+  browser that shows no notifications, one that was told to block them
+  for the page, an iPhone that has the page in Safari -, not before the
+  browser has said whether the device is told, and not when a mark is
+  taken away.
+- **The yes is the touch the browser wants.** It may ask its listener
+  only from a touch, so the button of the sheet does what the switch
+  does (`switchTell`), in that touch. A touch that was on its way when
+  the sheet appeared is no answer, as with the sheet of the app.
+- **The sheet says what came of it** (`answerAsk`) - on, blocked, failed
+  - and stays until it is closed: the line of the switch stands at the
+  upper end of the list, and who marks a show far down would not see it.
+  A question of the browser that is put away without an answer takes
+  the sheet with it.
+- **The switch of the favourites** says what a touch does while the
+  device is not told - "Switch notifications on" - and is then the one
+  button of the view in the colour of the station, as high as the
+  buttons of the player. Once the device is told it is a small button
+  with a full bell. It is a button that says whether it is pressed, as
+  before.
+- **The bell of the stage** wears the colour of the station and a dot at
+  its corner, in a colour of its own (`--rr-alert`) with a ring of the
+  ground around it. The way to the app is of that colour too; the dot
+  tells the two apart.
+- **A bell that waits rings**: three short swings, four seconds apart,
+  when it appears - the bell of the stage, the one in the switch while
+  it is off, the one of the sheet. Not for a listener whose device asks
+  for less movement, and not on and on: a page that moves while
+  somebody listens for an hour is a nuisance.
+
 **The worker** (`sw.js`, in the public folder while notifications are
 on) shows a message and, when it is touched, opens the player at the
 episode - or tells an open player to go there, which then asks for the
@@ -2244,8 +2326,7 @@ station - and how many episodes are online.
 
 - **Of what is online, and of nothing else.** A show that is planned but
   has nothing online is not listed: every row leads to something to
-  listen to. The dates of a show are not on its page; they are in the
-  programme, and among the favourites.
+  listen to.
 - **One row for every name**, for the reason a favourite is one
   (section 5.12): a studio may keep one programme as several shows. The
   row is called as most of its episodes are, so the name does not change
@@ -2274,8 +2355,48 @@ station - and how many episodes are online.
   favourites, for one show. The page is moved so that the head is seen
   below the stage; the way back puts it where it stood, and the keyboard
   on the row that was opened.
+- **When it is on air next** stands below the episodes of an opened
+  show: a heading - "Next date", with the day - and a row like those of
+  the programme, of the soonest date of the shows of that name
+  (`nextOf`). The next one alone: the rest is in the programme. The
+  dates are asked for when a show is opened, like those of the
+  programme, and the list is made anew when they arrive and when that
+  date has begun. The player of one show (section 5.20) says it too,
+  also while nothing of the show is online.
 - When the last episode of an opened show goes offline, the list is that
   of all shows again.
+
+**Kept out of the view.** A station does not want every show in that
+list: the repeat of a show is no show of its own to a listener, and a
+bulletin that is on air every hour fills a row nobody looks for.
+Decided: two lists in the configuration (`[shows]`) - shows that are not
+in the list but found by its search, and shows that are neither -, each
+by the number of a show, by its name, or by the type it has at the
+studio (section 3.11).
+
+- **Said by the run, done by the page.** `programme.json` and
+  `upcoming.json` carry `list` for such a show (section 5.2), and the
+  script leaves it out (`showsNamed`, `showsFound`). Leaving the show
+  out of the documents was no way: the days and the programme show it.
+- **Only this view.** The days, the programme of the days ahead and the
+  favourites show such a show as before, it is told of, and links to
+  its episodes lead where they led. A show that somebody marked is
+  theirs: taking it from the favourites because a list changed would
+  take the notifications with it.
+- **A name with shows of both kinds** - the repeat that is called like
+  its show - is one row of the shows that are not kept out: their
+  episodes are counted and opened, and the next date is one of theirs.
+  A name whose shows are all kept out has a row that says so, and
+  nothing opens it but the player of one show, where a website asks
+  for the name.
+- **For the search alone** means: nothing typed, no row; a word that
+  stands in the name finds it. A row is in the list as soon as one of
+  its shows is.
+- **No link opens what is kept out:** `?show=<name>` leads to the days
+  then.
+- **Nothing is hidden by it.** The documents name every show that is
+  online. The lists tidy a view; a show that must not be heard belongs
+  on the list of the shows that are never published.
 
 **Programme.** What is planned for the days ahead, of every show - the
 file of section 5.15, not picked by the marks.
@@ -2289,7 +2410,15 @@ file of section 5.15, not picked by the marks.
   from today (`rowStartBack`), and so are the marks of the schedule.
 - **A date is no button**, as among the favourites: nothing of it can be
   played. The schedule sets the dates under the parts of the day, like
-  its episodes. A show the listener has marked wears its star.
+  its episodes.
+- **Every date has the star of its show** (`aheadItem`), where the
+  browser keeps favourites: who reads the programme marks a show where
+  it stands - also one nothing is online of, which is named by what is
+  planned. The star is the one thing to press in the row. The list is
+  not made anew by a touch, and one that is made anew leaves the
+  keyboard on its star. Among the dates of the favourites there is no
+  star: every row there is marked, and a mark taken away would leave a
+  row that should be gone.
 - **Nothing is chosen by it.** The chosen day of what is online stays
   what it is, and so does the episode that plays.
 - **Fetched by who looks at it**: when the view is chosen, and again
@@ -2315,6 +2444,24 @@ an episode followed from the shows and from the programme; the player
 in a page of another website, which has three views and no star. The
 self-test covers the reckoning (`showsNamed`, `showsFound`, `searchKey`,
 `plannedOf`, `daysOf`, `rowStartBack`).
+
+Tried later, in the same browser, with an invented station of which two
+shows are for the search alone and three are kept out - one of them
+called like shows that are not: the list, the search with words that
+find a show, find one for the search alone and find one that is kept
+out; the number of episodes in the row of the shared name; a link to a
+show of each kind; the next date below an opened show, in the player of
+one show, of a show that is kept out and of one nothing is online of;
+the stars of the programme in the three layouts, at the width of a
+phone in the stage, in light and dark; a show marked that is only
+planned. The question after a star and what it says after a yes, a no
+and a refusal; the switch and the bell in their colours. That browser
+refuses notifications, so its answers were stood in for, as before. The
+self-test covers `listingOf`, `nextOf` and the rows of shows of both
+kinds.
+
+Not tried there either: a real phone, Firefox, Safari, a screen reader;
+types of a real studio - it does not send them yet.
 
 Not tried: a real phone, a finger on four words in a row, the keyboard
 of a phone over the field; Firefox, Safari; a screen reader; a station
@@ -2461,7 +2608,12 @@ names the show, `data-show="Morning Show"`, and `embed.js` passes it on.
   to an episode of another show is not followed there. Where the
   station offers its app, the way to it stays (section 5.12).
 - **Nothing of it online:** the player says so and stays that show; the
-  next programme that has an episode of it shows it.
+  next programme that has an episode of it shows it. Where the station
+  tells dates, the next one of the show stands below (section 5.17).
+- **A show the station keeps out of the view of the shows** is shown
+  here all the same: the website asked for it by its name. Where shows
+  of the name are of both kinds, the player is of those that are not
+  kept out, as the row of that name is.
 - **The cost of a name:** a show that is renamed at the studio is gone
   from its page until the website names it anew.
 - **On the page of the player the same word is a link:** `?show=<name>`
@@ -2756,6 +2908,10 @@ the SFTP server.
   has not been installed on a phone by this side.
 - What a real messenger shows of a card, and the share menu of a real
   phone (section 5.21).
+- The type of a show (section 3.11) waits for the studio side. Open
+  with it: whether the repeat of a marked show should stay out of the
+  favourites and their notifications - today a favourite goes by its
+  name, whatever type its shows have.
 - Later stages: sections inside an episode; layer 2 (section 4.2); a
   delivery target other than a local folder (upload to external web
   space); formats other than MP3.
