@@ -731,8 +731,11 @@ repeat": the studio has such a mark for its own figures, but what a
 station wants out of the list is its choice - repeats here, the shows of
 a partner there -, and a list of types says it for every kind at once.
 
-Tried with the tests of `export`, `store`, `receiver` and `player` only.
-Not tried: a delivery of the real export - the studio side is not built.
+Tried with the tests of `export`, `store`, `receiver`, `player` and
+`push`. Seen with the real export, once the studio sent the key: its
+extract brought a type for nearly every show, code and name as proposed,
+and the receiver kept them. Not tried there: a type that is renamed or
+taken away at the studio.
 
 ## 4. An episode that is still on air
 
@@ -2938,8 +2941,6 @@ the SFTP server.
   has not been installed on a phone by this side.
 - What a real messenger shows of a card, and the share menu of a real
   phone (section 5.21).
-- The type of a show (section 3.11): a delivery of the real export
-  with types has not been read by this side yet.
 - Later stages: sections inside an episode; layer 2 (section 4.2); a
   delivery target other than a local folder (upload to external web
   space); formats other than MP3.

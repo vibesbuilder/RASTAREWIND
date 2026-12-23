@@ -14,6 +14,7 @@ here and keeps the type of every show.  A station names types in its
 configuration to keep the shows of such a type out of the list of the
 shows the player has, or out of that list, its search, the favourites
 and the notifications.  A RASTAREWIND from before ignores the key.
+RASTATIME sends the key since 2026-12-23, and the receiver reads it.
 
 Terms: **MUST** / **MUST NOT** are binding, **SHOULD** is a strong
 recommendation, **MAY** is optional.
