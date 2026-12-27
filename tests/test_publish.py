@@ -9,9 +9,11 @@ with a hole of 60 seconds, and three episodes - 10 across two recordings,
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from conftest import EPISODES, NOW, RUNNING, A, B
@@ -510,13 +512,86 @@ def test_file_that_cannot_be_deleted_is_emptied_and_swept_later(world):
     expired = at(12, 10) + timedelta(days=9)
     with open(path, "rb"):  # a download in progress
         result = world.run(now=expired)
-        assert not result.ok
+        assert result.ok  # no error of a run: it ends when the download does
+        assert held(result) == [path.name]
         assert world.row(10)["state"] == publish.EXPIRED
         assert path.stat().st_size == 0  # nothing left to fetch
+        # and none in the runs after it, for as long as the download lasts
+        result = world.run(now=expired)
+        assert result.ok
+        assert result.swept == 0
+        assert held(result) == [path.name]
+        assert path.stat().st_size == 0
     result = world.run(now=expired)
     assert result.swept == 1
     assert not path.exists()
     assert result.ok
+    assert held(result) == []
+
+
+def held(result) -> list[str]:
+    """The files a run says another program holds."""
+    tail = ": held by another program, emptied, not deleted yet"
+    return [note[: -len(tail)] for note in result.notes if note.endswith(tail)]
+
+
+def refusing_unlink(self, missing_ok=False):
+    raise PermissionError(13, "another program has the file open")
+
+
+def refusing_open(*args, **kwargs):
+    raise PermissionError(13, "the file must not be written")
+
+
+def test_file_another_program_holds_is_emptied_and_said_quietly(tmp_path, monkeypatch, caplog):
+    path = tmp_path / ("0123456789abcdef" * 2 + ".mp3")
+    path.write_bytes(b"an episode")
+    monkeypatch.setattr(Path, "unlink", refusing_unlink)
+    with caplog.at_level(logging.INFO, logger="rastarewind"):
+        assert publish.take_offline(path) == publish.HELD
+        assert path.stat().st_size == 0
+        assert publish.take_offline(path) == publish.HELD  # a run later: still held
+    # a warning when it is emptied, and no more than a line while it waits
+    assert [record.levelname for record in caplog.records] == ["WARNING", "INFO"]
+    monkeypatch.undo()
+    assert publish.take_offline(path) == publish.GONE
+    assert not path.exists()
+    assert publish.take_offline(path) == publish.GONE  # nothing there is gone, too
+
+
+def test_file_that_can_be_neither_deleted_nor_emptied_is_said_as_an_error(
+    tmp_path, monkeypatch, caplog
+):
+    path = tmp_path / ("0123456789abcdef" * 2 + ".mp3")
+    path.write_bytes(b"an episode")
+    monkeypatch.setattr(Path, "unlink", refusing_unlink)
+    monkeypatch.setattr(publish, "open", refusing_open, raising=False)
+    with caplog.at_level(logging.INFO, logger="rastarewind"):
+        assert publish.take_offline(path) == publish.STUCK
+    assert [record.levelname for record in caplog.records] == ["ERROR", "ERROR"]
+    assert path.read_bytes() == b"an episode"
+
+
+def test_held_files_do_not_fail_a_run(world, monkeypatch):
+    world.run()
+    online = len(world.online())
+    monkeypatch.setattr(publish, "take_offline", lambda path: publish.HELD)
+    result = world.run(now=at(12, 10) + timedelta(days=9))
+    assert result.ok
+    assert result.errors == []
+    assert result.expired == online
+    assert result.swept == 0
+    assert len(held(result)) == online
+
+
+def test_stuck_files_fail_a_run(world, monkeypatch):
+    world.run()
+    monkeypatch.setattr(publish, "take_offline", lambda path: publish.STUCK)
+    result = world.run(now=at(12, 10) + timedelta(days=9))
+    assert not result.ok
+    assert any("file could not be deleted" in error for error in result.errors)
+    assert any(error.startswith("orphan ") for error in result.errors)
+    assert held(result) == []
 
 
 # ---------------------------------------------------------------------------
@@ -868,7 +943,8 @@ def test_replaced_file_that_cannot_be_deleted_is_emptied(world, short_step):
     late = at(12, 3) + publish.SUPERSEDED_STAYS
     with open(first, "rb"):  # somebody is still fetching it
         result = world.run(now=late)
-        assert not result.ok
+        assert result.ok  # the listener is no error of a run
+        assert held(result) == [first.name]
         assert first.stat().st_size == 0
     result = world.run(now=late)
     assert result.swept == 1

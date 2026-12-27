@@ -24,6 +24,17 @@
   player was taken for it. The entry among the buttons opens the
   question again.
 
+### Fixed
+
+- An episode that went offline while somebody was still fetching its
+  file made every run end with an error for as long as that lasted -
+  with a listener who had paused, for hours -, and the notifier told
+  of runs that keep failing. Nothing was wrong: the file could not be
+  deleted, and it was emptied at once, as it is now. Such a file is no
+  error of a run any more. The log has a line and `status` a note
+  while it waits, and the first run that finds it free deletes it. A
+  file that can be neither deleted nor emptied is an error as before.
+
 ## 0.4.0 - 2026-12-27
 
 ### Added

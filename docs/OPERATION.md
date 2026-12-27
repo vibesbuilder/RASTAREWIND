@@ -1556,6 +1556,13 @@ python -m rastarewind status --config C:\rastarewind-data\rastarewind.toml
   or of the way to the inbox.
 - **An episode has to go.** Remove or move it in RASTATIME; the next data
   extract takes it offline here. A whole show: the exclusion list.
+- **A file that is held by another program.** An episode that goes
+  offline while somebody fetches its file cannot be deleted in that
+  moment: the web server has the file open, and with a listener who has
+  paused that can last for hours. The file is emptied at once - nothing
+  of the episode can be had from it -, and the first run that finds it
+  free deletes it. Till then the log has a line with every run and
+  `status` a note; the run is fine (result 0), and nobody is told.
 - **Something is wrong and nobody looks.** Let the program tell somebody:
   below.
 

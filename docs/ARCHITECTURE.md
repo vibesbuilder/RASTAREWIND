@@ -132,11 +132,20 @@ Decisions:
   file is deleted; when it is published, the file is moved into place before
   the row is written. A crash between the two steps leaves an orphan, which
   the sweep of the next run deletes - never a published file nobody knows of.
-- **A file that cannot be deleted** (a download in progress may hold it) is
-  emptied on the spot and deleted by the next sweep. The run reports an
-  error. Seen in the trial of the player: an episode was taken down while
-  the development server was sending it; the file was emptied, the player
-  stopped, the next run deleted the file.
+- **A file that cannot be deleted** (a download in progress holds it) is
+  emptied on the spot and deleted by the sweep of the first run that finds
+  it free. That is no error of a run: the log has a warning when the file
+  is emptied and a line with every run while it waits, `status` a note,
+  and the run ends as it would have. A download can last - a listener who
+  has paused keeps the connection, and the web server the file, for
+  hours. In that time nothing is wrong with the program, and nothing of
+  the episode can be had from an empty file. It was an error once: then
+  one such listener made every run of those hours fail, and the notifier
+  told of runs that keep failing (section 6). An error is a file that can
+  be neither deleted nor emptied. Seen in the trial of the player: an
+  episode was taken down while the development server was sending it;
+  the file was emptied, the player stopped, the next run deleted the
+  file.
 - **Expiry** goes by the calendar of the station (section 3.3): an episode
   stays online on the day it began and on the `publish_days` days after it,
   taken from the setting as it is at the run. Shortening the window takes

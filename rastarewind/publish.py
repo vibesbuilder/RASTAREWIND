@@ -148,25 +148,40 @@ def ensure_folders(cfg: Config) -> None:
         folder.mkdir(parents=True, exist_ok=True)
 
 
-def take_offline(path: Path) -> bool:
-    """
-    Delete a published file.  True when it is gone.
+#: what became of a file that was to go offline
+GONE, HELD, STUCK = "gone", "held", "stuck"
 
-    A file a web server is sending at this moment may refuse to be deleted.
-    It is then emptied, so nothing more can be fetched from it, and the sweep
-    of the next run deletes it.
+
+def take_offline(path: Path) -> str:
+    """
+    Delete a published file.  ``GONE`` when it is no longer there.
+
+    A file a web server is sending at this moment refuses to be deleted.
+    It is then emptied, so nothing more can be fetched from it, and the
+    sweep of a later run deletes it: ``HELD``.  That is no error of a run.
+    It lasts as long as somebody fetches the file - a listener who has
+    paused may do so for hours -, nothing is wrong with the program in
+    that time, and nothing of the episode can be had from an empty file.
+    ``STUCK`` is a file that can be neither deleted nor emptied: an error.
     """
     try:
         path.unlink(missing_ok=True)
-        return True
+        return GONE
     except OSError as exc:
-        logger.error("cannot delete %s: %s", path.name, exc)
+        why = exc
     try:
+        if path.stat().st_size == 0:
+            # emptied by a run before this one, and still fetched
+            logger.info("%s is still held by another program; it is empty", path.name)
+            return HELD
         with open(path, "r+b") as handle:
             handle.truncate(0)
     except OSError as exc:
+        logger.error("cannot delete %s: %s", path.name, why)
         logger.error("cannot empty %s: %s", path.name, exc)
-    return False
+        return STUCK
+    logger.warning("cannot delete %s yet, emptied instead: %s", path.name, why)
+    return HELD
 
 
 def _public_name(row) -> str:
@@ -193,8 +208,9 @@ def receive_pass(cfg: Config, store: Store, now: datetime, result: RunResult) ->
                 continue
             # the row first, as in the removal: the file is an orphan from here on
             store.delete_publication(row["episode_id"])
-            if row["state"] == PUBLISHED and not take_offline(
-                cfg.public_dir / _public_name(row)
+            if (
+                row["state"] == PUBLISHED
+                and take_offline(cfg.public_dir / _public_name(row)) == STUCK
             ):
                 result.errors.append(f"episode {row['episode_id']}: file could not be deleted")
             result.again += 1
@@ -301,9 +317,9 @@ def remove_pass(cfg: Config, store: Store, now: datetime, result: RunResult) -> 
         else:
             store.delete_publication(row["episode_id"])
             result.removed += 1
-        gone = take_offline(cfg.public_dir / _public_name(row))
+        left = take_offline(cfg.public_dir / _public_name(row))
         logger.info("episode %s offline (%s)", row["episode_id"], reason)
-        if not gone:
+        if left == STUCK:
             result.errors.append(f"episode {row['episode_id']}: file could not be deleted")
 
     # a failed or empty episode whose times were changed gets a fresh start
@@ -322,7 +338,7 @@ def remove_pass(cfg: Config, store: Store, now: datetime, result: RunResult) -> 
         if old["episode_id"] in online and from_iso(old["remove_utc"]) > now:
             continue
         store.delete_superseded(old["name"])
-        if not take_offline(cfg.public_dir / old["name"]):
+        if take_offline(cfg.public_dir / old["name"]) == STUCK:
             result.errors.append(f"{old['name']}: replaced file could not be deleted")
 
     store.prune(now - timedelta(days=KEEP_HISTORY_DAYS))
@@ -341,9 +357,15 @@ def sweep(cfg: Config, store: Store, result: RunResult) -> None:
         # only what this program names; anything else in the folder is not ours
         if not entry.is_file() or not TOKEN_FILE.match(entry.name) or entry.name in known:
             continue
-        if take_offline(entry):
+        left = take_offline(entry)
+        if left == GONE:
             logger.warning("orphan %s deleted", entry.name)
             result.swept += 1
+        elif left == HELD:
+            # said, and the run is good: it is empty, and it goes when it is free
+            result.notes.append(
+                f"{entry.name}: held by another program, emptied, not deleted yet"
+            )
         else:
             result.errors.append(f"orphan {entry.name} could not be deleted")
     for entry in sorted(cfg.work_dir.iterdir()):
