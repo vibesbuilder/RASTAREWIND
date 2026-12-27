@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-27
+
 ### Changed
 
 - Inside the app on an Android phone the Back key of the phone no
