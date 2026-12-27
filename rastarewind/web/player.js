@@ -103,6 +103,7 @@
       continued: "The next part is here.",
       press_play: "The next part is here. Press play to go on.",
       next_episode: "On to the next episode.",
+      back_again: "Still playing – Back once more closes the app.",
       still_there: "Still listening? Press play to go on.",
       gone: "This episode is no longer available.",
       play_failed: "Playback failed.",
@@ -223,6 +224,7 @@
       continued: "Der nächste Teil ist da.",
       press_play: "Der nächste Teil ist da. Zum Weiterhören auf Abspielen drücken.",
       next_episode: "Weiter mit der nächsten Episode.",
+      back_again: "Die Wiedergabe läuft weiter – noch einmal Zurück schließt die App.",
       still_there: "Noch da? Zum Weiterhören auf Abspielen drücken.",
       gone: "Diese Episode ist nicht mehr verfügbar.",
       play_failed: "Die Wiedergabe ist fehlgeschlagen.",
@@ -1390,6 +1392,16 @@
   }
 
   /**
+   * Whether the page asks the browser for the next Back key of the phone.
+   * Inside the app on an Android phone that key closes the app, and what
+   * plays ends with it.  So the page takes it while something plays -
+   * where it may ask for one, and one at a time.
+   */
+  function takesBack(inApp, device, playing, holds, may) {
+    return !!inApp && device === "android" && !!playing && !holds && !!may;
+  }
+
+  /**
    * For how many hours the player goes on by itself from one episode to the
    * next while the listener touches nothing, from what the page says of
    * it: only what this program writes there.  0: it stops at every end.
@@ -1503,6 +1515,7 @@
     minutesLeft: minutesLeft,
     blockFor: blockFor,
     isAnswer: isAnswer,
+    takesBack: takesBack,
     playOnOf: playOnOf,
     nextEpisode: nextEpisode,
     isOver: isOver,
@@ -1625,6 +1638,8 @@
     var appStart = appStartOf(root.getAttribute("data-app"));
     var appUrl = appStart ? new URL(appStart, programmeUrl).href : "";
     var alone = !inPage && !embedded;
+    // the Back key of a phone comes to a page as a request to close something
+    var canStay = alone && typeof window.CloseWatcher === "function";
     // Somebody who took the way to the app on a page of another website
     // came to install it: the address says so.  It loses that word at
     // once - loaded again, or kept as a bookmark, the page does not ask
@@ -1774,6 +1789,10 @@
       awaiting: false,
       /** when the listener last did something to the player */
       touched: Date.now(),
+      /** the Back key of the phone, held while something plays; null: not held */
+      stays: null,
+      /** a Back key was taken, and the page was not touched since */
+      backTaken: false,
       /** at an end, with an episode to go on with: asked whether somebody is there */
       held: false,
       recovering: false,
@@ -3564,6 +3583,10 @@
 
     function renderControls() {
       var playing = state.wantPlay && !audio.ended;
+      if (!state.wantPlay) {
+        // nothing plays any more: the Back key of the phone closes the app again
+        letBack();
+      }
       clear(play);
       play.appendChild(icon(playing ? "pause" : "play"));
       play.setAttribute("aria-label", playing ? state.text.pause : state.text.play);
@@ -4569,6 +4592,7 @@
       state.atEnd = false;
       state.awaiting = false;
       state.held = false;
+      letBack();
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -4628,6 +4652,7 @@
     function startPlaying() {
       state.wantPlay = true;
       state.atEnd = false;
+      holdBack();
       renderControls();
       var promise = audio.play();
       if (promise && typeof promise.catch === "function") {
@@ -4677,6 +4702,61 @@
         goTo(0);
       }
       startPlaying();
+    }
+
+    // ---- the Back key of a phone --------------------------------------------
+
+    // Inside the app on an Android phone the Back key closes the app, and
+    // what plays ends with it.  While something plays the page takes that
+    // key once: the app stays open, the sound goes on, and a word says that
+    // Back once more closes the app.  After a key was taken the page asks
+    // for the next one only when it has been touched again - two keys in a
+    // row always close the app.  A page cannot put its app into the
+    // background as the Home key does.
+    function holdBack() {
+      var may = canStay && !state.backTaken;
+      if (!takesBack(installed(), handheld, state.wantPlay, !!state.stays, may)) {
+        return;
+      }
+      try {
+        var watcher = new window.CloseWatcher();
+        watcher.addEventListener("close", function () {
+          if (state.stays !== watcher) {
+            return;
+          }
+          state.stays = null;
+          state.backTaken = true;
+          if (state.wantPlay) {
+            setStatus(state.text.back_again, true);
+          }
+        });
+        state.stays = watcher;
+      } catch (error) {
+        // a browser that hands over no key closes the app, as before
+      }
+    }
+
+    /** Nothing is held any more: the Back key is the browser's again. */
+    function letBack() {
+      var watcher = state.stays;
+      state.stays = null;
+      if (watcher) {
+        try {
+          watcher.destroy();
+        } catch (error) {
+          // gone already
+        }
+      }
+    }
+
+    /** The page was touched: it may ask for the Back key again. */
+    function reach(event) {
+      if (event && event.type === "keydown" && event.key === "Escape") {
+        // on a keyboard this key asks to close, as Back does: no touch
+        return;
+      }
+      state.backTaken = false;
+      holdBack();
     }
 
     // ---- from one episode to the next ---------------------------------------
@@ -5347,6 +5427,7 @@
     var TOUCHES = ["pointerdown", "mousedown", "touchstart", "keydown", "click", "input"];
     TOUCHES.forEach(function (name) {
       root.addEventListener(name, touch, { capture: true, passive: true });
+      root.addEventListener(name, reach, { capture: true, passive: true });
     });
 
     older.addEventListener("click", function () {

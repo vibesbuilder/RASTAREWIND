@@ -2409,3 +2409,45 @@ def test_a_page_asks_for_the_player_of_one_show():
     assert 'withoutWord(window.location.search, "show") +' in script
     opened = part(script, "if (ok && linkedShow) {", "if (ok && asked.episode !== null) {")
     assert 'state.view = "shows";\n          state.show = linkedShow;' in opened
+
+
+def test_inside_the_app_the_back_key_of_a_phone_is_taken_once_while_something_plays():
+    script = web("player.js")
+    # the rule by itself: in the app, on an Android phone, while something plays, one at a time
+    assert 'return !!inApp && device === "android" && !!playing && !holds && !!may;' in script
+    assert "takesBack: takesBack," in script
+    # the page of the player itself, where the browser hands a page such a key
+    assert 'var canStay = alone && typeof window.CloseWatcher === "function";' in script
+    hold = part(script, "function holdBack() {", "function letBack() {")
+    assert "var may = canStay && !state.backTaken;" in hold
+    assert "if (!takesBack(installed(), handheld, state.wantPlay, !!state.stays, may)) {" in hold
+    assert script.count("new window.CloseWatcher()") == 1
+    # the key that was taken: the app stays, and a word says what the next one does
+    taken = part(hold, 'watcher.addEventListener("close"', "state.stays = watcher;")
+    assert "state.stays = null;" in taken and "state.backTaken = true;" in taken
+    assert taken.index("if (state.wantPlay) {") < taken.index(
+        "setStatus(state.text.back_again, true);"
+    )
+    assert 'back_again: "Still playing – Back once more closes the app.",' in script
+    # asked for when play begins, and after a key was taken only once the page is touched
+    start = part(script, "function startPlaying() {", "function stopPlaying() {")
+    assert start.index("state.wantPlay = true;") < start.index("holdBack();")
+    reach = part(script, "function reach(event) {", "// ---- from one episode to the next")
+    assert reach.index("state.backTaken = false;") < reach.index("holdBack();")
+    # on a keyboard the key that asks to close is no touch: it is not taken twice in a row
+    assert reach.index(
+        'if (event && event.type === "keydown" && event.key === "Escape") {'
+    ) < reach.index("state.backTaken = false;")
+    assert "root.addEventListener(name, reach, { capture: true, passive: true });" in script
+    # the keys of a headset and the card of the system are no touch of the page
+    keys = part(script, "function tellSystem(", "function drop(")
+    assert "reach();" not in keys
+    # nothing plays any more: the key is given back, without a word
+    let = part(script, "function letBack() {", "function reach(event) {")
+    assert "watcher.destroy();" in let and "setStatus" not in let
+    controls = part(script, "function renderControls() {", "function renderMessage() {")
+    assert controls.index("if (!state.wantPlay) {") < controls.index("letBack();")
+    unload = part(script, "function unload() {", "function use(")
+    assert "letBack();" in unload
+    # the history of the page stays as it is: nothing is written into it for the key
+    assert "pushState" not in script

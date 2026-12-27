@@ -2756,6 +2756,58 @@ Not tried: what a real messenger, a social network or a mail program
 shows of a card - none has fetched one; the share menu of a real phone;
 a card opened inside the installed app; Firefox, Safari.
 
+### 5.22 The Back key of a phone
+
+Inside the app (section 5.12) the Back key of an Android phone ended
+what played: the app has one page and writes nothing into its history
+(section 5.4), so the key means "leave", the browser closes the page,
+and the sound goes with it. The Home key and a change to another app
+leave the page open - the browser plays on in the background, with its
+card among the notifications. Decided: while something plays, the page
+takes the key once.
+
+- **A page cannot do what the Home key does.** It has no way to put its
+  app into the background. What a browser offers is a request to close
+  something, which the Back key of a phone raises before it leaves the
+  page (`CloseWatcher`): a page that holds one gets the key, and the
+  key is used up by it.
+- **Held while something plays:** asked for when play begins
+  (`holdBack` in `startPlaying`), given back without a word when
+  nothing plays any more (`letBack`) - by the button to pause, at an
+  end without a next episode, by the sleep timer, by a pause of the
+  system, with a file that cannot be played. While nothing plays the
+  key closes the app as it always did.
+- **The key that was taken:** the app stays open, the sound goes on,
+  and the status says for a few seconds "Still playing – Back once more
+  closes the app."
+- **Once for a touch.** After a key was taken the page asks for the
+  next one only when it has been touched again (`reach`, on the events
+  that say somebody is there, section 5.13): two keys in a row always
+  close the app. This is the page's own rule - nobody is to be kept in
+  an app, and what a browser allows a page here is not the same in
+  every browser. The keys of a headset and the card of the system are
+  no touch; nor is the key of a keyboard that asks to close.
+- **Only there:** in the app (`installed`), on an Android phone or
+  tablet, on the page of the player itself, in a browser that has
+  `CloseWatcher` - the rule is `takesBack`. Not in a tab of a browser,
+  where the key leads back to the page before; not on a website; not on
+  an iPhone, which has no such key; not on a computer.
+- **Nothing is written into the history** for it: a link to a moment
+  and the way out of the app stay what they were.
+
+Tried by hand with generated data, in one browser, on a page of the
+trial that believes it is the app on an Android phone - the key of the
+keyboard that asks to close standing in for the Back key: taken once
+while it played, with its word, the sound going on; a second key
+without a touch not taken; taken again after a touch; not taken while
+paused; not taken on the page that is not the app; the word in German
+at the width of a phone. The self-test covers the rule (`takesBack`).
+
+Not tried: a real phone - whether the Back key, and the gesture for it,
+reach the page inside the installed app; a sheet of the page open while
+something plays, which the browser asks first; other browsers on
+Android; a tablet with a keyboard.
+
 ## 6. Telling somebody
 
 Without it nobody is told when deliveries stop: the log and the result of

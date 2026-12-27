@@ -546,6 +546,23 @@ page shows the episode listened to last at its moment, ready to go on; the
 list stays at the newest day. Like the favourites, this is on the page of
 the player and in the app, not in the player on the website.
 
+**The Back key of a phone.** The app has one page, so the Back key of an
+Android phone closes the app - and what plays ends with it. The Home key
+and a change to another app do not: they leave the app open in the
+background, where it plays on. While something plays, the app takes the
+Back key once: it stays open, the sound goes on, and the player says
+"Still playing – Back once more closes the app." ("Die Wiedergabe läuft
+weiter – noch einmal Zurück schließt die App."). The next Back closes the
+app, as before; once the page has been touched again, it takes one key
+more. A browser lets a page take that key and no more than that: an app
+of this kind cannot put itself into the background as the Home key does.
+While nothing plays, in a tab of a browser and in the player on the
+website the key does what it always did. There is no setting for it.
+
+Where the sound ends although the app was only left by the Home key, look
+at the phone: a battery saver, or a limit on what the browser may do in
+the background, ends it there. The page cannot change that.
+
 **Coming up.** Where the studio delivers what it has planned
 ([RASTAREWIND_EXPORT_UPCOMING.md](RASTAREWIND_EXPORT_UPCOMING.md)), the
 list of the favourites has two buttons above it: "Online" - the episodes

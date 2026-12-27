@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Changed
+
+- Inside the app on an Android phone the Back key of the phone no
+  longer ends at once what plays. That key closes the app, and the
+  sound ends with it. While something plays, the page now takes the
+  key once: the app stays open, the sound goes on, and the player says
+  "Still playing – Back once more closes the app." The next key closes
+  the app as before; the page takes another one only after it has been
+  touched again. While nothing plays, in a tab of a browser and in the
+  player on a website the key does what it did.
+
 ## 0.4.0 - 2026-12-27
 
 ### Added

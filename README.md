@@ -65,7 +65,8 @@ Version 0.4.0 - what changed is in the [changelog](CHANGELOG.md).
   browser, and the page keeps the favourite shows of its listener on
   the device - and says when they are on air next, where the studio
   delivers what it has planned. An episode goes on where its listener
-  stopped.
+  stopped, and the Back key of an Android phone does not end at once
+  what plays.
 - Notifications, where a station switches them on: a device tells its
   listener when a new episode of a favourite show can be listened to.
   The player asks for them when a show is marked.

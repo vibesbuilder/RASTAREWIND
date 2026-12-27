@@ -592,6 +592,15 @@
     check("install: half a second later it is", core.isAnswer(1000, 1500), true);
     check("install: and any time after", core.isAnswer(1000, 60000), true);
 
+    // -- the Back key of a phone ----------------------------------------------
+    check("back: in the app on an Android phone, while it plays, the key is taken", core.takesBack(true, "android", true, false, true), true);
+    check("back: not while nothing plays", core.takesBack(true, "android", false, false, true), false);
+    check("back: not in a tab of the browser", core.takesBack(false, "android", true, false, true), false);
+    check("back: not on an iPhone", core.takesBack(true, "ios", true, false, true), false);
+    check("back: not on a computer", core.takesBack(true, "", true, false, true), false);
+    check("back: one at a time", core.takesBack(true, "android", true, true, true), false);
+    check("back: not where the page may not ask for one", core.takesBack(true, "android", true, false, false), false);
+
     // -- what is planned for the days ahead -----------------------------------
     var planned = {
       format: 1,
