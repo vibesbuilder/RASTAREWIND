@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-27
+
 ### Added
 
 - "Programme": every date has the star of its show, on the page of the
