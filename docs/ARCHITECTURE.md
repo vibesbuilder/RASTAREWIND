@@ -1734,8 +1734,8 @@ shows the way, by the browser the page is opened in (`iosWay`):
   browser cannot do it – open this page in Safari." It is for a browser
   the page takes for Safari: Brave says of itself what Safari says. The
   page knows it by a sign of its own (`navigator.brave`, or its name in
-  what it says of itself); whether Brave shows either on an iPhone is
-  not known.
+  what it says of itself). On an iPad Brave is known that way (seen on
+  one); whether it shows either on an iPhone is not known.
 - **An iPad says of itself that it is a Mac;** it is one whose screen is
   touched (`maxTouchPoints`).
 - **The entry among the buttons opens the sheet again** on an iPhone or
@@ -1751,9 +1751,13 @@ an iPhone - steps without an arrow, in English; the sheet put away and
 opened again by the entry among the buttons. The self-test covers the
 rule (`iosWay`).
 
-Not tried: any iPhone or iPad - where the bar and its button stand
-there, what Brave says of itself, whether the entry is where the steps
-say; Edge, Firefox and other browsers there; a screen reader.
+Tried on an iPad, in Brave: the page knows the browser, and the sheet
+shows the way through Safari.
+
+Not tried: an iPhone; Safari on an iPad or iPhone - where its bar and
+the button stand there, whether the entry is where the steps say;
+copying the address on a device; Edge, Firefox and other browsers
+there; a screen reader.
 
 **Where they stand.** The stage is on the page from the start, so it has
 the app among its buttons, between the volume and the button for the
