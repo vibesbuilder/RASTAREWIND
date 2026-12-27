@@ -103,7 +103,8 @@
       continued: "The next part is here.",
       press_play: "The next part is here. Press play to go on.",
       next_episode: "On to the next episode.",
-      back_again: "Still playing – Back once more closes the app.",
+      back_stays: "Still playing",
+      back_again: "Back once more closes the app.",
       still_there: "Still listening? Press play to go on.",
       gone: "This episode is no longer available.",
       play_failed: "Playback failed.",
@@ -224,7 +225,8 @@
       continued: "Der nächste Teil ist da.",
       press_play: "Der nächste Teil ist da. Zum Weiterhören auf Abspielen drücken.",
       next_episode: "Weiter mit der nächsten Episode.",
-      back_again: "Die Wiedergabe läuft weiter – noch einmal Zurück schließt die App.",
+      back_stays: "Die Wiedergabe läuft weiter",
+      back_again: "Noch einmal Zurück schließt die App.",
       still_there: "Noch da? Zum Weiterhören auf Abspielen drücken.",
       gone: "Diese Episode ist nicht mehr verfügbar.",
       play_failed: "Die Wiedergabe ist fehlgeschlagen.",
@@ -1793,6 +1795,9 @@
       stays: null,
       /** a Back key was taken, and the page was not touched since */
       backTaken: false,
+      // the note about that key, once it was needed, and the end of its time
+      stayNote: null,
+      stayTimer: 0,
       /** at an end, with an episode to go on with: asked whether somebody is there */
       held: false,
       recovering: false,
@@ -4708,7 +4713,7 @@
 
     // Inside the app on an Android phone the Back key closes the app, and
     // what plays ends with it.  While something plays the page takes that
-    // key once: the app stays open, the sound goes on, and a word says that
+    // key once: the app stays open, the sound goes on, and a note says that
     // Back once more closes the app.  After a key was taken the page asks
     // for the next one only when it has been touched again - two keys in a
     // row always close the app.  A page cannot put its app into the
@@ -4727,7 +4732,7 @@
           state.stays = null;
           state.backTaken = true;
           if (state.wantPlay) {
-            setStatus(state.text.back_again, true);
+            sayStay();
           }
         });
         state.stays = watcher;
@@ -4740,6 +4745,8 @@
     function letBack() {
       var watcher = state.stays;
       state.stays = null;
+      // nothing plays: what the note says is over
+      hushStay();
       if (watcher) {
         try {
           watcher.destroy();
@@ -4756,7 +4763,62 @@
         return;
       }
       state.backTaken = false;
+      // the next key is taken again: the note would say what is not so
+      hushStay();
       holdBack();
+    }
+
+    /** The key was taken: a note says so, above the page at its lower edge. */
+    function sayStay() {
+      var note = state.stayNote;
+      if (!note) {
+        note = element("div", "rr-stay");
+        note.setAttribute("role", "status");
+        // a layer of the browser: at the edge of the screen wherever the page
+        // was moved to.  By hand - the Back key is not asked for such a one.
+        note.setAttribute("popover", "manual");
+        // three bars that move: something plays
+        var sign = element("span", "rr-stay-sign");
+        sign.setAttribute("aria-hidden", "true");
+        for (var i = 0; i < 3; i += 1) {
+          sign.appendChild(element("span"));
+        }
+        var says = element("span", "rr-stay-says");
+        says.appendChild(element("strong", "rr-stay-head"));
+        says.appendChild(element("span", "rr-stay-next"));
+        note.appendChild(sign);
+        note.appendChild(says);
+        root.appendChild(note);
+        state.stayNote = note;
+      }
+      hushStay();
+      note.querySelector(".rr-stay-head").textContent = state.text.back_stays;
+      note.querySelector(".rr-stay-next").textContent = state.text.back_again;
+      note.setAttribute("data-open", "");
+      try {
+        note.showPopover();
+      } catch (error) {
+        // no such layer in this browser: the word stands in the player
+        note.removeAttribute("data-open");
+        setStatus(state.text.back_stays + ". " + state.text.back_again, true);
+        return;
+      }
+      state.stayTimer = window.setTimeout(hushStay, PASSING_MS);
+    }
+
+    /** The note goes: its time is over, or what it says holds no longer. */
+    function hushStay() {
+      window.clearTimeout(state.stayTimer);
+      var note = state.stayNote;
+      if (!note || !note.hasAttribute("data-open")) {
+        return;
+      }
+      note.removeAttribute("data-open");
+      try {
+        note.hidePopover();
+      } catch (error) {
+        // not above the page
+      }
     }
 
     // ---- from one episode to the next ---------------------------------------

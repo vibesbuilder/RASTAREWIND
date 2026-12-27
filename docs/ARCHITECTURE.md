@@ -2778,8 +2778,21 @@ takes the key once.
   system, with a file that cannot be played. While nothing plays the
   key closes the app as it always did.
 - **The key that was taken:** the app stays open, the sound goes on,
-  and the status says for a few seconds "Still playing – Back once more
+  and a note says so: "Still playing", and below it "Back once more
   closes the app."
+- **The note is not to be overlooked** - the key after it closes the
+  app. A word in the line of the status, tried first, was too quiet on
+  a phone. The note stands above the page at the lower edge of the
+  screen, near the thumb that gave the key, in the colour of the
+  station (`--rr-accent`, the writing in `--rr-on-accent`), with three
+  bars that move as long as it shows; who asks the device for no
+  movement sees them stand. It is a layer of the browser (`popover`,
+  set by hand): at the edge of the screen wherever the page was moved
+  to, and none the Back key is asked for - the next key closes the
+  app, as the note says. It goes after six seconds, with a touch of
+  the page - the page takes a key again then - and when nothing plays
+  any more. A browser that has no such layer says the two sentences in
+  the line of the status.
 - **Once for a touch.** After a key was taken the page asks for the
   next one only when it has been touched again (`reach`, on the events
   that say somebody is there, section 5.13): two keys in a row always
@@ -2795,18 +2808,27 @@ takes the key once.
 - **Nothing is written into the history** for it: a link to a moment
   and the way out of the app stay what they were.
 
+Tried on one Android phone with the three keys of the system, inside
+the installed app, while the word still stood in the line of the
+status: the Back key was taken once while it played, and the sound
+went on.
+
 Tried by hand with generated data, in one browser, on a page of the
 trial that believes it is the app on an Android phone - the key of the
 keyboard that asks to close standing in for the Back key: taken once
-while it played, with its word, the sound going on; a second key
+while it played, with its note, the sound going on; a second key
 without a touch not taken; taken again after a touch; not taken while
-paused; not taken on the page that is not the app; the word in German
-at the width of a phone. The self-test covers the rule (`takesBack`).
+paused; not taken on the page that is not the app. The note: at the
+lower edge of the screen with the page moved down; gone after its time
+and with a touch of the page; in German; at widths of 320, 375 and 768
+pixels; light and dark; its bars standing - the browser of the trial
+asks for no movement. The self-test covers the rule (`takesBack`).
 
-Not tried: a real phone - whether the Back key, and the gesture for it,
-reach the page inside the installed app; a sheet of the page open while
+Not tried: the note on a real phone, and its bars moving; the gesture
+that stands for the Back key on other phones; a pause that is no touch
+of the page while the note shows; a sheet of the page open while
 something plays, which the browser asks first; other browsers on
-Android; a tablet with a keyboard.
+Android; a tablet with a keyboard; a screen reader.
 
 ## 6. Telling somebody
 

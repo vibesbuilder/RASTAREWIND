@@ -550,11 +550,14 @@ the player and in the app, not in the player on the website.
 Android phone closes the app - and what plays ends with it. The Home key
 and a change to another app do not: they leave the app open in the
 background, where it plays on. While something plays, the app takes the
-Back key once: it stays open, the sound goes on, and the player says
-"Still playing – Back once more closes the app." ("Die Wiedergabe läuft
-weiter – noch einmal Zurück schließt die App."). The next Back closes the
-app, as before; once the page has been touched again, it takes one key
-more. A browser lets a page take that key and no more than that: an app
+Back key once: it stays open, the sound goes on, and a note says so that
+is hard to overlook - at the lower edge of the screen, in the colour of
+the station (`--rr-accent` of the theme): "Still playing", and below it
+"Back once more closes the app." ("Die Wiedergabe läuft weiter", "Noch
+einmal Zurück schließt die App."). The note goes after six seconds or
+with a touch of the page. The next Back closes the app, as before; once
+the page has been touched again, it takes one key more. A browser lets a
+page take that key and no more than that: an app
 of this kind cannot put itself into the background as the Home key does.
 While nothing plays, in a tab of a browser and in the player on the
 website the key does what it always did. There is no setting for it.

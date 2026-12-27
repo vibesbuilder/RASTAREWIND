@@ -2422,18 +2422,52 @@ def test_inside_the_app_the_back_key_of_a_phone_is_taken_once_while_something_pl
     assert "var may = canStay && !state.backTaken;" in hold
     assert "if (!takesBack(installed(), handheld, state.wantPlay, !!state.stays, may)) {" in hold
     assert script.count("new window.CloseWatcher()") == 1
-    # the key that was taken: the app stays, and a word says what the next one does
+    # the key that was taken: the app stays, and a note says what the next one does
     taken = part(hold, 'watcher.addEventListener("close"', "state.stays = watcher;")
     assert "state.stays = null;" in taken and "state.backTaken = true;" in taken
-    assert taken.index("if (state.wantPlay) {") < taken.index(
-        "setStatus(state.text.back_again, true);"
+    assert taken.index("if (state.wantPlay) {") < taken.index("sayStay();")
+    assert "setStatus" not in taken
+    assert 'back_stays: "Still playing",' in script
+    assert 'back_again: "Back once more closes the app.",' in script
+    # the note is no line of the player: a layer above the page, and none that
+    # the Back key is asked for - the next key closes the app, as the note says
+    say = part(script, "function sayStay() {", "function hushStay() {")
+    assert 'note.setAttribute("popover", "manual");' in say
+    assert 'note.setAttribute("role", "status");' in say
+    assert say.index("state.text.back_stays;") < say.index("note.showPopover();")
+    assert say.index('note.setAttribute("data-open", "");') < say.index(
+        "note.showPopover();"
     )
-    assert 'back_again: "Still playing – Back once more closes the app.",' in script
+    # a browser without such a layer says it in the player
+    refused = say[say.index("} catch (error) {") :]
+    assert 'note.removeAttribute("data-open");' in refused
+    assert "setStatus(state.text.back_stays + \". \" + state.text.back_again, true);" in refused
+    # it goes by itself, and at once when what it says holds no longer
+    assert "state.stayTimer = window.setTimeout(hushStay, PASSING_MS);" in say
+    hush = part(script, "function hushStay() {", "// ---- from one episode to the next")
+    assert "window.clearTimeout(state.stayTimer);" in hush
+    assert hush.index('note.removeAttribute("data-open");') < hush.index(
+        "note.hidePopover();"
+    )
+    # in the colour of the station, not to be seen while it is not said
+    style = web("player.css")
+    looks = part(style, ".rr .rr-stay {", ".rr .rr-stay:not([data-open]) {")
+    assert "position: fixed;" in looks
+    assert "background: var(--rr-accent);" in looks
+    assert "color: var(--rr-on-accent);" in looks
+    hidden = part(style, ".rr .rr-stay:not([data-open]) {", ".rr-stay-sign {")
+    assert "display: none;" in hidden
+    # who wants no movement gets none
+    still = style[style.index("/* without movement the bars stand") :]
+    still = still[: still.index("/* Who can have the player as an app")]
+    assert "@media (prefers-reduced-motion: reduce) {" in still
+    assert ".rr .rr-stay,\n  .rr-stay-sign span {\n    animation: none;" in still
     # asked for when play begins, and after a key was taken only once the page is touched
     start = part(script, "function startPlaying() {", "function stopPlaying() {")
     assert start.index("state.wantPlay = true;") < start.index("holdBack();")
-    reach = part(script, "function reach(event) {", "// ---- from one episode to the next")
-    assert reach.index("state.backTaken = false;") < reach.index("holdBack();")
+    reach = part(script, "function reach(event) {", "function sayStay() {")
+    assert reach.index("state.backTaken = false;") < reach.index("hushStay();")
+    assert reach.index("hushStay();") < reach.index("holdBack();")
     # on a keyboard the key that asks to close is no touch: it is not taken twice in a row
     assert reach.index(
         'if (event && event.type === "keydown" && event.key === "Escape") {'
@@ -2445,6 +2479,7 @@ def test_inside_the_app_the_back_key_of_a_phone_is_taken_once_while_something_pl
     # nothing plays any more: the key is given back, without a word
     let = part(script, "function letBack() {", "function reach(event) {")
     assert "watcher.destroy();" in let and "setStatus" not in let
+    assert "hushStay();" in let
     controls = part(script, "function renderControls() {", "function renderMessage() {")
     assert controls.index("if (!state.wantPlay) {") < controls.index("letBack();")
     unload = part(script, "function unload() {", "function use(")
