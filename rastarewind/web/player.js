@@ -153,7 +153,24 @@
       programme_nothing: "No dates are known at the moment.",
       calendar_ahead: "Days of the programme",
       install: "Install as app",
-      install_ios: "Tap the share button of the browser, then “Add to Home Screen”.",
+      install_pad_1: "Tap {share} “Share” at the top, in the bar of Safari.",
+      install_phone_1:
+        "Tap {share} “Share” at the bottom, in the bar of Safari. " +
+        "Not there? Tap {dots} first.",
+      install_share_1:
+        "Open the share menu of your browser: {share}. " +
+        "It is in the address bar or in the menu {dots}.",
+      install_step_2: "Choose {add} “Add to Home Screen”.",
+      install_step_3: "Tap “Add”.",
+      install_else:
+        "No such entry? Then your browser cannot do it – " +
+        "open this page in Safari.",
+      install_none:
+        "Brave cannot do that on an iPhone or iPad. Open this page in Safari – " +
+        "there it is {share} “Share”, then “Add to Home Screen”.",
+      install_copy: "Copy the address",
+      install_copied: "Address copied",
+      install_address: "The address of this page: {url}",
       install_menu: "In the menu of the browser: “Install app” or “Add to Home screen”.",
       install_offer: "Put this player on your device as an app?",
       not_now: "Not now",
@@ -275,7 +292,24 @@
       programme_nothing: "Zurzeit sind keine Termine bekannt.",
       calendar_ahead: "Tage des Programms",
       install: "Als App installieren",
-      install_ios: "Tippe im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.",
+      install_pad_1: "Tippe oben in der Leiste von Safari auf {share} „Teilen“.",
+      install_phone_1:
+        "Tippe unten in der Leiste von Safari auf {share} „Teilen“. " +
+        "Nicht zu sehen? Dann zuerst auf {dots}.",
+      install_share_1:
+        "Öffne das Teilen-Menü deines Browsers: {share}. " +
+        "Es sitzt in der Adresszeile oder im Menü {dots}.",
+      install_step_2: "Wähle {add} „Zum Home-Bildschirm“.",
+      install_step_3: "Tippe auf „Hinzufügen“.",
+      install_else:
+        "Fehlt der Eintrag? Dann kann dein Browser das nicht – " +
+        "öffne die Seite in Safari.",
+      install_none:
+        "Brave kann das auf iPhone und iPad nicht. Öffne diese Seite in Safari – " +
+        "dort geht es über {share} „Teilen“ und „Zum Home-Bildschirm“.",
+      install_copy: "Adresse kopieren",
+      install_copied: "Adresse kopiert",
+      install_address: "Die Adresse dieser Seite: {url}",
       install_menu: "Im Browser-Menü: „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
       install_offer: "Diesen Player als App auf dein Gerät holen?",
       not_now: "Nicht jetzt",
@@ -1404,6 +1438,35 @@
   }
 
   /**
+   * How an iPhone or iPad puts this page on its home screen.  No browser
+   * there hands a page a question to ask with, and each has the entry in
+   * another place - or not at all:
+   *   "pad", "phone", "phone-end"  Safari, whose share button stands in its
+   *              bar: at the top on an iPad, at the bottom on an iPhone -
+   *              since Safari 26 behind three dots at the end of that bar
+   *   "share"    another browser: in its share menu, wherever that is
+   *   "none"     a browser without such an entry (Brave): the way leads
+   *              through Safari
+   * Brave says of itself what Safari says, so its own sign is handed in.
+   */
+  var NOT_SAFARI = /CriOS|EdgiOS|FxiOS|OPiOS|OPT\/|DuckDuckGo|GSA\/|YaBrowser|FBAN|FBAV|Instagram/;
+
+  function iosWay(agent, tablet, brave) {
+    var says = String(agent || "");
+    if (brave || /\bBrave\b/.test(says)) {
+      return "none";
+    }
+    var version = /\bVersion\/(\d+)/.exec(says);
+    if (!version || !/\bSafari\//.test(says) || NOT_SAFARI.test(says)) {
+      return "share";
+    }
+    if (tablet) {
+      return "pad";
+    }
+    return Number(version[1]) >= 26 ? "phone-end" : "phone";
+  }
+
+  /**
    * For how many hours the player goes on by itself from one episode to the
    * next while the listener touches nothing, from what the page says of
    * it: only what this program writes there.  0: it stops at every end.
@@ -1518,6 +1581,7 @@
     blockFor: blockFor,
     isAnswer: isAnswer,
     takesBack: takesBack,
+    iosWay: iosWay,
     playOnOf: playOnOf,
     nextEpisode: nextEpisode,
     isOver: isOver,
@@ -1576,8 +1640,28 @@
     right: "M9 5l7 7-7 7",
     leftmost: "M12 5l-7 7 7 7M19 5l-7 7 7 7",
     rightmost: "M5 5l7 7-7 7M12 5l7 7-7 7",
-    down: "M6 9l6 6 6-6"
+    down: "M6 9l6 6 6-6",
+    // what a browser of an iPhone draws: its share button, the entry that
+    // puts a page on the home screen, the three dots of a menu - lines
+    share_out:
+      "M12 3.25v11.5M8 7.25l4-4 4 4M8.5 10.25H7A1.75 1.75 0 0 0 5.25 12v7A1.75 1.75 0 0 0 " +
+      "7 20.75h10A1.75 1.75 0 0 0 18.75 19v-7A1.75 1.75 0 0 0 17 10.25h-1.5",
+    home_add:
+      "M7.5 4.25h9a3.25 3.25 0 0 1 3.25 3.25v9a3.25 3.25 0 0 1-3.25 3.25h-9a3.25 3.25 0 0 " +
+      "1-3.25-3.25v-9A3.25 3.25 0 0 1 7.5 4.25zM12 8.5v7M8.5 12h7",
+    dots:
+      "M5.5 11.4a0.6 0.6 0 1 0 0 1.2a0.6 0.6 0 0 0 0-1.2zM12 11.4a0.6 0.6 0 1 0 0 1.2a0.6 " +
+      "0.6 0 0 0 0-1.2zM18.5 11.4a0.6 0.6 0 1 0 0 1.2a0.6 0.6 0 0 0 0-1.2z",
+    // an arrow to where the bar of the browser is
+    arrow_up: "M12 20V4.5M5.75 10.75L12 4.5l6.25 6.25",
+    arrow_down: "M12 4v15.5M5.75 13.25L12 19.5l6.25-6.25"
   };
+
+  // the signs in a sentence about the way of an iPhone onto its home screen,
+  // and where the arrow of that way points: up to the bar of Safari on an
+  // iPad, down to it on an iPhone - there at its end since Safari 26
+  var WAY_SIGNS = { share: "share_out", add: "home_add", dots: "dots" };
+  var WAY_POINTS = { pad: "up", phone: "down", "phone-end": "down-end" };
 
   function element(tag, className, text) {
     var node = document.createElement(tag);
@@ -1713,6 +1797,11 @@
         : /Android/.test(agent)
           ? "android"
           : "";
+    // an iPad says of itself that it is a Mac - one whose screen is touched
+    var tablet =
+      /iPad/.test(agent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    // the way of its browser onto the home screen; Brave shows one sign of its own
+    var homeWay = handheld === "ios" ? iosWay(agent, tablet, !!navigator.brave) : "";
 
     // Layout and colours: the address first (a page that embeds the player
     // asks there), then the element (the configuration of the station).
@@ -1914,7 +2003,10 @@
       invite: alone && !!appUrl && !!handheld,
       /** the page asks whether to install; since when the question stands (ms, 0: not) */
       offer: false,
-      offeredAt: 0
+      offeredAt: 0,
+      /** an iPhone: the way drawn in that question; the address, where none could be copied */
+      wayDrawn: "",
+      address: ""
     };
 
     // ---- skeleton ----------------------------------------------------------
@@ -2122,9 +2214,25 @@
     offerYes.type = "button";
     offerHead.appendChild(offerSign);
     offerHead.appendChild(offerText);
+    // an iPhone or iPad: the way of its browser, step by step, what to do where
+    // the entry is missing, an arrow to the bar of Safari - and, for a browser
+    // that cannot do it, a button that copies the address for Safari
+    var offerSteps = element("ol", "rr-offer-steps");
+    offerSteps.setAttribute("role", "list");
+    offerSteps.hidden = true;
+    var offerElse = element("p", "rr-offer-else");
+    offerElse.hidden = true;
+    var offerPoint = element("span", "rr-offer-point");
+    offerPoint.setAttribute("aria-hidden", "true");
+    offerPoint.hidden = true;
+    var offerCopy = element("button", "rr-chip rr-yes");
+    offerCopy.type = "button";
+    offerCopy.hidden = true;
     offerButtons.appendChild(offerNo);
+    offerButtons.appendChild(offerCopy);
     offerButtons.appendChild(offerYes);
-    [offerHead, offerWay, offerButtons].forEach(function (part) {
+    var offerParts = [offerHead, offerWay, offerSteps, offerElse, offerButtons, offerPoint];
+    offerParts.forEach(function (part) {
       offerBox.appendChild(part);
     });
     offer.appendChild(offerBox);
@@ -3242,8 +3350,7 @@
       var byHand = handheld === "ios" && !state.installer;
       offer.setAttribute("aria-label", text.install);
       offerText.textContent = text.install_offer;
-      offerWay.textContent = byHand ? text.install_ios : "";
-      offerWay.hidden = !byHand;
+      showWay(byHand ? homeWay : "");
       offerYes.textContent = text.install;
       offerYes.hidden = !state.installer;
       offerNo.textContent = byHand ? text.close : text.not_now;
@@ -3418,6 +3525,76 @@
       tabAhead.textContent = state.text.tab_upcoming;
       tabOnline.setAttribute("aria-pressed", ahead ? "false" : "true");
       tabAhead.setAttribute("aria-pressed", ahead ? "true" : "false");
+    }
+
+    /** A sentence with the signs of a browser in it: {share}, {add}, {dots}. */
+    function withSigns(node, sentence) {
+      node.textContent = "";
+      String(sentence).split(/\{(\w+)\}/).forEach(function (piece, index) {
+        if (index % 2 === 0) {
+          node.appendChild(document.createTextNode(piece));
+        } else if (WAY_SIGNS[piece]) {
+          var sign = icon(WAY_SIGNS[piece]);
+          sign.setAttribute("class", "rr-sign");
+          node.appendChild(sign);
+        }
+      });
+    }
+
+    /**
+     * On an iPhone or iPad the question of the page says the way of the
+     * browser it is opened in (iosWay): three steps with the signs that
+     * browser draws, and an arrow to the bar of Safari, whose place is
+     * known - or, where the browser has no such entry, the way through
+     * Safari and a button that copies the address for it.
+     */
+    function showWay(way) {
+      var none = way === "none";
+      var point = WAY_POINTS[way] || "";
+      offerWay.hidden = !none;
+      offerSteps.hidden = !way || none;
+      offerElse.hidden = !way || (none && !state.address);
+      offerCopy.hidden = !none;
+      offerPoint.hidden = !point;
+      if (point) {
+        offer.setAttribute("data-point", point);
+      } else {
+        offer.removeAttribute("data-point");
+      }
+      if (!way) {
+        return;
+      }
+      var text = state.text;
+      if (none && state.address) {
+        // the address could not be copied: it is shown, to be typed
+        offerElse.textContent = fill(text.install_address, { url: state.address });
+      }
+      if (state.wayDrawn === way) {
+        return;
+      }
+      state.wayDrawn = way;
+      if (none) {
+        withSigns(offerWay, text.install_none);
+        offerCopy.textContent = text.install_copy;
+        return;
+      }
+      var first =
+        way === "pad"
+          ? text.install_pad_1
+          : way === "share"
+            ? text.install_share_1
+            : text.install_phone_1;
+      offerSteps.textContent = "";
+      [first, text.install_step_2, text.install_step_3].forEach(function (step) {
+        var item = element("li");
+        withSigns(item.appendChild(element("span")), step);
+        offerSteps.appendChild(item);
+      });
+      offerElse.textContent = text.install_else;
+      offerPoint.textContent = "";
+      if (point) {
+        offerPoint.appendChild(icon(point === "up" ? "arrow_up" : "arrow_down"));
+      }
     }
 
     /** Put the question of the page above the page, or take it away. */
@@ -5152,6 +5329,8 @@
       if (!chosen && TEXT[document_.language]) {
         state.language = document_.language;
         state.text = TEXT[document_.language];
+        // what was drawn in the first language is drawn anew
+        state.wayDrawn = "";
       }
       state.clock = makeClock((document_.station && document_.station.timezone) || "");
       var moment = Date.now();
@@ -5779,9 +5958,14 @@
       if (askToInstall()) {
         return;
       }
+      if (handheld === "ios") {
+        // an iPhone has no question to ask: the page shows the way of its browser
+        state.offer = true;
+        renderApp();
+        return;
+      }
       // no question the browser could ask: say where its own way is
-      var way = handheld === "ios" ? state.text.install_ios : state.text.install_menu;
-      state.hint = state.hint ? "" : way;
+      state.hint = state.hint ? "" : state.text.install_menu;
       renderApp();
     });
     offerYes.addEventListener("click", function () {
@@ -5796,6 +5980,24 @@
       // the button among the others offers it further on
       state.offer = false;
       renderApp();
+    });
+    offerCopy.addEventListener("click", function () {
+      if (!isAnswer(state.offeredAt, Date.now())) {
+        return;
+      }
+      // the address of the player, for the bar of Safari
+      var done = function () {
+        offerCopy.textContent = state.text.install_copied;
+      };
+      var shown = function () {
+        state.address = folder;
+        renderApp();
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(folder).then(done, shown);
+      } else {
+        shown();
+      }
     });
     offer.addEventListener("close", function () {
       // put away by a key, or by the way back of a phone: not now

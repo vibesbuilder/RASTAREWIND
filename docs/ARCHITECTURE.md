@@ -1650,9 +1650,10 @@ symbols; the run makes both when the configuration asks for them (`[app]`,
 
 **Installing.** On the page of the player itself an entry "Install as
 app", where it can be done. Where the browser has handed over its
-question, the entry asks it. On a phone without that, the entry says where
-the browser has it: behind the share button on an iPhone, in the menu
-elsewhere. A browser on a computer that hands nothing over gets no entry,
+question, the entry asks it. On a phone without that, the entry says
+where the menu of the browser has it; on an iPhone or iPad it opens the
+question of the page, which shows the way of that browser (below). A
+browser on a computer that hands nothing over gets no entry,
 and inside the app there is none. As a part of a website - by a script or
 in a frame - the player has a link, "More features in the app", to the
 address the app starts at, in a new window: a part of another page cannot
@@ -1680,10 +1681,10 @@ The question appears when the browser has handed over its own, and that
 is not when the page opens: Chrome and its relatives want the page
 touched once and looked at for half a minute first, on this visit or an
 earlier one. An iPhone never hands anything over: there the page asks at
-once and says the way of Safari instead of offering a button. It asks
-there in every opening of the page in Safari, also who has the app - a
-page in Safari cannot know. Inside the app, and where no app is offered,
-nobody is asked.
+once and shows the way of its browser instead of offering a button
+(below). It asks there in every opening of the page in a browser, also
+who has the app - a page in a browser cannot know. Inside the app, and
+where no app is offered, nobody is asked.
 
 The question stands in a sheet of the browser (`dialog`, opened as a
 modal one) at the lower edge of the window, with the symbol of the app:
@@ -1694,6 +1695,57 @@ appears at no moment the visitor chose, so a touch in its first half
 second is no answer: it was on its way to the page. The symbol is
 fetched when the question is asked, not with every page.
 
+**The way of an iPhone or iPad.** No browser there lets a page ask, and
+"Add to Home Screen" is an entry of the browser's own share menu - not
+of the menu a page can open (`navigator.share`), which hands a link to
+another app. A sentence that named "the share button" was taken for the
+share button of the player, which waits for an episode. So the sheet
+shows the way, by the browser the page is opened in (`iosWay`):
+
+- **Safari:** three steps - the share button of its bar, "Add to Home
+  Screen", "Add" - with the two signs drawn as Safari draws them, and
+  an arrow in the colour of the station to that bar. On an iPad the bar
+  is at the top and the button near its end: the sheet hangs at the top
+  of the window, at its end, the arrow first. On an iPhone the bar is
+  at the bottom: the sheet stays at the lower edge, the arrow last - in
+  the middle, and at the end since Safari 26, which keeps the button
+  behind three dots there in its narrow bar; the first step says so.
+  The arrow points to the bar, not to the button: where exactly that
+  stands depends on the version, the width of the window and what a
+  listener has set.
+- **Another browser** - Chrome, Edge, Firefox and whatever says of
+  itself that it is not Safari: the same steps, the first one naming
+  the share menu of the browser, in its address bar or its menu. No
+  arrow: each has it elsewhere.
+- **A browser without the entry:** Brave has none (looked up in
+  December 2026). The sheet says so, and that the way leads through
+  Safari, with a button that copies the address of the player; where
+  nothing can be copied, the address is shown.
+- **A last line in every sheet with steps:** "No such entry? Then your
+  browser cannot do it – open this page in Safari." It is for a browser
+  the page takes for Safari: Brave says of itself what Safari says. The
+  page knows it by a sign of its own (`navigator.brave`, or its name in
+  what it says of itself); whether Brave shows either on an iPhone is
+  not known.
+- **An iPad says of itself that it is a Mac;** it is one whose screen is
+  touched (`maxTouchPoints`).
+- **The entry among the buttons opens the sheet again** on an iPhone or
+  iPad; elsewhere it says a line below the stage.
+
+Tried by hand with generated data, in one browser, on pages of the trial
+that say of themselves what those browsers say: Safari on an iPad - the
+sheet at the top, its arrow up; Brave on an iPad - the way through
+Safari, the address handed to a stand-in for the clipboard, and shown
+where the browser of the trial refused to copy; Safari 17 and Safari 26
+on an iPhone - the arrow down, in the middle and at the end; Chrome on
+an iPhone - steps without an arrow, in English; the sheet put away and
+opened again by the entry among the buttons. The self-test covers the
+rule (`iosWay`).
+
+Not tried: any iPhone or iPad - where the bar and its button stand
+there, what Brave says of itself, whether the entry is where the steps
+say; Edge, Firefox and other browsers there; a screen reader.
+
 **Where they stand.** The stage is on the page from the start, so it has
 the app among its buttons, between the volume and the button for the
 link: the bell for notifications while the device gets none (section
@@ -1703,8 +1755,9 @@ are down to a width of 320. Entry and link are a button with the sign of
 a phone, filled with the colour of the player: the way to the app is to
 be seen among the other buttons, and a word would not fit a narrow
 stage. What it does is said as its name and to a pointer. How to
-install, where the browser does not ask, is said below the stage and not
-in it: the stage stays as high as it is. The other two layouts have no
+install, where the browser of an Android phone does not ask, is said
+below the stage and not in it: the stage stays as high as it is; an
+iPhone gets the question of the page instead. The other two layouts have no
 player before an episode is chosen, so there the entry stands in a row
 above the days, and the link of a website below the episodes. The list
 of the favourites was a button of that row, with a star, until the

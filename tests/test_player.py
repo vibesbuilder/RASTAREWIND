@@ -1685,7 +1685,7 @@ def test_on_a_phone_the_page_asks_everybody_whether_to_install_it():
     assert "state.offer = true;" in there
     shown = part(script, "var byHand = ", "function showOffer(")
     assert 'var byHand = handheld === "ios" && !state.installer;' in shown
-    assert 'offerWay.textContent = byHand ? text.install_ios : "";' in shown
+    assert 'showWay(byHand ? homeWay : "");' in shown
     assert "offerYes.hidden = !state.installer;" in shown
     assert "offerNo.textContent = byHand ? text.close : text.not_now;" in shown
     # asked only while what follows can be done, and where the button to install stands
@@ -2486,3 +2486,78 @@ def test_inside_the_app_the_back_key_of_a_phone_is_taken_once_while_something_pl
     assert "letBack();" in unload
     # the history of the page stays as it is: nothing is written into it for the key
     assert "pushState" not in script
+
+
+def test_on_an_iphone_or_ipad_the_question_shows_the_way_of_that_browser():
+    """No browser there hands a page a question; each has the entry elsewhere, or not at all."""
+    script = web("player.js")
+    # the rule by itself: Brave has no such entry, another browser has it in its share menu,
+    # Safari in its bar - at the top on an iPad, at the bottom on an iPhone
+    rule = part(script, "function iosWay(agent, tablet, brave) {", "\n  }\n")
+    assert 'if (brave || /\\bBrave\\b/.test(says)) {\n      return "none";' in rule
+    assert rule.index('return "none";') < rule.index('return "share";')
+    assert rule.index('return "share";') < rule.index('return "pad";')
+    assert 'return Number(version[1]) >= 26 ? "phone-end" : "phone";' in rule
+    assert "iosWay: iosWay," in script
+    # an iPad says of itself that it is a Mac; Brave says what Safari says, but for one sign
+    assert 'navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);' in script
+    assert (
+        'var homeWay = handheld === "ios" ? iosWay(agent, tablet, !!navigator.brave) : "";'
+        in script
+    )
+    # three steps with the signs that browser draws, and what to do where the entry is missing
+    way = part(script, "function showWay(way) {", "function showOffer(")
+    assert "offerSteps.hidden = !way || none;" in way
+    assert "[first, text.install_step_2, text.install_step_3].forEach(function (step) {" in way
+    assert "offerElse.textContent = text.install_else;" in way
+    signs = part(script, "function withSigns(node, sentence) {", "function showWay(way) {")
+    assert "var sign = icon(WAY_SIGNS[piece]);" in signs
+    assert 'var WAY_SIGNS = { share: "share_out", add: "home_add", dots: "dots" };' in script
+    # a sign is a picture for the eye: a screen reader reads the word beside it
+    drawn = part(script, "function icon(name) {", "return svg;")
+    assert 'svg.setAttribute("aria-hidden", "true");' in drawn
+    # the arrow: only where the place of the bar is known - Safari
+    assert 'var WAY_POINTS = { pad: "up", phone: "down", "phone-end": "down-end" };' in script
+    assert 'offer.setAttribute("data-point", point);' in way
+    assert 'offer.removeAttribute("data-point");' in way
+    assert "offerPoint.hidden = !point;" in way
+    # a browser that cannot do it: the way through Safari, and the address to take along
+    assert "offerCopy.hidden = !none;" in way
+    assert "withSigns(offerWay, text.install_none);" in way
+    copy = part(script, 'offerCopy.addEventListener("click"', 'offer.addEventListener("close"')
+    assert "if (!isAnswer(state.offeredAt, Date.now())) {" in copy
+    assert "navigator.clipboard.writeText(folder).then(done, shown);" in copy
+    # where nothing can be copied the address is shown
+    assert "state.address = folder;" in copy
+    assert "offerElse.textContent = fill(text.install_address, { url: state.address });" in way
+    # the entry among the buttons opens that question again; elsewhere it names the menu
+    click = part(script, 'install.addEventListener("click"', 'offerYes.addEventListener("click"')
+    assert click.index('if (handheld === "ios") {') < click.index("state.offer = true;")
+    assert 'state.hint = state.hint ? "" : state.text.install_menu;' in click
+    assert "install_ios" not in script
+    # drawn anew when the programme brings another language
+    loaded = part(script, "state.text = TEXT[document_.language];", "state.clock = ")
+    assert 'state.wayDrawn = "";' in loaded
+    for language, words in texts().items():
+        for key in ("install_pad_1", "install_phone_1", "install_share_1", "install_none"):
+            assert "{share}" in words[key], (language, key)
+        assert "{add}" in words["install_step_2"], language
+        assert words["install_step_3"] and words["install_copy"], language
+        assert words["install_copied"], language
+        assert "Safari" in words["install_else"] and "Safari" in words["install_none"], language
+        assert "Brave" in words["install_none"], language
+        assert "{url}" in words["install_address"], language
+    style = web("player.css")
+    # Safari of an iPad has its bar at the top: the sheet hangs below it, the arrow first
+    top = part(style, '.rr .rr-offer[data-point="up"] {', "}")
+    assert (
+        "margin: calc(var(--rr-pad) + env(safe-area-inset-top, 0px)) var(--rr-pad) auto auto;"
+        in top
+    )
+    first = part(style, '.rr-offer[data-point="up"] .rr-offer-point {', "}")
+    assert "order: -1;" in first and "animation-name: rr-point-up;" in first
+    assert ".rr .rr-sign {" in style and ".rr-offer-steps li::before {" in style
+    # who wants no movement gets an arrow that stands
+    still = style[style.index("@keyframes rr-point-down {") :]
+    assert "@media (prefers-reduced-motion: reduce) {\n  .rr-offer-point {" in still
+    assert "animation: none;" in part(still, ".rr-offer-point {", "}")

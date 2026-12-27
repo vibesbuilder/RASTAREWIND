@@ -13,6 +13,16 @@
   closes the app as before; the page takes another one only after it
   has been touched again. While nothing plays, in a tab of a browser
   and in the player on a website the key does what it did.
+- On an iPhone or iPad the question whether to install the app shows
+  the way of the browser the page is opened in, in three steps with
+  the signs that browser draws. In Safari an arrow points to the bar
+  that has the share button - on an iPad the question hangs at the top
+  for it. Chrome, Edge and Firefox get the steps without an arrow.
+  Brave, which has no "Add to Home Screen" there, is sent to Safari,
+  with a button that copies the address of the player. Before, one
+  sentence named "the share button", and the share button of the
+  player was taken for it. The entry among the buttons opens the
+  question again.
 
 ## 0.4.0 - 2026-12-27
 

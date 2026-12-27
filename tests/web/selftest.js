@@ -601,6 +601,20 @@
     check("back: one at a time", core.takesBack(true, "android", true, true, true), false);
     check("back: not where the page may not ask for one", core.takesBack(true, "android", true, false, false), false);
 
+    // -- the way of an iPhone or iPad onto its home screen ----------------------
+    var iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ";
+    var asMac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) ";
+    check("way: Safari on an iPhone, its bar at the bottom", core.iosWay(iphone + "Version/17.5 Mobile/15E148 Safari/604.1", false, false), "phone");
+    check("way: Safari 26 on an iPhone, at the end of that bar", core.iosWay(iphone + "Version/26.0 Mobile/15E148 Safari/604.1", false, false), "phone-end");
+    check("way: Safari on an iPad, which says it is a Mac", core.iosWay(asMac + "Version/18.0 Safari/605.1.15", true, false), "pad");
+    check("way: Chrome has it in its share menu", core.iosWay(iphone + "CriOS/131.0 Mobile/15E148 Safari/604.1", false, false), "share");
+    check("way: Edge says Version, too", core.iosWay(iphone + "Version/17.0 EdgiOS/131.0 Mobile/15E148 Safari/604.1", false, false), "share");
+    check("way: Firefox on an iPad", core.iosWay(iphone + "FxiOS/133.0 Mobile/15E148 Safari/605.1.15", true, false), "share");
+    check("way: a page inside another app", core.iosWay(iphone + "Mobile/15E148", false, false), "share");
+    check("way: Brave by its own sign - through Safari", core.iosWay(asMac + "Version/18.0 Safari/605.1.15", true, true), "none");
+    check("way: Brave by its name", core.iosWay(iphone + "Version/18.0 Brave/1 Mobile/15E148 Safari/604.1", false, false), "none");
+    check("way: nothing said", core.iosWay("", false, false), "share");
+
     // -- what is planned for the days ahead -----------------------------------
     var planned = {
       format: 1,

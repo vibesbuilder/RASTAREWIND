@@ -478,8 +478,10 @@ of the player, and HTTPS is asked for there already.
 - Android (Chrome, Edge and others): the entry "Install as app" on the
   page of the player, or "Install app" / "Add to Home screen" in the menu
   of the browser.
-- iPhone and iPad: in Safari the share button, then "Add to Home Screen".
-  The entry on the page says so; it cannot do it.
+- iPhone and iPad: the share button of the browser, then "Add to Home
+  Screen" - in Safari, Chrome, Edge and Firefox. The page cannot do it;
+  its entry shows the way of the browser it is opened in. Brave has no
+  such entry there: the way leads through Safari.
 - Chrome and Edge on a computer: the entry on the page, where the browser
   offers it, or the sign in the address bar.
 
@@ -496,9 +498,17 @@ is installed, and never inside the app. Good to know:
   it: after the visitor has touched the page once and has looked at it for
   about half a minute. On a first visit the sheet comes then, not at
   once. A browser that never gets ready - Firefox - shows no sheet.
-- An iPhone hands a page nothing to ask with: the sheet comes at once and
-  says where Safari has it (the share button, then "Add to Home Screen").
-  It also cannot tell a page that the app is installed, so in Safari the
+- An iPhone or iPad hands a page nothing to ask with: the sheet comes at
+  once and shows the way of the browser, in three steps with the signs
+  that browser draws - the share button, "Add to Home Screen", "Add". In
+  Safari an arrow in the colour of the station points to the bar where
+  the button is: on an iPad the sheet hangs at the top for that, on an
+  iPhone it stays at the lower edge. In Chrome, Edge or Firefox the steps
+  come without an arrow. Brave cannot do it: there the sheet says so and
+  offers to copy the address of the player for Safari. Where a browser is
+  not known for what it is, the last line of the sheet helps: "No such
+  entry? Then your browser cannot do it – open this page in Safari." A
+  browser there also cannot tell a page that the app is installed, so the
   sheet comes for those who have the app as well.
 - On a computer nobody is asked unasked; the entry is there.
 

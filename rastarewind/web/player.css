@@ -1142,6 +1142,118 @@ body > .rr > .rr-inner {
   color: var(--rr-muted);
 }
 
+/* An iPhone or iPad hands a page nothing to ask with: there the sheet says
+   the way of the browser, step by step, with the signs that browser draws
+   (player.js, showWay). */
+.rr-offer-steps {
+  display: grid;
+  gap: calc(var(--rr-space) * 1.25);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rr-step;
+}
+
+.rr-offer-steps li {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--rr-space) * 1.25);
+  counter-increment: rr-step;
+}
+
+.rr-offer-steps li::before {
+  content: counter(rr-step);
+  flex: none;
+  width: 1.75em;
+  border-radius: 50%;
+  background: var(--rr-accent);
+  color: var(--rr-on-accent);
+  font-size: 0.875em;
+  font-weight: var(--rr-weight-strong);
+  line-height: 1.75;
+  text-align: center;
+}
+
+/* a sign of the browser in a sentence: a line, as high as the writing */
+.rr .rr-sign {
+  display: inline-block;
+  width: 1.3em;
+  height: 1.3em;
+  margin: 0 0.1em;
+  vertical-align: -0.3em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rr-offer-else {
+  margin: 0;
+  font-size: 0.875em;
+  color: var(--rr-muted);
+}
+
+/* The arrow to the bar of Safari, in the colour of the station: below the
+   sheet's last line where that bar is at the bottom (an iPhone - at its end
+   since Safari 26), above its first where it is at the top (an iPad). */
+.rr-offer-point {
+  display: grid;
+  justify-self: center;
+  place-items: center;
+  width: 2.5em;
+  height: 2.5em;
+  border-radius: 50%;
+  background: var(--rr-accent);
+  color: var(--rr-on-accent);
+  animation: rr-point-down 1.2s ease-in-out infinite;
+}
+
+.rr .rr-offer-point svg {
+  width: 1.5em;
+  height: 1.5em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rr-offer[data-point="down-end"] .rr-offer-point {
+  justify-self: end;
+}
+
+/* about where Safari of an iPad has its share button: the third from the end */
+.rr-offer[data-point="up"] .rr-offer-point {
+  order: -1;
+  justify-self: end;
+  margin-right: 4em;
+  animation-name: rr-point-up;
+}
+
+/* and the sheet hangs below that bar, not at the lower edge */
+.rr .rr-offer[data-point="up"] {
+  margin: calc(var(--rr-pad) + env(safe-area-inset-top, 0px)) var(--rr-pad) auto auto;
+}
+
+@keyframes rr-point-up {
+  50% {
+    transform: translateY(-0.35em);
+  }
+}
+
+@keyframes rr-point-down {
+  50% {
+    transform: translateY(0.35em);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-offer-point {
+    animation: none;
+  }
+}
+
 .rr-offer-buttons {
   display: flex;
   flex-wrap: wrap;
