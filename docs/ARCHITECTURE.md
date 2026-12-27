@@ -1751,13 +1751,14 @@ an iPhone - steps without an arrow, in English; the sheet put away and
 opened again by the entry among the buttons. The self-test covers the
 rule (`iosWay`).
 
-Tried on an iPad, in Brave: the page knows the browser, and the sheet
-shows the way through Safari.
+Tried on an iPad: in Safari the sheet hangs at the top and its arrow
+points to the bar of Safari; in Brave the page knows the browser, and
+the sheet shows the way through Safari.
 
-Not tried: an iPhone; Safari on an iPad or iPhone - where its bar and
-the button stand there, whether the entry is where the steps say;
-copying the address on a device; Edge, Firefox and other browsers
-there; a screen reader.
+Not tried: an iPhone - where the bar of Safari and its button stand
+there; the steps gone through to the end on a device, and whether the
+entry is where they say; copying the address on a device; Edge,
+Firefox and other browsers there; a screen reader.
 
 **Where they stand.** The stage is on the page from the start, so it has
 the app among its buttons, between the volume and the button for the
